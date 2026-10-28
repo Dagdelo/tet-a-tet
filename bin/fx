@@ -115,7 +115,7 @@ rollback() {
   unlock
   "$0" up
   [ "$("$0" exec -T valkey valkey-cli get tetatet:snapshot-marker | tr -d '\r')" = "$tag" ] || die "valkey lost the snapshot data on restart"
-  echo "fx: rollback to $tag done. Now rebuild search: POST /api/v1/admin/search/indexes/all/refreshes (E4 T11)"
+  echo "fx: rollback to $tag done. Now rebuild search from WSL: scripts/e4-search-rebuild.sh (E1.7 note)"
 }
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
