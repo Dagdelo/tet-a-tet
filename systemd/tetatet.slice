@@ -1,0 +1,11 @@
+[Unit]
+Description=Tetatet Fluxer containers (aggregate budget)
+
+[Slice]
+MemoryHigh=3584M
+MemoryMax=4096M
+MemorySwapMax=1024M
+CPUQuota=150%
+CPUWeight=50
+IOWeight=50
+TasksMax=4096
