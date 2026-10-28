@@ -6,100 +6,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 cp -r "$ROOT/compose/x" "$T/current"
 mkdir -p "$T/overlay"
-cat > "$T/overlay/tetatet.compose.yml" <<'YAML'
-services:
-  edge:
-    ports: !reset []
-    networks: !override
-      fluxer: {}
-      coolify:
-        aliases: [tetatet-edge]
-    extra_hosts: ["livekit:host-gateway"]
-    environment:
-      TETATET_ORIGIN_SECRET: ${TETATET_ORIGIN_SECRET:?}
-    volumes:
-      - /opt/fluxer-tetatet/edge.d:/etc/caddy/conf.d:ro
-    cgroup_parent: tetatet.slice
-  postgres:
-    profiles: [bundled-postgres]
-  api:
-    networks: !override
-      fluxer:
-        ipv4_address: 10.0.42.10
-    extra_hosts: ["livekit:host-gateway"]
-    depends_on:
-      postgres: !reset null
-    cgroup_parent: tetatet.slice
-  worker:
-    extra_hosts: ["livekit:host-gateway"]
-    depends_on:
-      postgres: !reset null
-    cgroup_parent: tetatet.slice
-  users:
-    depends_on:
-      postgres: !reset null
-    cgroup_parent: tetatet.slice
-  messages:
-    depends_on:
-      postgres: !reset null
-    cgroup_parent: tetatet.slice
-  livekit:
-    network_mode: host
-    networks: !reset null
-    ports: !reset []
-    volumes:
-      - /opt/fluxer-tetatet/acme/certificates:/etc/livekit/turn:ro
-    environment:
-      LIVEKIT_CONFIG: |
-        port: 7880
-        bind_addresses: ["127.0.0.1", "10.0.0.1"]
-        log_level: ${FLUXER_LIVEKIT_LOG_LEVEL:-info}
-        rtc:
-          tcp_port: 7881
-          udp_port: 7882
-          use_external_ip: false
-          node_ip: "${FLUXER_LIVEKIT_NODE_IP:?}"
-          stun_servers:
-            - stun.l.google.com:19302
-            - stun1.l.google.com:19302
-        turn:
-          enabled: true
-          domain: turn.tetatet.example
-          udp_port: 3478
-          tls_port: 5349
-          cert_file: /etc/livekit/turn/turn.tetatet.example.crt
-          key_file: /etc/livekit/turn/turn.tetatet.example.key
-          relay_range_start: 30000
-          relay_range_end: 30999
-        webhook:
-          api_key: ${LIVEKIT_API_KEY:-}
-          urls:
-            - http://10.0.42.10:8080/webhooks/livekit
-    cgroup_parent: tetatet.slice
-  valkey:       { cgroup_parent: tetatet.slice }
-  nats:         { cgroup_parent: tetatet.slice }
-  meilisearch:  { cgroup_parent: tetatet.slice }
-  gateway:
-    extra_hosts: ["livekit:host-gateway"]
-    cgroup_parent: tetatet.slice
-  media-proxy:  { cgroup_parent: tetatet.slice }
-  push:         { cgroup_parent: tetatet.slice }
-  static-proxy: { cgroup_parent: tetatet.slice }
-  app-proxy:    { cgroup_parent: tetatet.slice }
-  snowflakes:   { cgroup_parent: tetatet.slice }
-  gifs:         { cgroup_parent: tetatet.slice }
-  unfurl:       { cgroup_parent: tetatet.slice }
-  admin:        { cgroup_parent: tetatet.slice }
-networks:
-  fluxer:
-    driver_opts:
-      com.docker.network.bridge.name: br-tetatet
-    ipam:
-      config:
-        - subnet: 10.0.42.0/24
-  coolify:
-    external: true
-YAML
+cp "$ROOT/overlay/tetatet.compose.yml" "$T/overlay/tetatet.compose.yml"
+head -1 "$T/overlay/tetatet.compose.yml" | grep -qx 'services:' || { echo 'overlay block not found' >&2; exit 1; }
 cat > "$T/.env" <<'ENV'
 FLUXER_DOMAIN=chat.tetatet.example
 TETATET_ORIGIN_SECRET=dummy
@@ -122,3 +30,10 @@ echo "edge: $(jq -c '.services.edge|{ports,networks:(.networks|keys),extra_hosts
 echo "api net: $(jq -c '.services.api.networks' <<<"$J")"
 echo "network: $(jq -c '.networks.fluxer' <<<"$J")"
 jq -r '.services.livekit.environment.LIVEKIT_CONFIG' <<<"$J" | python3 -c 'import sys,yaml; c=yaml.safe_load(sys.stdin); print("livekit cfg keys:", sorted(c), "turn:", sorted(c["turn"]))'
+jq -r '.services.livekit.environment.LIVEKIT_CONFIG' <<<"$J" | python3 -c '
+import sys, yaml, ipaddress
+c = yaml.safe_load(sys.stdin); d = c["turn"].get("deny_peer_cidrs", [])
+v4 = [ipaddress.ip_network(x) for x in d if ":" not in x]
+sfu = ipaddress.ip_address("192.0.2.10")
+print("deny_peer_cidrs:", len(d), "entries; v4 covers all but one address:", sum(n.num_addresses for n in v4) == 2**32 - 1,
+      "; SFU allowed:", not any(sfu in n for n in v4), "; ::/0 denied:", "::/0" in d)'
