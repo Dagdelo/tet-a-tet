@@ -1,0 +1,9 @@
+[Unit]
+Description=tetatet TURN certificate renewal (turn-cert.sh renew)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/fluxer-tetatet/bin/turn-cert.sh renew
+TimeoutStartSec=30min
