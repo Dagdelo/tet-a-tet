@@ -1,0 +1,12 @@
+@tetatet_uploads_paused {
+	method POST
+	path /api/v1/channels/*/attachments
+	file {
+		root /etc/caddy/conf.d
+		try_files /uploads-paused
+	}
+}
+rewrite @tetatet_uploads_paused /_tetatet_uploads_paused
+handle /_tetatet_uploads_paused {
+	respond "uploads paused: storage budget reached" 507
+}

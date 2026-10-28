@@ -4,7 +4,13 @@
 *.key
 secrets/
 *.log
-release/
+release/*
+!release/*/
+release/*/*
+!release/*/images.lock
+!release/*/images.env
+!release/*/verified.sha256
 compose/b
 compose/ex
 compose/*.out
+!bin/settings.env

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# fx: the only way to run compose for tetatet on this host.
+#   fx check | fx up [svc..] | fx down | fx config --no-interpolate | fx snapshot [--quiesce] DIR | fx rollback DIR | fx <compose args>
+set -Eeuo pipefail
+DIR=/opt/fluxer-tetatet; cd "$DIR"
+die() { echo "fx: $*" >&2; exit 1; }
+REL=$(cat RELEASE); [ "$(readlink current)" = "releases/$REL/bundle" ] || die "current != RELEASE"
+files=(-f current/docker-compose.yml -f current/docker-compose.proxy.yml -f current/external-object-store.compose.yml -f overlay/tetatet.compose.yml)
+dc() { FLUXER_SETTINGS_LOADED=true docker compose --project-directory current --env-file .env "${files[@]}" "$@"; }
+img() { local v; v=$(awk -F'\t' -v k="$1" '$1==k{print $2}' "${2:-images.lock}"); [ -n "$v" ] || die "$1 missing from ${2:-images.lock}"; echo "$v"; }
+helper() { docker run --rm --cgroup-parent tetatet.slice "$@"; }      # helper containers count against the slice too
+LOCKED=0
+lock()   { [ $LOCKED = 1 ] || { exec 9>/run/tetatet-fx.lock; flock 9; LOCKED=1; }; }
+unlock() { [ $LOCKED = 0 ] || { flock -u 9; exec 9>&-; LOCKED=0; }; }
+QUIESCE=(app-proxy admin media-proxy gateway api messages users nats)   # writers first, NATS last
+STOPPED=()
+resume() { local s; [ ${#STOPPED[@]} -gt 0 ] || return 0; s=("${STOPPED[@]}"); STOPPED=()
+  dc start $(printf '%s\n' "${s[@]}" | tac) || { echo "fx: RESTART FAILED for ${s[*]}; run fx up" >&2; return 1; }; }
+check() {
+  local j tp; j=$(dc config --format json)            # never printed: it holds interpolated secrets
+  diff <(jq -r '.services|to_entries[]|"\(.key)\t\(.value.image)"' <<<"$j" | sort) <(grep -v '^aux:' images.lock | sort) >&2 \
+    || die "image set differs from images.lock"
+  jq -e '[.services[]|.cgroup_parent=="tetatet.slice"]|all' <<<"$j" >/dev/null || die "service outside tetatet.slice"
+  jq -e '[.services[].image|test("@sha256:[0-9a-f]{64}$")]|all' <<<"$j" >/dev/null || die "unpinned image"
+  jq -e '[.services[]|.ports==null]|all' <<<"$j" >/dev/null || die "a service publishes a host port"
+  jq -e '.services.livekit.network_mode=="host"' <<<"$j" >/dev/null || die "livekit not on host network"
+  [ -s acme/certificates/turn.tetatet.example.crt ] || die "TURN certificate missing"
+  tp=$(docker inspect coolify-proxy -f '{{(index .NetworkSettings.Networks "coolify").IPAddress}}')
+  [ "$tp/32" = "$(sed -n 's/^FLUXER_EDGE_TRUSTED_PROXIES=//p' .env)" ] || echo "fx: warn: coolify-proxy is now $tp" >&2
+}
+snapshot() {
+  local q=0 out rc pgi; [ "${1:-}" = --quiesce ] && { q=1; shift; }
+  out=${1:?usage: fx snapshot [--quiesce] DIR}; [ ! -e "$out" ] || die "$out exists"
+  pgi=$(img aux:pgdump)
+  lock                                                   # same lock as up, down and rollback
+  trap 'resume' EXIT; trap 'exit 130' INT TERM HUP       # an interrupted snapshot still restarts what it stopped
+  install -d -m 700 "$out"
+  if [ $q = 1 ]; then STOPPED=("${QUIESCE[@]}"); dc stop "${QUIESCE[@]}"; fi
+  set +e                                                 # the body runs as a plain subshell: errexit holds inside it
+  (
+    set -Eeuo pipefail
+    helper --env-file /etc/tetatet/pg.env "$pgi" pg_dump -Fc --no-owner --no-privileges > "$out/postgres.dump"
+    helper -i "$pgi" pg_restore --list < "$out/postgres.dump" > "$out/postgres.toc"
+    grep -q 'TABLE DATA' "$out/postgres.toc"
+    dc exec -T valkey valkey-cli set tetatet:snapshot-marker "$(basename "$out")" | tr -d '\r' | grep -qx OK
+    dc exec -T valkey sh -c 'valkey-cli --rdb /tmp/tt.rdb >/dev/null && cat /tmp/tt.rdb; rc=$?; rm -f /tmp/tt.rdb; exit $rc' > "$out/valkey.rdb"
+    [ -s "$out/valkey.rdb" ]
+    if [ $q = 1 ]; then                                  # JetStream matches the dump only while everything that enqueues is stopped
+      helper --network none -v fluxer_nats-data:/d:ro "$pgi" tar -C /d -cf - . > "$out/nats.tar"
+      tar -tf "$out/nats.tar" >/dev/null
+    fi
+    (cd / && tar -cf "$out/config.tar" opt/fluxer-tetatet/.env opt/fluxer-tetatet/RELEASE opt/fluxer-tetatet/images.lock \
+      opt/fluxer-tetatet/overlay opt/fluxer-tetatet/edge.d opt/fluxer-tetatet/bin opt/fluxer-tetatet/acme \
+      etc/tetatet etc/systemd/system/tetatet.slice etc/systemd/system/tetatet-* data/coolify/proxy/dynamic/tetatet.yaml)
+    tar -tf "$out/config.tar" >/dev/null
+    # SHA256SUMS is the completion marker: written last, and rollback refuses a folder without it
+    (cd "$out" && find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS.new \
+      && mv SHA256SUMS.new SHA256SUMS)
+  )
+  rc=$?
+  set -e
+  resume || { [ $rc != 0 ] || rc=1; }
+  trap - EXIT INT TERM HUP
+  [ $rc = 0 ] || { rm -rf "$out"; die "snapshot failed ($rc); partial output removed"; }
+  echo "$out"
+}
+rollback() {
+  local src=${1:?usage: fx rollback DIR} to tag pgi vki tmp i
+  src=$(realpath "$src"); tag=$(basename "$src")
+  [ -f "$src/SHA256SUMS" ] || die "$src has no SHA256SUMS: not a complete snapshot"
+  (cd "$src" && sha256sum -c --quiet SHA256SUMS) || die "checksum mismatch in $src"
+  to=$(tar -xOf "$src/config.tar" opt/fluxer-tetatet/RELEASE)
+  [ -f "releases/$to/meta/images.lock" ] || die "release $to is not unpacked"
+  pgi=$(img aux:pgdump); vki=$(img valkey "releases/$to/meta/images.lock")
+  tmp=$(mktemp -d /var/backups/tetatet/.rollback.XXXXXX)
+  helper -i "$pgi" pg_restore --no-owner --no-privileges -f - < "$src/postgres.dump" > "$tmp/restore.sql"   # before touching anything
+  sed -i '/^CREATE SCHEMA public;$/d' "$tmp/restore.sql"                                                    # we create it below
+  lock
+  echo "fx: rollback to $tag. If it stops halfway, the stack stays stopped: fix the cause and rerun fx rollback $src" >&2
+  dc stop                                                # stop, not down: the containers keep their volumes referenced (E0.4)
+  # 1. Postgres: one transaction drops public (the only app schema, E1.4), recreates it and loads the dump, so objects
+  #    a newer migration added go too. Any error rolls the whole transaction back.
+  { printf 'DROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n'; cat "$tmp/restore.sql"; } \
+    | helper -i --env-file /etc/tetatet/pg.env "$pgi" psql -X -q -v ON_ERROR_STOP=1 -1 -f - >/dev/null
+  rm -rf "$tmp"
+  # 2. Valkey: an AOF-on start ignores dump.rdb, so load it with AOF off, switch AOF on, wait for the rewrite, stop cleanly
+  helper --network none -v fluxer_valkey-data:/data -v "$src:/s:ro" "$vki" sh -c \
+    'rm -rf /data/appendonlydir /data/*.aof /data/dump.rdb && cp /s/valkey.rdb /data/dump.rdb && chown -R "$(stat -c %u:%g /data)" /data'
+  docker rm -f tetatet-valkey-restore >/dev/null 2>&1 || true
+  docker run -d --name tetatet-valkey-restore --cgroup-parent tetatet.slice --network none -v fluxer_valkey-data:/data "$vki" \
+    valkey-server --appendonly no --dir /data --save '' >/dev/null
+  vk() { docker exec tetatet-valkey-restore valkey-cli "$@" | tr -d '\r'; }
+  for i in $(seq 60); do [ "$(vk ping 2>/dev/null)" = PONG ] && break; sleep 1; done
+  [ "$(vk get tetatet:snapshot-marker)" = "$tag" ] || die "valkey did not load the snapshot RDB"
+  vk config set appendonly yes | grep -qx OK || die "valkey refused CONFIG SET appendonly yes"
+  for i in $(seq 120); do
+    vk info persistence | grep -cE '^(aof_rewrite_in_progress:0|aof_rewrite_scheduled:0|aof_last_bgrewrite_status:ok)$' | grep -qx 3 && break; sleep 1
+  done
+  docker exec tetatet-valkey-restore sh -c 'ls /data/appendonlydir/*.base.* >/dev/null' || die "valkey AOF rewrite did not finish"
+  vk shutdown >/dev/null 2>&1 || true; docker wait tetatet-valkey-restore >/dev/null; docker rm tetatet-valkey-restore >/dev/null
+  # 3. NATS: a quiesced snapshot carries the JetStream store. Otherwise empty it, so no job newer than the dump runs
+  #    against older rows; cron jobs re-enqueue themselves, one-off jobs queued after the snapshot are lost with their rows.
+  if [ -f "$src/nats.tar" ]; then
+    helper --network none -v fluxer_nats-data:/d -v "$src:/s:ro" "$pgi" sh -c 'find /d -mindepth 1 -delete && tar -C /d -xpf /s/nats.tar'
+  else
+    helper --network none -v fluxer_nats-data:/d "$pgi" find /d -mindepth 1 -delete
+  fi
+  # 4. Meilisearch: the index can be newer than the dump, or in a format an older binary can't open (MEILI_UPGRADE_DB).
+  #    Start it empty; the search rebuild below refills it.
+  helper --network none -v fluxer_meilisearch-data:/m "$pgi" find /m -mindepth 1 -delete
+  # 5. config and release pointer
+  (cd / && tar -xf "$src/config.tar" opt/fluxer-tetatet/.env opt/fluxer-tetatet/RELEASE opt/fluxer-tetatet/images.lock \
+    opt/fluxer-tetatet/overlay opt/fluxer-tetatet/edge.d)
+  ln -sfn "releases/$to/bundle" current.new && mv -T current.new current
+  unlock
+  "$0" up
+  [ "$("$0" exec -T valkey valkey-cli get tetatet:snapshot-marker | tr -d '\r')" = "$tag" ] || die "valkey lost the snapshot data on restart"
+  echo "fx: rollback to $tag done. Now rebuild search: POST /api/v1/admin/search/indexes/all/refreshes (E4 T11)"
+}
+cmd=${1:-}; [ $# -gt 0 ] && shift
+case "$cmd" in
+  check)    check; echo ok ;;
+  config)   [[ " $* " == *" --no-interpolate "* ]] || die "use: fx config --no-interpolate"; dc config "$@" ;;
+  up)       check; lock; dc up -d --wait --wait-timeout 900 --remove-orphans "$@" ;;
+  down)     case " $* " in *" -v "*|*" --volumes "*) [ ! -e .admin-created ] || die "refusing down -v after the admin exists" ;; esac
+            lock; dc down "$@" ;;
+  snapshot) check; snapshot "$@" ;;
+  rollback) rollback "$@" ;;
+  "")       die "usage: fx check|up|down|config --no-interpolate|snapshot|rollback|<compose args>" ;;
+  *)        check; lock; dc "$cmd" "$@" ;;
+esac

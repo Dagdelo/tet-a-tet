@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# cf METHOD PATH [jq-filter]; request body, if any, on stdin. Token comes from $CF_TOKEN.
+set -Eeuo pipefail
+m=$1 p=$2 f=${3:-'{ok:.success,errors:.errors}'}
+args=(-sS -m 60 -X "$m" -H 'Content-Type: application/json')
+if [ "$m" != GET ] && [ "$m" != DELETE ]; then args+=(--data-binary @-); fi
+# the <(...) must sit on the curl line: bash closes a process substitution's fd when the command that made it ends
+out=$(curl "${args[@]}" --config <(printf 'header = "Authorization: Bearer %s"\n' "$CF_TOKEN") \
+      "https://api.cloudflare.com/client/v4$p") || { echo "curl failed" >&2; exit 1; }
+jq -e '.success==true' <<<"$out" >/dev/null || { jq -c '.errors' <<<"$out" >&2; exit 1; }
+jq -c "$f" <<<"$out"

@@ -1,0 +1,6 @@
+@tetatet_no_origin not header X-Tetatet-Origin {$TETATET_ORIGIN_SECRET}
+rewrite @tetatet_no_origin /_tetatet_forbidden
+request_header -X-Tetatet-Origin
+handle /_tetatet_forbidden {
+	respond "forbidden" 403
+}
