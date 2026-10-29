@@ -13,7 +13,7 @@ These instructions apply to every agent (Claude Code, Codex, OpenCode, Copilot) 
 5. **Keep the diff from upstream small.** Put Tetatet-only code in `fluxer_app/src/features/tetatet/`, `fluxer_app/src/features/theme/bundled/` or `tetatet/`. When you must edit an upstream file, change as little as possible and add the change to [tetatet/PATCHES.md](tetatet/PATCHES.md).
 6. **Deploys only through the pipeline.** The same image digest goes to UAT, then prod. No `docker`, `ssh` or `bin/fx` deploys by agents. Agents never start a prod deploy unless the operator asks for that exact version in the conversation.
 7. **No secrets anywhere in the repo**: not in code, logs, PR text, issue text or workflow output. CI secrets live in GitHub Environments (`uat`, `prod`) or repo secrets.
-8. **Run the checks before asking for review** (see Verify). CI runs `pr-title`, `typecheck` and `test` on every PR, and all three must pass.
+8. **Run the checks before asking for review** (see Verify). CI runs `pr-title`, `typecheck`, `test`, `lint`, `rust`, `gateway` and `tetatet` on every PR, and all of them must pass. `rust` and `gateway` only run when their paths change, and `typecheck` and `test` skip docs-only PRs; a skipped job counts as passed.
 9. **Open PRs, don't merge them,** unless the operator asks you to merge.
 
 ## Branches
@@ -49,11 +49,15 @@ Versions are SemVer tags `vX.Y.Z`, computed from first-parent commits on `main` 
 ```bash
 corepack pnpm install --frozen-lockfile        # if corepack fails, run node ~/.cache/node/corepack/pnpm/<version>/bin/pnpm.cjs
 pnpm -C fluxer_app typecheck                   # needs Rust 1.98.1 with wasm32-unknown-unknown; CI has it
-pnpm exec biome check <changed files>
+pnpm exec biome ci .                           # the lint job also runs eslint and two fluxer_app/config checks
+pnpm -C fluxer_app test                        # vitest, e.g. the built-in theme tests
+python3 -m unittest discover -s tetatet/scripts -p 'test_*.py'
 python3 tetatet/scripts/release.py plan        # what the next release would contain
 ```
 
 Without Rust 1.98.1, `pnpm -C fluxer_app typecheck` fails in the wasm codegen. Run the other codegen steps and `pnpm -C fluxer_app typecheck:only`, then report the wasm errors as expected rather than hiding them.
+
+The `rust` job (cargo-deny, `cargo fmt`, `cargo test` with source-built FFmpeg) and the `gateway` job (Erlang format, compile, dialyzer) need Rust 1.98.1 and OTP 28. If you can't run them locally, say so in the PR and let CI run them.
 
 ## Skills
 

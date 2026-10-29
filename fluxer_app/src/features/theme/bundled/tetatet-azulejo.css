@@ -20,7 +20,6 @@
  */
 
 :root {
-
 	/* ===== TIER 1 ===== */
 
 	/* --- Surfaces: fired clay, hue 20 --- */
@@ -70,8 +69,12 @@
 
 	/* --- Typography --- */
 	--font-sans-primary: 'Atkinson Hyperlegible Next';
-	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
-	--font-mono: 'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
+	--font-sans:
+		'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif;
+	--font-mono:
+		'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
 
 	/* ===== TIER 2 ===== */
 
@@ -152,7 +155,11 @@
 	--guilds-layout-item-bg: var(--guild-list-foreground);
 	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 30%, transparent);
 	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 55%, transparent);
-	--panel-control-bg: color-mix(in srgb, var(--background-secondary-alt) 90%, hsl(20, calc(16% * var(--saturation-factor)), 3%) 10%);
+	--panel-control-bg: color-mix(
+		in srgb,
+		var(--background-secondary-alt) 90%,
+		hsl(20, calc(16% * var(--saturation-factor)), 3%) 10%
+	);
 	--panel-control-border: hsla(25, calc(20% * var(--saturation-factor)), 65%, 0.35);
 	--panel-control-divider: hsla(25, calc(15% * var(--saturation-factor)), 55%, 0.3);
 	--panel-control-highlight: hsla(30, 30%, 96%, 0.04);
@@ -177,7 +184,6 @@
 }
 
 :root.theme-light {
-
 	/* ===== TIER 1 ===== */
 
 	/* --- Surfaces: glaze white, hue 216 --- */
@@ -227,8 +233,12 @@
 
 	/* --- Typography --- */
 	--font-sans-primary: 'Atkinson Hyperlegible Next';
-	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
-	--font-mono: 'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
+	--font-sans:
+		'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif;
+	--font-mono:
+		'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
 
 	/* ===== TIER 2 ===== */
 
@@ -377,17 +387,17 @@
 :root.theme-light {
 	--tt-danger-fill: hsl(6, calc(62% * var(--saturation-factor)), 38%);
 }
-[data-flx="app.nagbar.nagbar"],
-[data-flx$="-nagbar.nagbar"],
-[class*="MentionBadge.module__badge"],
-[class*="ChannelDivider.module__unreadBadge___"],
-[class*="DirectMessageList.module__mobileAddFriendBadge___"],
-[class*="EmojiListItem.module__deleteButton___"],
-[class*="StickerGridItem.module__deleteButton___"],
-[class*="InviteListItem.module__revokeButton___"],
-[class*="GuildsLayout.module__unavailableBadge___"],
-[class*="AccountSwitcherTile.module__expiredBadge___"],
-[class*="AuthorizeIPPage.module__iconCircleError___"],
-[class*="VerifyEmailPage.module__iconCircleError___"] {
+[data-flx='app.nagbar.nagbar'],
+[data-flx$='-nagbar.nagbar'],
+[class*='MentionBadge.module__badge'],
+[class*='ChannelDivider.module__unreadBadge___'],
+[class*='DirectMessageList.module__mobileAddFriendBadge___'],
+[class*='EmojiListItem.module__deleteButton___'],
+[class*='StickerGridItem.module__deleteButton___'],
+[class*='InviteListItem.module__revokeButton___'],
+[class*='GuildsLayout.module__unavailableBadge___'],
+[class*='AccountSwitcherTile.module__expiredBadge___'],
+[class*='AuthorizeIPPage.module__iconCircleError___'],
+[class*='VerifyEmailPage.module__iconCircleError___'] {
 	--status-danger: var(--tt-danger-fill);
 }

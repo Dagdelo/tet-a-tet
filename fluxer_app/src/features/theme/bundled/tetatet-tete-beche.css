@@ -17,42 +17,81 @@
  */
 
 :root {
-
 	/* ===== TIER 1: core palette and brand ===== */
 
 	/* --- Surfaces. Dark is the card back (verso), a wine-black. Light is the card face (frente). --- */
-	--background-primary: hsl(340.0, calc(20.0% * var(--saturation-factor)), 5.88%); /* deepest surface; #120c0e */
+	--background-primary: hsl(340, calc(20.0% * var(--saturation-factor)), 5.88%); /* deepest surface; #120c0e */
 	--background-secondary: hsl(342.9, calc(14.3% * var(--saturation-factor)), 9.61%); /* html, sidebars; #1c1517 */
-	--background-secondary-lighter: hsl(342.9, calc(11.9% * var(--saturation-factor)), 11.57%); /* chat pane, composer; #211a1c */
-	--background-secondary-alt: hsl(337.5, calc(11.4% * var(--saturation-factor)), 13.73%); /* cards, blockquotes; #271f22 */
-	--background-tertiary: hsl(340.0, calc(10.3% * var(--saturation-factor)), 17.06%); /* embeds, form surfaces; #30272a */
-	--guild-list-foreground: hsl(340.0, calc(11.1% * var(--saturation-factor)), 15.88%); /* server rail items; #2d2427 */
+	--background-secondary-lighter: hsl(
+		342.9,
+		calc(11.9% * var(--saturation-factor)),
+		11.57%
+	); /* chat pane, composer; #211a1c */
+	--background-secondary-alt: hsl(
+		337.5,
+		calc(11.4% * var(--saturation-factor)),
+		13.73%
+	); /* cards, blockquotes; #271f22 */
+	--background-tertiary: hsl(340, calc(10.3% * var(--saturation-factor)), 17.06%); /* embeds, form surfaces; #30272a */
+	--guild-list-foreground: hsl(340, calc(11.1% * var(--saturation-factor)), 15.88%); /* server rail items; #2d2427 */
 	--background-header-secondary: hsl(338.2, calc(11.1% * var(--saturation-factor)), 19.41%); /* chips, tiles; #372c30 */
-	--background-textarea: hsl(340.0, calc(12.3% * var(--saturation-factor)), 14.31%); /* composer input; #292023 */
-	--background-channel-header: hsl(340.0, calc(11.7% * var(--saturation-factor)), 15.10%); /* unused upstream; #2b2225 */
-	--background-header-primary: hsl(338.2, calc(11.1% * var(--saturation-factor)), 19.41%); /* unused upstream; #372c30 */
-	--background-header-primary-hover: hsl(340.0, calc(10.2% * var(--saturation-factor)), 23.14%); /* unused upstream; #413539 */
+	--background-textarea: hsl(340, calc(12.3% * var(--saturation-factor)), 14.31%); /* composer input; #292023 */
+	--background-channel-header: hsl(340, calc(11.7% * var(--saturation-factor)), 15.10%); /* unused upstream; #2b2225 */
+	--background-header-primary: hsl(
+		338.2,
+		calc(11.1% * var(--saturation-factor)),
+		19.41%
+	); /* unused upstream; #372c30 */
+	--background-header-primary-hover: hsl(
+		340,
+		calc(10.2% * var(--saturation-factor)),
+		23.14%
+	); /* unused upstream; #413539 */
 
 	/* --- Text. Dark uses a warm card-white; light uses a red-black ink. --- */
 	--text-primary: hsl(26.7, calc(33.3% * var(--saturation-factor)), 94.71%); /* headings, names; #f6f1ed */
-	--text-chat: hsl(25.0, calc(26.1% * var(--saturation-factor)), 90.98%); /* message body; #eee7e2 */
+	--text-chat: hsl(25, calc(26.1% * var(--saturation-factor)), 90.98%); /* message body; #eee7e2 */
 	--text-secondary: hsl(21.4, calc(20.0% * var(--saturation-factor)), 86.27%); /* secondary labels; #e3dad5 */
-	--text-primary-muted: hsl(20.0, calc(14.8% * var(--saturation-factor)), 76.08%); /* muted UI text, timestamps; #cbbfb9 */
-	--text-chat-muted: hsl(20.0, calc(14.8% * var(--saturation-factor)), 76.08%); /* muted message text; #cbbfb9 */
+	--text-primary-muted: hsl(
+		20,
+		calc(14.8% * var(--saturation-factor)),
+		76.08%
+	); /* muted UI text, timestamps; #cbbfb9 */
+	--text-chat-muted: hsl(20, calc(14.8% * var(--saturation-factor)), 76.08%); /* muted message text; #cbbfb9 */
 	--text-tertiary: hsl(18.9, calc(11.4% * var(--saturation-factor)), 67.25%); /* placeholders, hints; #b5a8a2 */
 	--text-tertiary-secondary: hsl(18.9, calc(11.8% * var(--saturation-factor)), 68.43%); /* faint text; #b8aba5 */
 	--text-tertiary-muted: hsl(18.9, calc(11.8% * var(--saturation-factor)), 68.43%); /* faintest text; #b8aba5 */
 
 	/* --- Brand: carmim, the red of the court card. --- */
-	--brand-primary: hsl(344.3, calc(65.7% * var(--saturation-factor)), 41.18%); /* primary button fill, selected states; #ae2448 */
+	--brand-primary: hsl(
+		344.3,
+		calc(65.7% * var(--saturation-factor)),
+		41.18%
+	); /* primary button fill, selected states; #ae2448 */
 	--brand-secondary: hsl(344.4, calc(66.5% * var(--saturation-factor)), 35.10%); /* primary button hover; #951e3d */
-	--brand-primary-light: hsl(346.7, calc(75.9% * var(--saturation-factor)), 83.73%); /* light brand highlight; #f5b6c4 */
-	--brand-primary-foreground: hsl(347.4, calc(82.7% * var(--saturation-factor)), 75.10%); /* brand as text on surfaces; #f48ba1 */
+	--brand-primary-light: hsl(
+		346.7,
+		calc(75.9% * var(--saturation-factor)),
+		83.73%
+	); /* light brand highlight; #f5b6c4 */
+	--brand-primary-foreground: hsl(
+		347.4,
+		calc(82.7% * var(--saturation-factor)),
+		75.10%
+	); /* brand as text on surfaces; #f48ba1 */
 	--brand-primary-fill: hsl(0, 0%, 100%); /* primary button label */
-	--brand-primary-light-fill: hsl(344.1, calc(71.0% * var(--saturation-factor)), 13.53%); /* glyph on brand-primary-light; #3b0a17 */
+	--brand-primary-light-fill: hsl(
+		344.1,
+		calc(71.0% * var(--saturation-factor)),
+		13.53%
+	); /* glyph on brand-primary-light; #3b0a17 */
 	--brand-primary-shade: hsl(0, 0%, 0%); /* mix target for pressed */
-	--text-on-brand-primary: hsl(18.0, calc(100.0% * var(--saturation-factor)), 98.04%); /* text on brand fill; #fff8f5 */
-	--text-on-brand-primary-light: hsl(344.1, calc(71.0% * var(--saturation-factor)), 13.53%); /* text on brand-primary-light; #3b0a17 */
+	--text-on-brand-primary: hsl(18, calc(100.0% * var(--saturation-factor)), 98.04%); /* text on brand fill; #fff8f5 */
+	--text-on-brand-primary-light: hsl(
+		344.1,
+		calc(71.0% * var(--saturation-factor)),
+		13.53%
+	); /* text on brand-primary-light; #3b0a17 */
 
 	/* --- Link and accent hues. Link is the court blue. --- */
 	--text-link: hsl(223.2, calc(75.6% * var(--saturation-factor)), 82.35%); /* links, base of mentions; #b0c3f4 */
@@ -63,20 +102,48 @@
 	--status-idle: hsl(39.5, calc(77.3% * var(--saturation-factor)), 56.86%); /* idle dot; #e6ac3c */
 	--status-dnd: hsl(16.9, calc(82.6% * var(--saturation-factor)), 66.27%); /* do-not-disturb dot; #f08a62 */
 	--status-offline: hsl(16.7, calc(8.7% * var(--saturation-factor)), 59.22%); /* offline dot; #a0938e */
-	--status-danger: hsl(16.9, calc(82.6% * var(--saturation-factor)), 66.27%); /* destructive UI and error text; #f08a62 */
+	--status-danger: hsl(
+		16.9,
+		calc(82.6% * var(--saturation-factor)),
+		66.27%
+	); /* destructive UI and error text; #f08a62 */
 
 	/* --- Typography. Atkinson Hyperlegible Next (SIL OFL 1.1) from Google Fonts, imported at the top. --- */
 	--font-sans-primary: 'Atkinson Hyperlegible Next'; /* first UI family */
-	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif; /* UI font stack */
-	--font-mono: 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace; /* code font stack (unchanged) */
+	--font-sans:
+		'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif; /* UI font stack */
+	--font-mono:
+		'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace; /* code font stack (unchanged) */
 
 	/* ===== TIER 2: semantic ===== */
 
 	/* --- Background overlays --- */
-	--background-modifier-hover: hsla(345.9, calc(100.0% * var(--saturation-factor)), 96.67%, 0.05); /* row hover; #ffeef2 @ 0.05 */
-	--background-modifier-selected: hsla(345.9, calc(100.0% * var(--saturation-factor)), 96.67%, 0.1); /* row selected; #ffeef2 @ 0.1 */
-	--background-modifier-accent: hsla(343.6, calc(22.4% * var(--saturation-factor)), 80.78%, 0.15); /* dividers; #d9c3c9 @ 0.15 */
-	--background-modifier-accent-focus: hsla(343.6, calc(22.4% * var(--saturation-factor)), 80.78%, 0.24); /* focus divider; #d9c3c9 @ 0.24 */
+	--background-modifier-hover: hsla(
+		345.9,
+		calc(100.0% * var(--saturation-factor)),
+		96.67%,
+		0.05
+	); /* row hover; #ffeef2 @ 0.05 */
+	--background-modifier-selected: hsla(
+		345.9,
+		calc(100.0% * var(--saturation-factor)),
+		96.67%,
+		0.1
+	); /* row selected; #ffeef2 @ 0.1 */
+	--background-modifier-accent: hsla(
+		343.6,
+		calc(22.4% * var(--saturation-factor)),
+		80.78%,
+		0.15
+	); /* dividers; #d9c3c9 @ 0.15 */
+	--background-modifier-accent-focus: hsla(
+		343.6,
+		calc(22.4% * var(--saturation-factor)),
+		80.78%,
+		0.24
+	); /* focus divider; #d9c3c9 @ 0.24 */
 
 	/* --- Brand, derived --- */
 	--brand-primary-pressed: color-mix(in srgb, var(--brand-primary) 90%, var(--brand-primary-shade)); /* pressed */
@@ -94,14 +161,28 @@
 
 	/* --- Status and text extras --- */
 	--status-warning: var(--status-idle);
-	--text-warning: hsl(40.0, calc(81.5% * var(--saturation-factor)), 66.08%); /* warning text (upstream light value fails AA); #efc062 */
+	--text-warning: hsl(
+		40,
+		calc(81.5% * var(--saturation-factor)),
+		66.08%
+	); /* warning text (upstream light value fails AA); #efc062 */
 	--text-on-dark: hsl(0, 0%, 98%); /* text on media overlays and the DANGER nagbar */
-	--text-selection: hsla(223.2, calc(75.6% * var(--saturation-factor)), 82.35%, 0.2); /* selection highlight; #b0c3f4 @ 0.2 */
+	--text-selection: hsla(
+		223.2,
+		calc(75.6% * var(--saturation-factor)),
+		82.35%,
+		0.2
+	); /* selection highlight; #b0c3f4 @ 0.2 */
 	--link-decoration: underline; /* links underlined at rest; the a11y toggle only adds an inline override */
 
 	/* --- Borders and focus. Focus is ouros gold in dark and court blue in light. --- */
-	--border-color: hsla(340.0, calc(10.8% * var(--saturation-factor)), 61.76%, 0.22); /* 1px borders; #a8939a @ 0.22 */
-	--border-color-hover: hsla(340.0, calc(10.8% * var(--saturation-factor)), 61.76%, 0.34); /* unused upstream; #a8939a @ 0.34 */
+	--border-color: hsla(340, calc(10.8% * var(--saturation-factor)), 61.76%, 0.22); /* 1px borders; #a8939a @ 0.22 */
+	--border-color-hover: hsla(
+		340,
+		calc(10.8% * var(--saturation-factor)),
+		61.76%,
+		0.34
+	); /* unused upstream; #a8939a @ 0.34 */
 	--border-color-focus: hsl(41.8, calc(77.5% * var(--saturation-factor)), 60.00%); /* input focus border; #e8b84a */
 	--focus-primary: hsl(41.8, calc(77.5% * var(--saturation-factor)), 60.00%); /* focus ring; #e8b84a */
 	--theme-border: transparent;
@@ -113,16 +194,30 @@
 	--markup-mention-border: hsla(223.2, calc(75.6% * var(--saturation-factor)), 82.35%, 0.3); /*  #b0c3f4 @ 0.3 */
 	--markup-everyone-text: hsl(347.4, calc(82.7% * var(--saturation-factor)), 75.10%); /* unused upstream; #f48ba1 */
 	--markup-everyone-fill: color-mix(in srgb, #f48ba1 16%, transparent); /* unused upstream */
-	--markup-everyone-border: hsla(347.4, calc(82.7% * var(--saturation-factor)), 75.10%, 0.3); /* unused upstream; #f48ba1 @ 0.3 */
-	--markup-here-text: hsl(40.0, calc(81.5% * var(--saturation-factor)), 66.08%); /* unused upstream; #efc062 */
+	--markup-everyone-border: hsla(
+		347.4,
+		calc(82.7% * var(--saturation-factor)),
+		75.10%,
+		0.3
+	); /* unused upstream; #f48ba1 @ 0.3 */
+	--markup-here-text: hsl(40, calc(81.5% * var(--saturation-factor)), 66.08%); /* unused upstream; #efc062 */
 	--markup-here-fill: color-mix(in srgb, #efc062 16%, transparent); /* unused upstream */
-	--markup-here-border: hsla(40.0, calc(81.5% * var(--saturation-factor)), 66.08%, 0.3); /* unused upstream; #efc062 @ 0.3 */
+	--markup-here-border: hsla(
+		40,
+		calc(81.5% * var(--saturation-factor)),
+		66.08%,
+		0.3
+	); /* unused upstream; #efc062 @ 0.3 */
 	--markup-jump-link-text: var(--text-link);
 	--markup-jump-link-fill: color-mix(in srgb, var(--text-link) 12%, transparent);
 	--markup-jump-link-hover-fill: color-mix(in srgb, var(--text-link) 20%, transparent);
 	--markup-interactive-hover-text: var(--text-link);
 	--markup-interactive-hover-fill: color-mix(in srgb, var(--text-link) 24%, transparent);
-	--message-mention-color: hsl(41.8, calc(77.5% * var(--saturation-factor)), 60.00%); /* bar of a message that mentions you; #e8b84a */
+	--message-mention-color: hsl(
+		41.8,
+		calc(77.5% * var(--saturation-factor)),
+		60.00%
+	); /* bar of a message that mentions you; #e8b84a */
 	--message-mention-bg: hsla(41.8, calc(77.5% * var(--saturation-factor)), 60.00%, 0.09); /*  #e8b84a @ 0.09 */
 	--message-mention-bg-hover: hsla(41.8, calc(77.5% * var(--saturation-factor)), 60.00%, 0.13); /*  #e8b84a @ 0.13 */
 	--message-reply-color: hsl(223.2, calc(75.6% * var(--saturation-factor)), 82.35%); /*  #b0c3f4 */
@@ -133,11 +228,15 @@
 	--alert-note-color: hsl(223.2, calc(75.6% * var(--saturation-factor)), 82.35%); /* NOTE; #b0c3f4 */
 	--alert-tip-color: hsl(149.7, calc(45.9% * var(--saturation-factor)), 54.31%); /* TIP; #55c08a */
 	--alert-important-color: hsl(272.1, calc(62.8% * var(--saturation-factor)), 77.84%); /* IMPORTANT; #c9a3ea */
-	--alert-warning-color: hsl(40.0, calc(81.5% * var(--saturation-factor)), 66.08%); /* WARNING; #efc062 */
+	--alert-warning-color: hsl(40, calc(81.5% * var(--saturation-factor)), 66.08%); /* WARNING; #efc062 */
 	--alert-caution-color: hsl(16.9, calc(82.6% * var(--saturation-factor)), 66.27%); /* CAUTION; #f08a62 */
 
 	/* --- Interactive icons --- */
-	--interactive-muted: hsl(347.1, calc(7.2% * var(--saturation-factor)), 61.96%); /* composer and attachment icons; #a5979a */
+	--interactive-muted: hsl(
+		347.1,
+		calc(7.2% * var(--saturation-factor)),
+		61.96%
+	); /* composer and attachment icons; #a5979a */
 	--interactive-active: hsl(26.7, calc(33.3% * var(--saturation-factor)), 94.71%); /* unused upstream; #f6f1ed */
 
 	/* --- Surface roles --- */
@@ -151,8 +250,13 @@
 	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 20%, transparent);
 	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 45%, transparent);
 	--panel-control-bg: color-mix(in srgb, var(--background-secondary-alt) 90%, #0a0607 10%); /* user area controls */
-	--panel-control-border: hsla(344.0, calc(28.7% * var(--saturation-factor)), 69.22%, 0.4); /*  #c79aa6 @ 0.4 */
-	--panel-control-divider: hsla(343.0, calc(20.9% * var(--saturation-factor)), 56.86%, 0.32); /* unused upstream; #a87a87 @ 0.32 */
+	--panel-control-border: hsla(344, calc(28.7% * var(--saturation-factor)), 69.22%, 0.4); /*  #c79aa6 @ 0.4 */
+	--panel-control-divider: hsla(
+		343,
+		calc(20.9% * var(--saturation-factor)),
+		56.86%,
+		0.32
+	); /* unused upstream; #a87a87 @ 0.32 */
 	--panel-control-highlight: hsla(0, 0%, 100%, 0.04); /* unused upstream */
 	--user-area-divider-color: color-mix(in srgb, var(--background-modifier-hover) 70%, transparent);
 	--message-preview-card-background: hsla(0, 0%, 100%, 0.022);
@@ -175,7 +279,11 @@
 
 	/* ===== TIER 3 extras: danger buttons and scrollbars, so they match the palette ===== */
 	--button-danger-fill: hsl(16.4, calc(74.8% * var(--saturation-factor)), 40.39%); /* danger button fill; #b4441a */
-	--button-danger-active-fill: hsl(16.8, calc(78.6% * var(--saturation-factor)), 32.94%); /* danger button pressed; #963712 */
+	--button-danger-active-fill: hsl(
+		16.8,
+		calc(78.6% * var(--saturation-factor)),
+		32.94%
+	); /* danger button pressed; #963712 */
 	--button-danger-text: hsl(0, 0%, 100%);
 	--control-button-danger-text: var(--status-danger);
 	--scrollbar-thumb-bg: hsla(347.1, calc(7.2% * var(--saturation-factor)), 61.96%, 0.4); /*  #a5979a @ 0.4 */
@@ -183,42 +291,73 @@
 }
 
 :root.theme-light {
-
 	/* ===== TIER 1: core palette and brand ===== */
 
 	/* --- Surfaces. Dark is the card back (verso), a wine-black. Light is the card face (frente). --- */
-	--background-primary: hsl(0.0, calc(14.3% * var(--saturation-factor)), 98.63%); /* deepest surface; #fcfbfb */
-	--background-secondary: hsl(345.0, calc(10.5% * var(--saturation-factor)), 92.55%); /* html, sidebars; #eeeaeb */
-	--background-secondary-lighter: hsl(340.0, calc(13.0% * var(--saturation-factor)), 95.49%); /* chat pane, composer; #f5f2f3 */
-	--background-secondary-alt: hsl(348.0, calc(9.8% * var(--saturation-factor)), 90.00%); /* cards, blockquotes; #e8e3e4 */
-	--background-tertiary: hsl(350.0, calc(9.1% * var(--saturation-factor)), 87.06%); /* embeds, form surfaces; #e1dbdc */
+	--background-primary: hsl(0, calc(14.3% * var(--saturation-factor)), 98.63%); /* deepest surface; #fcfbfb */
+	--background-secondary: hsl(345, calc(10.5% * var(--saturation-factor)), 92.55%); /* html, sidebars; #eeeaeb */
+	--background-secondary-lighter: hsl(
+		340,
+		calc(13.0% * var(--saturation-factor)),
+		95.49%
+	); /* chat pane, composer; #f5f2f3 */
+	--background-secondary-alt: hsl(348, calc(9.8% * var(--saturation-factor)), 90.00%); /* cards, blockquotes; #e8e3e4 */
+	--background-tertiary: hsl(350, calc(9.1% * var(--saturation-factor)), 87.06%); /* embeds, form surfaces; #e1dbdc */
 	--guild-list-foreground: hsl(342.9, calc(9.3% * var(--saturation-factor)), 85.29%); /* server rail items; #ddd6d8 */
-	--background-header-secondary: hsl(345.0, calc(9.3% * var(--saturation-factor)), 83.14%); /* chips, tiles; #d8d0d2 */
-	--background-textarea: hsl(0.0, calc(14.3% * var(--saturation-factor)), 97.25%); /* composer input; #f9f7f7 */
-	--background-channel-header: hsl(350.0, calc(10.0% * var(--saturation-factor)), 88.24%); /* unused upstream; #e4dedf */
-	--background-header-primary: hsl(345.0, calc(9.3% * var(--saturation-factor)), 83.14%); /* unused upstream; #d8d0d2 */
-	--background-header-primary-hover: hsl(346.7, calc(8.7% * var(--saturation-factor)), 79.80%); /* unused upstream; #d0c7c9 */
+	--background-header-secondary: hsl(345, calc(9.3% * var(--saturation-factor)), 83.14%); /* chips, tiles; #d8d0d2 */
+	--background-textarea: hsl(0, calc(14.3% * var(--saturation-factor)), 97.25%); /* composer input; #f9f7f7 */
+	--background-channel-header: hsl(350, calc(10.0% * var(--saturation-factor)), 88.24%); /* unused upstream; #e4dedf */
+	--background-header-primary: hsl(345, calc(9.3% * var(--saturation-factor)), 83.14%); /* unused upstream; #d8d0d2 */
+	--background-header-primary-hover: hsl(
+		346.7,
+		calc(8.7% * var(--saturation-factor)),
+		79.80%
+	); /* unused upstream; #d0c7c9 */
 
 	/* --- Text. Dark uses a warm card-white; light uses a red-black ink. --- */
-	--text-primary: hsl(345.0, calc(16.0% * var(--saturation-factor)), 9.80%); /* headings, names; #1d1517 */
+	--text-primary: hsl(345, calc(16.0% * var(--saturation-factor)), 9.80%); /* headings, names; #1d1517 */
 	--text-chat: hsl(346.7, calc(11.7% * var(--saturation-factor)), 15.10%); /* message body; #2b2224 */
 	--text-secondary: hsl(343.6, calc(8.3% * var(--saturation-factor)), 26.08%); /* secondary labels; #483d40 */
-	--text-primary-muted: hsl(345.0, calc(7.1% * var(--saturation-factor)), 32.94%); /* muted UI text, timestamps; #5a4e51 */
-	--text-chat-muted: hsl(345.0, calc(7.1% * var(--saturation-factor)), 32.94%); /* muted message text; #5a4e51 */
-	--text-tertiary: hsl(345.0, calc(7.1% * var(--saturation-factor)), 33.33%); /* placeholders, hints; #5b4f52 */
-	--text-tertiary-secondary: hsl(345.0, calc(7.4% * var(--saturation-factor)), 31.76%); /* faint text; #574b4e */
-	--text-tertiary-muted: hsl(345.0, calc(7.4% * var(--saturation-factor)), 31.76%); /* faintest text; #574b4e */
+	--text-primary-muted: hsl(
+		345,
+		calc(7.1% * var(--saturation-factor)),
+		32.94%
+	); /* muted UI text, timestamps; #5a4e51 */
+	--text-chat-muted: hsl(345, calc(7.1% * var(--saturation-factor)), 32.94%); /* muted message text; #5a4e51 */
+	--text-tertiary: hsl(345, calc(7.1% * var(--saturation-factor)), 33.33%); /* placeholders, hints; #5b4f52 */
+	--text-tertiary-secondary: hsl(345, calc(7.4% * var(--saturation-factor)), 31.76%); /* faint text; #574b4e */
+	--text-tertiary-muted: hsl(345, calc(7.4% * var(--saturation-factor)), 31.76%); /* faintest text; #574b4e */
 
 	/* --- Brand: carmim, the red of the court card. --- */
-	--brand-primary: hsl(344.3, calc(68.4% * var(--saturation-factor)), 38.43%); /* primary button fill, selected states; #a51f42 */
+	--brand-primary: hsl(
+		344.3,
+		calc(68.4% * var(--saturation-factor)),
+		38.43%
+	); /* primary button fill, selected states; #a51f42 */
 	--brand-secondary: hsl(344.1, calc(69.3% * var(--saturation-factor)), 31.96%); /* primary button hover; #8a1937 */
-	--brand-primary-light: hsl(346.3, calc(66.0% * var(--saturation-factor)), 89.61%); /* light brand highlight; #f6d3db */
-	--brand-primary-foreground: hsl(344.3, calc(68.4% * var(--saturation-factor)), 38.43%); /* brand as text on surfaces; #a51f42 */
+	--brand-primary-light: hsl(
+		346.3,
+		calc(66.0% * var(--saturation-factor)),
+		89.61%
+	); /* light brand highlight; #f6d3db */
+	--brand-primary-foreground: hsl(
+		344.3,
+		calc(68.4% * var(--saturation-factor)),
+		38.43%
+	); /* brand as text on surfaces; #a51f42 */
 	--brand-primary-fill: hsl(0, 0%, 100%); /* primary button label */
-	--brand-primary-light-fill: hsl(344.1, calc(71.0% * var(--saturation-factor)), 13.53%); /* glyph on brand-primary-light; #3b0a17 */
+	--brand-primary-light-fill: hsl(
+		344.1,
+		calc(71.0% * var(--saturation-factor)),
+		13.53%
+	); /* glyph on brand-primary-light; #3b0a17 */
 	--brand-primary-shade: hsl(0, 0%, 0%); /* mix target for pressed */
-	--text-on-brand-primary: hsl(18.0, calc(100.0% * var(--saturation-factor)), 98.04%); /* text on brand fill; #fff8f5 */
-	--text-on-brand-primary-light: hsl(344.1, calc(71.0% * var(--saturation-factor)), 13.53%); /* text on brand-primary-light; #3b0a17 */
+	--text-on-brand-primary: hsl(18, calc(100.0% * var(--saturation-factor)), 98.04%); /* text on brand fill; #fff8f5 */
+	--text-on-brand-primary-light: hsl(
+		344.1,
+		calc(71.0% * var(--saturation-factor)),
+		13.53%
+	); /* text on brand-primary-light; #3b0a17 */
 
 	/* --- Link and accent hues. Link is the court blue. --- */
 	--text-link: hsl(224.3, calc(55.4% * var(--saturation-factor)), 37.84%); /* links, base of mentions; #2b4796 */
@@ -229,20 +368,48 @@
 	--status-idle: hsl(39.3, calc(86.8% * var(--saturation-factor)), 32.75%); /* idle dot; #9c6a0b */
 	--status-dnd: hsl(16.2, calc(73.6% * var(--saturation-factor)), 41.57%); /* do-not-disturb dot; #b8461c */
 	--status-offline: hsl(347.1, calc(5.9% * var(--saturation-factor)), 46.67%); /* offline dot; #7e7073 */
-	--status-danger: hsl(17.4, calc(84.4% * var(--saturation-factor)), 35.29%); /* destructive UI and error text; #a63a0e */
+	--status-danger: hsl(
+		17.4,
+		calc(84.4% * var(--saturation-factor)),
+		35.29%
+	); /* destructive UI and error text; #a63a0e */
 
 	/* --- Typography. Atkinson Hyperlegible Next (SIL OFL 1.1) from Google Fonts, imported at the top. --- */
 	--font-sans-primary: 'Atkinson Hyperlegible Next'; /* first UI family */
-	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif; /* UI font stack */
-	--font-mono: 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace; /* code font stack (unchanged) */
+	--font-sans:
+		'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif; /* UI font stack */
+	--font-mono:
+		'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace; /* code font stack (unchanged) */
 
 	/* ===== TIER 2: semantic ===== */
 
 	/* --- Background overlays --- */
-	--background-modifier-hover: hsla(340.7, calc(48.3% * var(--saturation-factor)), 11.37%, 0.05); /* row hover; #2b0f18 @ 0.05 */
-	--background-modifier-selected: hsla(340.7, calc(48.3% * var(--saturation-factor)), 11.37%, 0.09); /* row selected; #2b0f18 @ 0.09 */
-	--background-modifier-accent: hsla(343.4, calc(19.2% * var(--saturation-factor)), 29.61%, 0.22); /* dividers; #5a3d45 @ 0.22 */
-	--background-modifier-accent-focus: hsla(343.4, calc(19.2% * var(--saturation-factor)), 29.61%, 0.32); /* focus divider; #5a3d45 @ 0.32 */
+	--background-modifier-hover: hsla(
+		340.7,
+		calc(48.3% * var(--saturation-factor)),
+		11.37%,
+		0.05
+	); /* row hover; #2b0f18 @ 0.05 */
+	--background-modifier-selected: hsla(
+		340.7,
+		calc(48.3% * var(--saturation-factor)),
+		11.37%,
+		0.09
+	); /* row selected; #2b0f18 @ 0.09 */
+	--background-modifier-accent: hsla(
+		343.4,
+		calc(19.2% * var(--saturation-factor)),
+		29.61%,
+		0.22
+	); /* dividers; #5a3d45 @ 0.22 */
+	--background-modifier-accent-focus: hsla(
+		343.4,
+		calc(19.2% * var(--saturation-factor)),
+		29.61%,
+		0.32
+	); /* focus divider; #5a3d45 @ 0.32 */
 
 	/* --- Brand, derived --- */
 	--brand-primary-pressed: color-mix(in srgb, var(--brand-primary) 90%, var(--brand-primary-shade)); /* pressed */
@@ -260,14 +427,28 @@
 
 	/* --- Status and text extras --- */
 	--status-warning: var(--status-idle);
-	--text-warning: hsl(38.8, calc(90.8% * var(--saturation-factor)), 25.69%); /* warning text (upstream light value fails AA); #7d5306 */
+	--text-warning: hsl(
+		38.8,
+		calc(90.8% * var(--saturation-factor)),
+		25.69%
+	); /* warning text (upstream light value fails AA); #7d5306 */
 	--text-on-dark: hsl(0, 0%, 98%); /* text on media overlays and the DANGER nagbar */
-	--text-selection: hsla(224.3, calc(55.4% * var(--saturation-factor)), 37.84%, 0.2); /* selection highlight; #2b4796 @ 0.2 */
+	--text-selection: hsla(
+		224.3,
+		calc(55.4% * var(--saturation-factor)),
+		37.84%,
+		0.2
+	); /* selection highlight; #2b4796 @ 0.2 */
 	--link-decoration: underline; /* links underlined at rest; the a11y toggle only adds an inline override */
 
 	/* --- Borders and focus. Focus is ouros gold in dark and court blue in light. --- */
 	--border-color: hsla(343.4, calc(19.2% * var(--saturation-factor)), 29.61%, 0.18); /* 1px borders; #5a3d45 @ 0.18 */
-	--border-color-hover: hsla(343.4, calc(19.2% * var(--saturation-factor)), 29.61%, 0.3); /* unused upstream; #5a3d45 @ 0.3 */
+	--border-color-hover: hsla(
+		343.4,
+		calc(19.2% * var(--saturation-factor)),
+		29.61%,
+		0.3
+	); /* unused upstream; #5a3d45 @ 0.3 */
 	--border-color-focus: hsl(224.3, calc(55.4% * var(--saturation-factor)), 37.84%); /* input focus border; #2b4796 */
 	--focus-primary: hsl(224.3, calc(55.4% * var(--saturation-factor)), 37.84%); /* focus ring; #2b4796 */
 	--theme-border: transparent;
@@ -279,16 +460,30 @@
 	--markup-mention-border: hsla(224.3, calc(55.4% * var(--saturation-factor)), 37.84%, 0.35); /*  #2b4796 @ 0.35 */
 	--markup-everyone-text: hsl(344.3, calc(68.4% * var(--saturation-factor)), 38.43%); /* unused upstream; #a51f42 */
 	--markup-everyone-fill: color-mix(in srgb, #a51f42 10%, transparent); /* unused upstream */
-	--markup-everyone-border: hsla(344.3, calc(68.4% * var(--saturation-factor)), 38.43%, 0.35); /* unused upstream; #a51f42 @ 0.35 */
+	--markup-everyone-border: hsla(
+		344.3,
+		calc(68.4% * var(--saturation-factor)),
+		38.43%,
+		0.35
+	); /* unused upstream; #a51f42 @ 0.35 */
 	--markup-here-text: hsl(38.8, calc(90.8% * var(--saturation-factor)), 25.69%); /* unused upstream; #7d5306 */
 	--markup-here-fill: color-mix(in srgb, #7d5306 10%, transparent); /* unused upstream */
-	--markup-here-border: hsla(38.8, calc(90.8% * var(--saturation-factor)), 25.69%, 0.35); /* unused upstream; #7d5306 @ 0.35 */
+	--markup-here-border: hsla(
+		38.8,
+		calc(90.8% * var(--saturation-factor)),
+		25.69%,
+		0.35
+	); /* unused upstream; #7d5306 @ 0.35 */
 	--markup-jump-link-text: var(--text-link);
 	--markup-jump-link-fill: color-mix(in srgb, var(--text-link) 8%, transparent);
 	--markup-jump-link-hover-fill: color-mix(in srgb, var(--text-link) 14%, transparent);
 	--markup-interactive-hover-text: var(--text-link);
 	--markup-interactive-hover-fill: color-mix(in srgb, var(--text-link) 16%, transparent);
-	--message-mention-color: hsl(39.3, calc(86.8% * var(--saturation-factor)), 32.75%); /* bar of a message that mentions you; #9c6a0b */
+	--message-mention-color: hsl(
+		39.3,
+		calc(86.8% * var(--saturation-factor)),
+		32.75%
+	); /* bar of a message that mentions you; #9c6a0b */
 	--message-mention-bg: hsla(40.9, calc(73.9% * var(--saturation-factor)), 45.10%, 0.1); /*  #c8921e @ 0.1 */
 	--message-mention-bg-hover: hsla(40.9, calc(73.9% * var(--saturation-factor)), 45.10%, 0.15); /*  #c8921e @ 0.15 */
 	--message-reply-color: hsl(224.3, calc(55.4% * var(--saturation-factor)), 37.84%); /*  #2b4796 */
@@ -303,8 +498,12 @@
 	--alert-caution-color: hsl(17.4, calc(84.4% * var(--saturation-factor)), 35.29%); /* CAUTION; #a63a0e */
 
 	/* --- Interactive icons --- */
-	--interactive-muted: hsl(342.9, calc(7.1% * var(--saturation-factor)), 38.82%); /* composer and attachment icons; #6a5c60 */
-	--interactive-active: hsl(345.0, calc(16.0% * var(--saturation-factor)), 9.80%); /* unused upstream; #1d1517 */
+	--interactive-muted: hsl(
+		342.9,
+		calc(7.1% * var(--saturation-factor)),
+		38.82%
+	); /* composer and attachment icons; #6a5c60 */
+	--interactive-active: hsl(345, calc(16.0% * var(--saturation-factor)), 9.80%); /* unused upstream; #1d1517 */
 
 	/* --- Surface roles --- */
 	--surface-interactive-hover-bg: var(--background-modifier-hover);
@@ -317,8 +516,13 @@
 	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 20%, transparent);
 	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 45%, transparent);
 	--panel-control-bg: color-mix(in srgb, var(--background-secondary) 65%, #ffffff 35%); /* user area controls */
-	--panel-control-border: hsla(342.0, calc(22.2% * var(--saturation-factor)), 35.29%, 0.25); /*  #6e4652 @ 0.25 */
-	--panel-control-divider: hsla(341.1, calc(26.8% * var(--saturation-factor)), 27.84%, 0.2); /* unused upstream; #5a3440 @ 0.2 */
+	--panel-control-border: hsla(342, calc(22.2% * var(--saturation-factor)), 35.29%, 0.25); /*  #6e4652 @ 0.25 */
+	--panel-control-divider: hsla(
+		341.1,
+		calc(26.8% * var(--saturation-factor)),
+		27.84%,
+		0.2
+	); /* unused upstream; #5a3440 @ 0.2 */
 	--panel-control-highlight: hsla(0, 0%, 100%, 0.65); /* unused upstream */
 	--user-area-divider-color: hsla(343.4, calc(19.2% * var(--saturation-factor)), 29.61%, 0.2); /*  #5a3d45 @ 0.2 */
 	--message-preview-card-background: hsl(0, 0%, 100%);
@@ -341,7 +545,11 @@
 
 	/* ===== TIER 3 extras: danger buttons and scrollbars, so they match the palette ===== */
 	--button-danger-fill: hsl(17.4, calc(84.4% * var(--saturation-factor)), 35.29%); /* danger button fill; #a63a0e */
-	--button-danger-active-fill: hsl(17.5, calc(85.2% * var(--saturation-factor)), 29.22%); /* danger button pressed; #8a300b */
+	--button-danger-active-fill: hsl(
+		17.5,
+		calc(85.2% * var(--saturation-factor)),
+		29.22%
+	); /* danger button pressed; #8a300b */
 	--button-danger-text: hsl(0, 0%, 100%);
 	--control-button-danger-text: var(--status-danger);
 	--scrollbar-thumb-bg: hsla(342.9, calc(7.1% * var(--saturation-factor)), 38.82%, 0.45); /*  #6a5c60 @ 0.45 */
@@ -351,53 +559,57 @@
 /* ===== Component overrides (not tokens) ===== */
 
 /* Base-bound colour scheme: SVG logos that switch ink with prefers-color-scheme follow the app base, not the OS. */
-:root:root { color-scheme: dark; }
-:root:root.theme-light { color-scheme: light; }
+:root:root {
+	color-scheme: dark;
+}
+:root:root.theme-light {
+	color-scheme: light;
+}
 
 /* Voice stage tinted to the wine-black card back. */
 :root:root {
-	--voice-surface-0: hsl(336.0, calc(18.5% * var(--saturation-factor)), 5.29%); /* #100b0d */
-	--voice-surface-1: hsl(340.0, calc(14.3% * var(--saturation-factor)), 8.24%); /* #181214 */
+	--voice-surface-0: hsl(336, calc(18.5% * var(--saturation-factor)), 5.29%); /* #100b0d */
+	--voice-surface-1: hsl(340, calc(14.3% * var(--saturation-factor)), 8.24%); /* #181214 */
 	--voice-surface-2: hsl(342.9, calc(12.7% * var(--saturation-factor)), 10.78%); /* #1f181a */
 	--voice-surface-3: hsl(342.9, calc(9.9% * var(--saturation-factor)), 13.92%); /* #272022 */
 	--voice-surface-4: hsl(337.5, calc(9.3% * var(--saturation-factor)), 16.86%); /* #2f272a */
-	--voice-hud-button-bg: hsl(336.0, calc(18.5% * var(--saturation-factor)), 5.29%); /* #100b0d */
+	--voice-hud-button-bg: hsl(336, calc(18.5% * var(--saturation-factor)), 5.29%); /* #100b0d */
 	--voice-hud-button-bg-hover: hsl(342.9, calc(12.7% * var(--saturation-factor)), 10.78%); /* #1f181a */
 }
-:root [data-flx$="compact-voice-call-view-inner.content-area"],
-:root [data-flx$="channel-compact-call-surface.compact-call-wrapper"],
-:root [data-flx$="guild-channel-view.voice-active-header-wrapper"],
-:root [data-flx="channel.channel-view.channel-view-scaffold.channel-grid"]:has([data-flx$="compact-call-wrapper"]) {
+:root [data-flx$='compact-voice-call-view-inner.content-area'],
+:root [data-flx$='channel-compact-call-surface.compact-call-wrapper'],
+:root [data-flx$='guild-channel-view.voice-active-header-wrapper'],
+:root [data-flx='channel.channel-view.channel-view-scaffold.channel-grid']:has([data-flx$='compact-call-wrapper']) {
 	background-color: var(--voice-surface-0);
 }
 
 /* Filled danger surfaces with a white label or icon. Upstream paints them with --status-danger. */
-:root [data-flx="ui.mention-badge.badge"],
-:root [data-flx^="channel.divider.unread-badge"],
-:root [data-flx="channel.direct-message.dm-list.mobile-add-friend-badge"],
-:root [data-flx="forum.forum-post-card.new-badge"],
-:root [data-flx$="height-toggle-unread-badge"],
-:root [data-flx="guild.guild-notification-settings-modal.remove-button.remove-override"]:hover,
-:root [data-flx$="unavailable-badge"]:hover,
-:root [data-flx="emoji.emojis.emoji-list-item.delete-button"]:hover,
-:root [data-flx="emoji.stickers.sticker-grid-item.action-button.delete"]:hover,
-:root [data-flx="invite.invite-list-item.revoke-button-hidden.stop-propagation"]:hover,
-:root [data-flx="app.nagbar.nagbar"][style*="--status-danger"] {
+:root [data-flx='ui.mention-badge.badge'],
+:root [data-flx^='channel.divider.unread-badge'],
+:root [data-flx='channel.direct-message.dm-list.mobile-add-friend-badge'],
+:root [data-flx='forum.forum-post-card.new-badge'],
+:root [data-flx$='height-toggle-unread-badge'],
+:root [data-flx='guild.guild-notification-settings-modal.remove-button.remove-override']:hover,
+:root [data-flx$='unavailable-badge']:hover,
+:root [data-flx='emoji.emojis.emoji-list-item.delete-button']:hover,
+:root [data-flx='emoji.stickers.sticker-grid-item.action-button.delete']:hover,
+:root [data-flx='invite.invite-list-item.revoke-button-hidden.stop-propagation']:hover,
+:root [data-flx='app.nagbar.nagbar'][style*='--status-danger'] {
 	background-color: var(--button-danger-fill) !important;
 }
 @media (min-width: 1024px) {
-	:root [data-flx="guild.guild-notification-settings-modal.remove-button.remove-override"] {
+	:root [data-flx='guild.guild-notification-settings-modal.remove-button.remove-override'] {
 		background-color: var(--button-danger-fill) !important;
 	}
 }
-:root [data-flx="app.nagbar.nagbar"][style*="--status-danger"] {
+:root [data-flx='app.nagbar.nagbar'][style*='--status-danger'] {
 	--nagbar-background-color: var(--button-danger-fill) !important;
 	color: var(--button-danger-text) !important;
 }
 
 /* Sign-in: wine-black behind the uploaded card-back backdrop (sign-in-backdrop.png), not the indigo sky. */
-[data-flx="app.auth-shell.character-background"],
-[data-flx^="app.auth-shell.scroller-wrapper"] {
+[data-flx='app.auth-shell.character-background'],
+[data-flx^='app.auth-shell.scroller-wrapper'] {
 	background-color: #120c0e !important;
 	background-image: linear-gradient(160deg, #120c0e 0%, #1c1517 55%, #2a1218 100%) !important;
 }

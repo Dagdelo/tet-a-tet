@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-# Pull request checks for main. The job names pr-title, typecheck and test are required
-# status checks in the "main protection" ruleset; renaming a job breaks merging.
+# Pull request checks for main. The job names pr-title, typecheck, test, lint, rust, gateway
+# and tetatet are required status checks in the "main protection" ruleset; renaming a job
+# breaks merging. A job skipped by its `if:` counts as passed.
 name: ci
 
 on:
@@ -40,6 +41,8 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.c.outputs.code }}
+      rust: ${{ steps.c.outputs.rust }}
+      gateway: ${{ steps.c.outputs.gateway }}
     steps:
       - id: c
         env:
@@ -53,6 +56,19 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
           else
             echo "code=false" >> "$GITHUB_OUTPUT"
+          fi
+          # Rust sources, manifests, the crates' non-Rust inputs (fluxer_admin's build.rs reads
+          # packages/fonts) and this workflow, so CI changes are tested by the PR that makes them.
+          rust='(\.rs$|(^|/)Cargo\.(toml|lock)$|^deny\.toml$|^rust-toolchain|^\.cargo/|^(fluxer_admin|fluxer_app_proxy|fluxer_common|fluxer_gifs|fluxer_media_proxy|fluxer_messages|fluxer_push|fluxer_snowflakes|fluxer_svc|fluxer_unfurl|fluxer_users|fluxer_app/rust|fluxer_desktop/native|packages/fonts|packages/markdown_parser/rust|tools/ci|tools/dev)/|^\.github/workflows/ci\.yaml$)'
+          if printf '%s\n' "$files" | grep -qE "$rust"; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+          if printf '%s\n' "$files" | grep -qE '^(fluxer_gateway/|tools/ci/src/gateway\.rs$|\.github/workflows/ci\.yaml$)'; then
+            echo "gateway=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gateway=false" >> "$GITHUB_OUTPUT"
           fi
 
   typecheck:
@@ -99,3 +115,185 @@ jobs:
           cache: pnpm
       - run: '"$FLUXER_CI_BIN" ci --step install_dependencies'
       - run: '"$FLUXER_CI_BIN" ci --step test'
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "26"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check formatting and lint
+        run: pnpm exec biome ci .
+      - name: Lint JSX for browser-translation safety
+        run: pnpm exec eslint . --max-warnings 0
+      - name: Check data-flx attributes
+        run: pnpm --filter fluxer_app theming:data-flx:check
+      - name: Check self-host env forwarding
+        run: pnpm --filter @fluxer/config self-host-env:check
+
+  tetatet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Test the release scripts
+        run: python3 -m unittest discover -s tetatet/scripts -p 'test_*.py' -v
+
+  # Upstream's rust job without clippy, on a GitHub runner instead of Blacksmith.
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # ~14 GB of free disk is not enough for the workspace test build. Remove preinstalled
+      # toolchains this job never uses.
+      - name: Free runner disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.98.1"
+          components: rustfmt
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "26"
+          cache: pnpm
+      - name: Cache cargo
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ runner.os }}-${{ hashFiles('fluxer_media_proxy/tools/install-native-deps.sh') }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            rust-${{ runner.os }}-${{ hashFiles('fluxer_media_proxy/tools/install-native-deps.sh') }}-
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.20.2 --locked
+      - name: Check Rust dependencies
+        run: cargo deny --locked check -D warnings
+      - name: Check libfluxwebp dependencies
+        run: cargo deny --manifest-path fluxer_app/rust/libfluxwebp/Cargo.toml --config deny.toml --locked check licenses bans sources
+      - name: Check desktop native dependencies
+        run: tools/ci/check-desktop-native-workspaces.sh dependencies
+      - name: Check advisories in every Cargo.lock
+        run: tools/ci/check-cargo-lockfiles.sh
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check formatting (libfluxwebp)
+        run: cargo fmt --manifest-path fluxer_app/rust/libfluxwebp/Cargo.toml -- --check
+      - name: Check formatting (desktop native workspaces)
+        run: tools/ci/check-desktop-native-workspaces.sh fmt
+      - name: Cache native media dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: /opt/fluxer-native
+          key: media-native-${{ runner.os }}-${{ hashFiles('fluxer_media_proxy/tools/install-native-deps.sh') }}
+      - name: Install native dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            binutils \
+            clang \
+            cmake \
+            curl \
+            libaom-dev \
+            libavfilter-dev \
+            libclang-dev \
+            libcurl4-openssl-dev \
+            libdav1d-dev \
+            libde265-dev \
+            libfido2-dev \
+            libheif-dev \
+            liblcms2-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
+            libssl-dev \
+            libudev-dev \
+            libvips-dev \
+            libwebp-dev \
+            libyuv-dev \
+            meson \
+            nasm \
+            ninja-build \
+            pkg-config \
+            xz-utils \
+            yasm \
+            zlib1g-dev
+          sudo fluxer_media_proxy/tools/install-native-deps.sh /opt/fluxer-native
+          echo "PKG_CONFIG_PATH=/opt/fluxer-native/lib/pkgconfig:/opt/fluxer-native/lib64/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=/opt/fluxer-native/lib:/opt/fluxer-native/lib64" >> "$GITHUB_ENV"
+          echo "/opt/fluxer-native/bin" >> "$GITHUB_PATH"
+      - name: Install Node.js dependencies
+        run: pnpm --filter fluxer_admin install
+      - name: Verify the source-built ffmpeg CLI is on PATH
+        run: |
+          set -euo pipefail
+          command -v ffmpeg
+          test "$(command -v ffmpeg)" = /opt/fluxer-native/bin/ffmpeg
+          ffmpeg -hide_banner -version
+      # fluxer-ci's tests include_str! upstream workflows we deleted (build-desktop*.yaml,
+      # build-app-proxy-self-hosted.yaml), so its test target doesn't compile here.
+      - name: Run tests
+        env:
+          FLUXER_REQUIRE_MEDIA_FIXTURES: "1"
+        run: cargo test --workspace --all-features --locked --exclude fluxer-ci
+
+  gateway:
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FLUXER_CI_BIN: ${{ github.workspace }}/target/debug/fluxer-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.98.1"
+      - name: Cache cargo (gateway NIFs)
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6
+        with:
+          workspaces: |
+            fluxer_gateway/native/guild_member_list_oset_nif -> target
+            fluxer_gateway/native/push_markdown_plaintext_nif -> target
+      - uses: ./.github/actions/ci-helper
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        with:
+          otp-version: "28"
+          rebar3-version: "3.27.3"
+      # This workflow never runs on main, so caches are saved per PR and only help its re-runs.
+      - name: Cache rebar3 dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/rebar3
+            fluxer_gateway/_build
+            !fluxer_gateway/_build/default/lib/fluxer_gateway/**
+            !fluxer_gateway/_build/test/lib/fluxer_gateway/**
+          key: >-
+            rebar3-${{ runner.os }}-otp28-rebar3.27.3-${{ hashFiles('fluxer_gateway/rebar.lock',
+            'fluxer_gateway/rebar.config') }}
+          restore-keys: |
+            rebar3-${{ runner.os }}-otp28-rebar3.27.3-
+      - name: Drop restored gateway build output
+        run: rm -rf fluxer_gateway/_build/default/lib/fluxer_gateway fluxer_gateway/_build/test/lib/fluxer_gateway
+      - name: Check formatting
+        run: '"$FLUXER_CI_BIN" ci --step gateway_fmt'
+      - name: Compile
+        run: '"$FLUXER_CI_BIN" ci --step gateway_compile'
+      - name: Run dialyzer
+        run: '"$FLUXER_CI_BIN" ci --step gateway_dialyzer'

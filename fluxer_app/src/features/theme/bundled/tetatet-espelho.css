@@ -65,7 +65,10 @@
 
 	/* Typography: Recursive (OFL) for UI, Fluxer Mono kept for code */
 	--font-sans-primary: 'Recursive';
-	--font-sans: 'Recursive', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
+	--font-sans:
+		'Recursive', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif;
 	--font-mono: 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
 
 	/* ===== TIER 2 ===== */
@@ -146,7 +149,11 @@
 	--guilds-layout-item-bg: var(--guild-list-foreground);
 	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 30%, transparent);
 	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 60%, transparent);
-	--panel-control-bg: color-mix(in srgb, var(--background-secondary-alt) 90%, hsl(195, calc(40% * var(--saturation-factor)), 3%) 10%);
+	--panel-control-bg: color-mix(
+		in srgb,
+		var(--background-secondary-alt) 90%,
+		hsl(195, calc(40% * var(--saturation-factor)), 3%) 10%
+	);
 	--panel-control-border: hsla(180, calc(30% * var(--saturation-factor)), 65%, 0.4);
 	--panel-control-divider: hsla(180, calc(30% * var(--saturation-factor)), 55%, 0.3);
 	--panel-control-highlight: hsla(0, 0%, 100%, 0.04);
@@ -239,7 +246,10 @@
 
 	/* Typography */
 	--font-sans-primary: 'Recursive';
-	--font-sans: 'Recursive', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
+	--font-sans:
+		'Recursive', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(
+			--font-fallback-sans
+		), sans-serif;
 	--font-mono: 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
 
 	/* ===== TIER 2 ===== */
@@ -366,8 +376,10 @@
 
 /* Two-tone focus ring: inner ring contrasts with the element (mexerica or red fills), outer ring with the surface. */
 @media (forced-colors: none) {
-	:root [class*="FocusRing.module__focusRing___"] {
-		box-shadow: 0 0 0 0.125rem var(--tt-focus-inner), 0 0 0 0.25rem var(--focus-ring-color, var(--focus-primary));
+	:root [class*='FocusRing.module__focusRing___'] {
+		box-shadow:
+			0 0 0 0.125rem var(--tt-focus-inner),
+			0 0 0 0.25rem var(--focus-ring-color, var(--focus-primary));
 	}
 }
 
@@ -377,38 +389,47 @@
 }
 
 /* Badges with a literal white label on --status-danger (2.8:1 in dark): give them the dark danger fill. */
-:root [class*="MentionBadge.module__badge___"],
-:root [class*="Forum.module__newBadge___"],
-:root [class*="DirectMessageList.module__mobileAddFriendBadge___"] {
+:root [class*='MentionBadge.module__badge___'],
+:root [class*='Forum.module__newBadge___'],
+:root [class*='DirectMessageList.module__mobileAddFriendBadge___'] {
 	background-color: var(--tt-danger-fill);
 }
 /* The unread divider badge is drawn at opacity .9, which lifts the fill toward the light surface; use the darker fill. */
-:root [class*="ChannelDivider.module__unreadBadge___"] {
+:root [class*='ChannelDivider.module__unreadBadge___'] {
 	background-color: hsl(352, calc(70% * var(--saturation-factor)), 40%);
 }
-:root [class*="PermissionComponents.module__stateButtonDeny___"] {
-	background-color: color-mix(in srgb, var(--tt-danger-fill) 88%, var(--settings-surface-background, var(--form-surface-background)));
+:root [class*='PermissionComponents.module__stateButtonDeny___'] {
+	background-color: color-mix(
+		in srgb,
+		var(--tt-danger-fill) 88%,
+		var(--settings-surface-background, var(--form-surface-background))
+	);
 }
 
 /* DANGER nagbar: --status-danger is also error text (79 uses), too light for a white label in dark. */
-[data-flx="app.nagbar.nagbar"][style*="--status-danger"] {
+[data-flx='app.nagbar.nagbar'][style*='--status-danger'] {
 	--nagbar-background-color: var(--tt-danger-fill) !important;
 }
 
 /* Voice stage: the compact call view paints literal black behind the tiles. */
-:root [data-flx$="compact-voice-call-view-inner.content-area"],
-:root [data-flx$="channel-compact-call-surface.compact-call-wrapper"],
-:root [data-flx$="guild-channel-view.voice-active-header-wrapper"],
-:root [data-flx="channel.channel-view.channel-view-scaffold.channel-grid"]:has([data-flx$="compact-call-wrapper"]) {
+:root [data-flx$='compact-voice-call-view-inner.content-area'],
+:root [data-flx$='channel-compact-call-surface.compact-call-wrapper'],
+:root [data-flx$='guild-channel-view.voice-active-header-wrapper'],
+:root [data-flx='channel.channel-view.channel-view-scaffold.channel-grid']:has([data-flx$='compact-call-wrapper']) {
 	background-color: var(--voice-surface-0);
 }
 
 /* Sign-in backdrop (reaches auth pages only as instance Custom CSS): petroleo instead of the indigo night sky. */
-[data-flx="app.auth-shell.character-background"],
-[data-flx^="app.auth-shell.scroller-wrapper"] {
-	background-image: linear-gradient(145deg, hsl(195, 45%, 4%) 0%, hsl(194, 36%, 8%) 48%, hsl(192, 30%, 13%) 100%) !important;
+[data-flx='app.auth-shell.character-background'],
+[data-flx^='app.auth-shell.scroller-wrapper'] {
+	background-image: linear-gradient(
+		145deg,
+		hsl(195, 45%, 4%) 0%,
+		hsl(194, 36%, 8%) 48%,
+		hsl(192, 30%, 13%) 100%
+	) !important;
 }
-[data-flx="app.auth-shell.container"] {
+[data-flx='app.auth-shell.container'] {
 	background-color: hsl(194, 36%, 8%) !important;
 }
 
