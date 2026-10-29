@@ -47,11 +47,27 @@ elif [ "$total" -lt 6000000000 ] && [ "$media" -lt 5500000000 ]; then rm -f $P; 
 jq -n --arg t "$(date -Is)" --argjson f "$(printf '%s\n' "${fail[@]}" | jq -R . | jq -s 'map(select(length>0))')" \
   --argjson w "$(printf '%s\n' "${warn[@]}" | jq -R . | jq -s 'map(select(length>0))')" \
   --argjson r "$(jq -c . $S/r2.json 2>/dev/null || echo null)" '{t:$t,fail:$f,warn:$w,r2:$r}' > $S/health.json
+# Off-host reporting (D21). Both targets hold secrets (the Worker's bearer token, the check's UUID), so they reach curl
+# through root-only config files or a pipe, never argv. Neither can change this script's result.
+# 1. Heartbeat to the status Worker: per-component ok/fail only, never the fail strings (status-push.curl: url + headers).
+comp() { printf '%s\n' "${fail[@]}" | grep -qE "$1" && echo fail || echo ok; }
+if [ -f /etc/tetatet/status-push.curl ]; then
+  jq -n --argjson t "$(date +%s)" --argjson ok "$([ ${#fail[@]} -eq 0 ] && echo true || echo false)" --arg rel "$(cat $DIR/RELEASE 2>/dev/null)" \
+    --arg edge "$(comp '^(edge health|well-known)')" --arg ct "$(comp '^(fx ps|unhealthy|missing|oom kill)')" --arg disk "$(comp '^disk free')" \
+    --arg mem "$(comp '^MemAvailable')" --arg certs "$(comp '^(origin|turn) cert')" --arg bk "$(comp '^last daily backup')" \
+    --arg r2 "$(comp '^(uploads paused|R2 usage)')" \
+    '{t:$t,ok:$ok,release:$rel,components:{edge:$edge,containers:$ct,disk:$disk,memory:$mem,certs:$certs,backup:$bk,r2:$r2}}' \
+    | curl -fsS -m 10 -o /dev/null -K /etc/tetatet/status-push.curl --data-binary @- 2>/dev/null || logger -t tetatet-health "status heartbeat push failed"
+fi
+# 2. Healthchecks.io check tetatet-vps-health: success, or /fail with the failed checks as the body (they show in the alert).
+HC=$(sed -n 's/^HC_HEALTH_URL=//p' /etc/tetatet/healthchecks.env 2>/dev/null)
+hc() { [ -n "$HC" ] || return 0; printf '%s\n' "$2" | curl -fsS -m 10 --retry 2 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
+  --data-binary @- 2>/dev/null || logger -t tetatet-health "healthchecks ping failed"; }
 if [ ${#fail[@]} -eq 0 ]; then
   [ ${#warn[@]} -eq 0 ] || logger -t tetatet-health "warn: ${warn[*]}"
-  [ ! -f /etc/tetatet/hc-health.curl ] || curl -fsS -m 10 -o /dev/null -K /etc/tetatet/hc-health.curl 2>/dev/null
+  hc "" "ok${warn[*]:+; warn: ${warn[*]}}"
   exit 0
 fi
 logger -t tetatet-health "FAIL: ${fail[*]}"
-[ ! -f /etc/tetatet/hc-health-fail.curl ] || curl -fsS -m 10 -o /dev/null -K /etc/tetatet/hc-health-fail.curl 2>/dev/null
+hc /fail "FAIL: ${fail[*]}${warn[*]:+; warn: ${warn[*]}}"
 exit 1

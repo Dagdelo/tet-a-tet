@@ -4,6 +4,14 @@ set -Eeuo pipefail; umask 077
 KIND=${1:-daily}; case $KIND in daily|pre-upgrade) ;; *) echo "usage: backup.sh [daily|pre-upgrade]" >&2; exit 2;; esac
 DIR=/opt/fluxer-tetatet; FX=$DIR/bin/fx; ROOT=/var/backups/tetatet; S=/var/lib/tetatet
 exec 8>/run/tetatet-backup.lock; flock -n 8 || { echo "backup already running" >&2; exit 1; }
+# Healthchecks.io check tetatet-backup (D21): /start now, then success or /fail. Daily runs only; pre-upgrade runs are attended.
+# HC_BACKUP_URL holds the check's secret UUID, so it reaches curl through a config on a pipe, never argv. A ping never fails the run.
+HC=; [ "$KIND" != daily ] || HC=$(sed -n 's/^HC_BACKUP_URL=//p' /etc/tetatet/healthchecks.env 2>/dev/null) || HC=
+hc() { [ -n "$HC" ] || return 0; printf '%s\n' "${2:-}" | curl -fsS -m 10 --retry 2 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
+  --data-binary @- 2>/dev/null || true; }
+hcfail() { hc /fail "backup.sh $KIND failed (exit $1), see journalctl -u tetatet-backup"; }
+trap 'rc=$?; [ $rc = 0 ] || hcfail $rc; exit $rc' EXIT
+hc /start
 find "$ROOT" -maxdepth 1 -name '*.partial' -exec rm -rf {} +                 # leftovers of an interrupted run
 # Disk budget, in bytes (df -B1G rounds up): the 8 GiB reserve stays free after this run. A run needs about 3x the last
 # good backup (the local copy, Meilisearch's dump inside its volume, slack), at least 1 GiB.
@@ -18,7 +26,7 @@ rclone() { docker run --rm --cgroup-parent tetatet.slice --user 0:0 -v /etc/teta
 HDR=$(mktemp /run/tetatet-meili.XXXXXX); uid=
 cleanup() { local rc=$?; rm -f "$HDR"
   [ -z "$uid" ] || $FX exec -T meilisearch rm -f "/meili_data/dumps/$uid.dump" >/dev/null 2>&1 || true
-  [ $rc = 0 ] || rm -rf "$WORK"; exit $rc; }
+  [ $rc = 0 ] || { rm -rf "$WORK"; hcfail $rc; }; exit $rc; }
 trap cleanup EXIT
 q=(); [ "$KIND" = pre-upgrade ] && q=(--quiesce)
 $FX snapshot "${q[@]}" "$WORK"
@@ -40,6 +48,5 @@ du -sb "$OUT" | cut -f1 > "$S/last-backup-bytes"
 date -u +%s > "$S/last-backup-$KIND"
 ls -1d "$ROOT"/daily-* 2>/dev/null | head -n -1 | xargs -r rm -rf          # keep the newest daily locally
 find "$ROOT" -maxdepth 1 -name 'pre-upgrade-*' -mtime +30 -exec rm -rf {} +
-# heartbeat: the URL is a secret, so it sits in a root-only curl config (url = "..."), never in argv
-[ ! -f /etc/tetatet/hc-backup.curl ] || curl -fsS -m 10 -o /dev/null -K /etc/tetatet/hc-backup.curl || true
+hc "" "backup ok: $KIND/$TS"
 echo "backup ok: $KIND/$TS"
