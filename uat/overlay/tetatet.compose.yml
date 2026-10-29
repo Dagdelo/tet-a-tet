@@ -1,0 +1,44 @@
+# UAT overlay (D20), installed as /opt/fluxer-tetatet-uat/overlay/tetatet.compose.yml. Compose project fluxer-uat, so the
+# volumes and networks are its own. Same release images as prod; the bundled Postgres runs here instead of Neon; no LiveKit.
+services:
+  edge:
+    ports: !reset []
+    networks: !override
+      fluxer:
+        gw_priority: 1
+      coolify:
+        aliases: [tetatet-uat-edge]
+    environment:
+      TETATET_ORIGIN_SECRET: ${TETATET_ORIGIN_SECRET:?}
+    volumes:
+      # same target as the bundle's ./caddy.d mount, so this entry replaces it
+      - /opt/fluxer-tetatet-uat/edge.d:/etc/caddy/conf.d:ro
+    cgroup_parent: tetatet_uat.slice
+  postgres:     { cgroup_parent: tetatet_uat.slice }
+  livekit:
+    profiles: [voice]   # voice and TURN are off in UAT: nothing binds prod's 3478, 5349, 7881 or 7882
+  api:          { cgroup_parent: tetatet_uat.slice }
+  worker:       { cgroup_parent: tetatet_uat.slice }
+  users:        { cgroup_parent: tetatet_uat.slice }
+  messages:     { cgroup_parent: tetatet_uat.slice }
+  gateway:      { cgroup_parent: tetatet_uat.slice }
+  valkey:       { cgroup_parent: tetatet_uat.slice }
+  nats:         { cgroup_parent: tetatet_uat.slice }
+  meilisearch:  { cgroup_parent: tetatet_uat.slice }
+  media-proxy:  { cgroup_parent: tetatet_uat.slice }
+  push:         { cgroup_parent: tetatet_uat.slice }
+  static-proxy: { cgroup_parent: tetatet_uat.slice }
+  app-proxy:    { cgroup_parent: tetatet_uat.slice }
+  snowflakes:   { cgroup_parent: tetatet_uat.slice }
+  gifs:         { cgroup_parent: tetatet_uat.slice }
+  unfurl:       { cgroup_parent: tetatet_uat.slice }
+  admin:        { cgroup_parent: tetatet_uat.slice }
+networks:
+  fluxer:
+    driver_opts:
+      com.docker.network.bridge.name: br-tetatet-uat
+    ipam:
+      config:
+        - subnet: 10.0.43.0/24
+  coolify:
+    external: true

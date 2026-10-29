@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
 # fx: the only way to run compose for tetatet on this host.
-#   fx check | fx up [svc..] | fx down | fx config --no-interpolate | fx snapshot [--quiesce] DIR | fx rollback DIR | fx <compose args>
+#   fx check | fx up [svc..] | fx down | fx config --no-interpolate | fx snapshot [--quiesce] DIR | fx rollback DIR
+#   fx app-image IMAGE DIGEST LABEL (registry user and token on stdin) | fx <compose args>
+#   FX_STACK=prod (default) or uat picks the instance folder, compose project, slice and lock (D20).
 set -Eeuo pipefail
-DIR=/opt/fluxer-tetatet; cd "$DIR"
 die() { echo "fx: $*" >&2; exit 1; }
+STACK=${FX_STACK:-prod}
+case $STACK in
+  prod) DIR=/opt/fluxer-tetatet;     PROJ=fluxer;     SLICE=tetatet.slice;     FLOCK=/run/tetatet-fx.lock ;;
+  uat)  DIR=/opt/fluxer-tetatet-uat; PROJ=fluxer-uat; SLICE=tetatet_uat.slice; FLOCK=/run/tetatet-fx-uat.lock ;;
+  *)    die "FX_STACK must be prod or uat" ;;
+esac
+# an installed copy only drives its own stack: /opt/fluxer-tetatet-uat/bin/fx without FX_STACK=uat would act on prod
+case $(realpath "$0") in /opt/fluxer-tetatet/*|/opt/fluxer-tetatet-uat/*) [[ $(realpath "$0") == "$DIR"/* ]] || die "this copy is not $STACK's; set FX_STACK" ;; esac
+cd "$DIR"
 REL=$(cat RELEASE); [ "$(readlink current)" = "releases/$REL/bundle" ] || die "current != RELEASE"
 files=(-f current/docker-compose.yml -f current/docker-compose.proxy.yml -f current/external-object-store.compose.yml -f overlay/tetatet.compose.yml)
-dc() { FLUXER_SETTINGS_LOADED=true docker compose --project-directory current --env-file .env "${files[@]}" "$@"; }
+[ ! -f overlay/fork.compose.yml ] || files+=(-f overlay/fork.compose.yml)   # the fork's app-proxy (W3.5), written by app-image
+dc() { FLUXER_SETTINGS_LOADED=true docker compose -p "$PROJ" --project-directory current --env-file .env "${files[@]}" "$@"; }
 img() { local v; v=$(awk -F'\t' -v k="$1" '$1==k{print $2}' "${2:-images.lock}"); [ -n "$v" ] || die "$1 missing from ${2:-images.lock}"; echo "$v"; }
-helper() { docker run --rm --cgroup-parent tetatet.slice "$@"; }      # helper containers count against the slice too
+helper() { docker run --rm --cgroup-parent "$SLICE" "$@"; }      # helper containers count against the slice too
 LOCKED=0
-lock()   { [ $LOCKED = 1 ] || { exec 9>/run/tetatet-fx.lock; flock 9; LOCKED=1; }; }
+lock()   { [ $LOCKED = 1 ] || { exec 9>"$FLOCK"; flock 9; LOCKED=1; }; }
 unlock() { [ $LOCKED = 0 ] || { flock -u 9; exec 9>&-; LOCKED=0; }; }
 QUIESCE=(app-proxy admin media-proxy gateway api messages users nats)   # writers first, NATS last
 STOPPED=()
@@ -20,11 +31,18 @@ check() {
   local j tp; j=$(dc config --format json)            # never printed: it holds interpolated secrets
   diff <(jq -r '.services|to_entries[]|"\(.key)\t\(.value.image)"' <<<"$j" | sort) <(grep -v '^aux:' images.lock | sort) >&2 \
     || die "image set differs from images.lock"
-  jq -e '[.services[]|.cgroup_parent=="tetatet.slice"]|all' <<<"$j" >/dev/null || die "service outside tetatet.slice"
+  jq -e --arg s "$SLICE" '[.services[]|.cgroup_parent==$s]|all' <<<"$j" >/dev/null || die "service outside $SLICE"
   jq -e '[.services[].image|test("@sha256:[0-9a-f]{64}$")]|all' <<<"$j" >/dev/null || die "unpinned image"
   jq -e '[.services[]|.ports==null]|all' <<<"$j" >/dev/null || die "a service publishes a host port"
-  jq -e '.services.livekit.network_mode=="host"' <<<"$j" >/dev/null || die "livekit not on host network"
-  [ -s acme/certificates/turn.tetatet.example.crt ] || die "TURN certificate missing"
+  if [ "$STACK" = prod ]; then
+    jq -e '.services.livekit.network_mode=="host"' <<<"$j" >/dev/null || die "livekit not on host network"
+    [ -s acme/certificates/turn.tetatet.example.crt ] || die "TURN certificate missing"
+  else
+    jq -e '.services.livekit==null' <<<"$j" >/dev/null || die "livekit is on in $STACK; voice is prod-only (D20)"
+  fi
+  if [ -f overlay/fork.compose.yml ]; then
+    [ "$(sed -n 's/^# fork of fluxer-release@//p' overlay/fork.compose.yml)" = "$REL" ] || die "overlay/fork.compose.yml is not for release $REL"
+  fi
   tp=$(docker inspect coolify-proxy -f '{{(index .NetworkSettings.Networks "coolify").IPAddress}}')
   [ "$tp/32" = "$(sed -n 's/^FLUXER_EDGE_TRUSTED_PROXIES=//p' .env)" ] || echo "fx: warn: coolify-proxy is now $tp" >&2
 }
@@ -108,7 +126,8 @@ rollback() {
   # 4. Meilisearch: the index can be newer than the dump, or in a format an older binary can't open (MEILI_UPGRADE_DB).
   #    Start it empty; the search rebuild below refills it.
   helper --network none -v fluxer_meilisearch-data:/m "$pgi" find /m -mindepth 1 -delete
-  # 5. config and release pointer
+  # 5. config and release pointer. A snapshot from before the fork image has no fork.compose.yml, and tar only adds files.
+  rm -f overlay/fork.compose.yml
   (cd / && tar -xf "$src/config.tar" opt/fluxer-tetatet/.env opt/fluxer-tetatet/RELEASE opt/fluxer-tetatet/images.lock \
     opt/fluxer-tetatet/overlay opt/fluxer-tetatet/edge.d)
   ln -sfn "releases/$to/bundle" current.new && mv -T current.new current
@@ -117,6 +136,46 @@ rollback() {
   [ "$("$0" exec -T valkey valkey-cli get tetatet:snapshot-marker | tr -d '\r')" = "$tag" ] || die "valkey lost the snapshot data on restart"
   echo "fx: rollback to $tag done. Now rebuild search from WSL: scripts/e4-search-rebuild.sh (E1.7 note)"
 }
+# app-image IMAGE DIGEST LABEL: make IMAGE@DIGEST the stack's app-proxy (W3.5: overlay/fork.compose.yml plus the images.lock
+# line) and recreate app-proxy alone. stdin carries the registry user and token, one per line; an empty first line pulls
+# anonymously. Both go to a throwaway DOCKER_CONFIG through --password-stdin, never argv or root's docker config.
+# Any failure after the files change puts the previous ones back (.prev) and brings the previous app-proxy back up.
+app_image() {
+  local image=${1:-} digest=${2:-} label=${3:-} ref reg user token got
+  [[ $image =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]] || die "usage: fx app-image IMAGE DIGEST LABEL (bad image name)"
+  [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "bad digest"
+  [[ $label =~ ^[A-Za-z0-9._:\ -]{1,80}$ ]] || die "bad label"
+  ref=$image@$digest reg=${image%%/*}
+  IFS= read -r user || true; IFS= read -r token || true
+  cfg=$(mktemp -d); trap 'rm -rf "$cfg"' EXIT
+  if [ -n "$user" ]; then
+    printf '%s' "$token" | docker --config "$cfg" login "$reg" -u "$user" --password-stdin >/dev/null 2>"$cfg/err" \
+      || { cat "$cfg/err" >&2; die "login to $reg failed"; }   # on success stderr only warns that $cfg holds the token
+  fi
+  token=
+  docker --config "$cfg" pull -q "$ref" >/dev/null || { docker --config "$cfg" logout "$reg" >/dev/null 2>&1; die "pull $ref failed"; }
+  docker --config "$cfg" logout "$reg" >/dev/null 2>&1 || true
+  rm -rf "$cfg"
+  docker image inspect "$ref" -f '{{join .RepoDigests "\n"}}' | grep -qxF "$ref" || die "$ref is not in the local image store"
+  lock
+  cp -p images.lock images.lock.prev
+  if [ -f overlay/fork.compose.yml ]; then cp -p overlay/fork.compose.yml overlay/fork.compose.yml.prev; else rm -f overlay/fork.compose.yml.prev; fi
+  printf '# fork of fluxer-release@%s\n# %s, written by fx app-image at %s\nservices:\n  app-proxy:\n    image: %s\n' \
+    "$REL" "$label" "$(date -u +%FT%TZ)" "$ref" > overlay/fork.compose.yml.new
+  awk -F'\t' -v OFS='\t' -v r="$ref" '$1=="app-proxy"{$2=r}1' images.lock > images.lock.new
+  mv overlay/fork.compose.yml.new overlay/fork.compose.yml; mv images.lock.new images.lock
+  unlock                                                 # check and up run as fresh fx processes, which pick up the new file list
+  revert() { echo "fx: app-image failed, restoring the previous app-proxy" >&2
+    mv images.lock.prev images.lock
+    if [ -f overlay/fork.compose.yml.prev ]; then mv overlay/fork.compose.yml.prev overlay/fork.compose.yml; else rm -f overlay/fork.compose.yml; fi
+    "$0" up --no-deps app-proxy || echo "fx: RESTORE FAILED; run fx up" >&2; die "$1"; }
+  "$0" check >/dev/null || revert "fx check failed with $ref"
+  "$0" up --no-deps app-proxy || revert "app-proxy did not become healthy on $ref"
+  got=$(docker inspect -f '{{.Config.Image}}' "$("$0" ps -q app-proxy)")
+  [ "$got" = "$ref" ] || revert "app-proxy runs $got, not $ref"
+  "$0" exec -T app-proxy curl -fsS -o /dev/null http://127.0.0.1:8080/_ready </dev/null || revert "app-proxy /_ready failed on $ref"
+  echo "fx: $STACK app-proxy is $ref ($label)"
+}
 cmd=${1:-}; [ $# -gt 0 ] && shift
 case "$cmd" in
   check)    check; echo ok ;;
@@ -124,8 +183,9 @@ case "$cmd" in
   up)       check; lock; dc up -d --wait --wait-timeout 900 --remove-orphans "$@" ;;
   down)     case " $* " in *" -v "*|*" --volumes "*) [ ! -e .admin-created ] || die "refusing down -v after the admin exists" ;; esac
             lock; dc down "$@" ;;
-  snapshot) check; snapshot "$@" ;;
-  rollback) rollback "$@" ;;
-  "")       die "usage: fx check|up|down|config --no-interpolate|snapshot|rollback|<compose args>" ;;
+  snapshot) [ "$STACK" = prod ] || die "snapshot and rollback are prod-only; UAT data is disposable (D20)"; check; snapshot "$@" ;;
+  rollback) [ "$STACK" = prod ] || die "snapshot and rollback are prod-only; UAT data is disposable (D20)"; rollback "$@" ;;
+  app-image) check; app_image "$@" ;;
+  "")       die "usage: fx check|up|down|config --no-interpolate|snapshot|rollback|app-image|<compose args>" ;;
   *)        check; lock; dc "$cmd" "$@" ;;
 esac

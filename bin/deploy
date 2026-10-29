@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# deploy: apply a Tetatet app image to a stack on tetatet-host, from WSL (D20).
+#   deploy <uat|prod> <deployment-id>   apply a GitHub deployment that deploy.yaml recorded in Dagdelo/tet-a-tet
+#                                       (task tetatet-vps, payload {image,digest,version}) and report the result back to it
+#   deploy uat --image IMAGE:TAG        put a fork image that is not a GitHub release on UAT (resolves the digest first)
+#   deploy --status                     what runs where, and the latest deployment per environment
+# The VPS side is `fx app-image` (bin/fx). Registry credentials come from ~/.config/secrets/ghcr-pull.env and reach the VPS
+# on ssh stdin only. Prod takes an fx snapshot first.
+set -Eeuo pipefail
+REPO=Dagdelo/tet-a-tet; VPS=tetatet-host; IMAGE=ghcr.io/dagdelo/tetatet-app-proxy
+D=$(cd "$(dirname "$0")/.." && pwd); GHCR=~/.config/secrets/ghcr-pull.env
+die() { echo "deploy: $*" >&2; exit 1; }
+dir_of()  { case $1 in prod) echo /opt/fluxer-tetatet ;; uat) echo /opt/fluxer-tetatet-uat ;; esac; }
+host_of() { case $1 in prod) echo chat.tetatet.example ;; uat) echo uat.tetatet.example ;; esac; }
+
+status() {
+  echo "== running (VPS)"
+  ssh -o BatchMode=yes $VPS 'bash -s' <<'EOF'
+for s in prod uat; do
+  case $s in prod) d=/opt/fluxer-tetatet p=fluxer ;; uat) d=/opt/fluxer-tetatet-uat p=fluxer-uat ;; esac
+  [ -d $d ] || { printf '%-5s not installed\n' $s; continue; }
+  lock=$(awk -F'\t' '$1=="app-proxy"{print $2}' $d/images.lock)
+  c=$(docker ps -q -f label=com.docker.compose.project=$p -f label=com.docker.compose.service=app-proxy)
+  run=$([ -n "$c" ] && docker inspect -f '{{.Config.Image}}' $c || echo "not running")
+  label=$(sed -n '2s/^# //p' $d/overlay/fork.compose.yml 2>/dev/null); n=$(docker ps -q -f label=com.docker.compose.project=$p | wc -l)
+  printf '%-5s release %s, %s containers\n      app-proxy lock    %s\n      app-proxy running %s\n      %s\n' \
+    $s "$(cat $d/RELEASE)" "$n" "$lock" "$run" "${label:-upstream app-proxy (no fork.compose.yml)}"
+  [ "$lock" = "$run" ] || echo "      WARNING: running image differs from images.lock"
+done
+EOF
+  echo "== latest GitHub deployments ($REPO, task tetatet-vps)"
+  for e in prod uat; do
+    gh api "repos/$REPO/deployments?task=tetatet-vps&environment=$e&per_page=3" --jq '.[]|[.id,.environment,.ref,.created_at,.statuses_url]|@tsv' \
+      | while IFS=$'\t' read -r id env ref at su; do
+          printf '%-5s %s %s %s %s\n' "$env" "$id" "$ref" "$at" "$(gh api "${su#https://api.github.com/}" --jq '.[0].state // "no status"')"
+        done
+  done
+}
+
+# apply ENV REF LABEL: fx app-image on the VPS, credentials on stdin
+apply() {
+  local env=$1 ref=$2 label=$3 dir want have
+  dir=$(dir_of "$env")
+  want=$(sha256sum "$D/bin/fx" | cut -c1-64); have=$(ssh -o BatchMode=yes $VPS "sha256sum $dir/bin/fx | cut -c1-64")
+  [ "$want" = "$have" ] || die "$dir/bin/fx is not this repo's bin/fx. Install it first:
+  scp $D/bin/fx $VPS:$dir/bin/fx.new && ssh $VPS 'chmod 700 $dir/bin/fx.new && mv $dir/bin/fx.new $dir/bin/fx'"
+  if [ "$env" = prod ]; then
+    ssh -o BatchMode=yes $VPS "$dir/bin/fx snapshot /var/backups/tetatet/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)"
+  fi
+  with-secret ghcr-pull --map GHCR_USERNAME=U --map GHCR_TOKEN=T -- sh -c 'printf "%s\n%s\n" "$U" "$T"' \
+    | ssh -o BatchMode=yes $VPS "FX_STACK=$env $dir/bin/fx app-image ${ref%@*} ${ref#*@} '$label'"
+  local h c i; h=$(host_of "$env")
+  for i in $(seq 30); do c=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$h/_health" || true); [ "$c" = 200 ] && break; sleep 2; done
+  [ "$c" = 200 ] || die "https://$h/_health returned $c after the switch"
+  c=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$h/" || true); [ "$c" = 200 ] || die "https://$h/ returned $c after the switch"
+  echo "deploy: $env healthy through Cloudflare on $ref"
+}
+
+# resolve IMAGE TAG: the manifest digest GHCR serves for the tag (the index digest when there is one, as deploy.yaml records)
+resolve() {
+  with-secret ghcr-pull --map GHCR_USERNAME=U --map GHCR_TOKEN=T -- bash -c 'repo=${1#ghcr.io/} tag=$2
+    bt=$(curl -fsS -m 20 --config <(printf "user = \"%s:%s\"\n" "$U" "$T") "https://ghcr.io/token?service=ghcr.io&scope=repository:$repo:pull" | jq -r .token)
+    curl -fsS -m 20 -I --config <(printf "header = \"Authorization: Bearer %s\"\n" "$bt") \
+      -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+      "https://ghcr.io/v2/$repo/manifests/$tag" | tr -d "\r" | sed -n "s/^docker-content-digest: //Ip"' _ "$1" "$2"; }
+
+need_ghcr() {
+  [ -f "$GHCR" ] || die "$GHCR is missing. Create it once with a GitHub token that can read ghcr.io/dagdelo packages
+(classic PAT with read:packages, or fine-grained with Packages: read), without putting the token in argv:
+  install -m 600 /dev/null $GHCR && \${EDITOR:-nano} $GHCR
+with two lines:
+  GHCR_USERNAME=Dagdelo
+  GHCR_TOKEN=<token>
+Check: with-secret ghcr-pull --names"
+  [ "$(stat -c %a "$GHCR")" = 600 ] || die "$GHCR must be mode 600"
+}
+
+case ${1:-} in
+  --status) status; exit 0 ;;
+  uat|prod) env=$1 ;;
+  *) die "usage: deploy <uat|prod> <deployment-id> | deploy uat --image IMAGE:TAG | deploy --status" ;;
+esac
+need_ghcr
+
+if [ "${2:-}" = --image ]; then
+  [ "$env" = uat ] || die "--image is for UAT only; prod takes GitHub deployments"
+  src=${3:?usage: deploy uat --image IMAGE:TAG}; [[ $src == "$IMAGE":* ]] || die "only $IMAGE images"
+  tag=${src##*:}; digest=$(resolve "$IMAGE" "$tag"); [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "cannot resolve $src"
+  echo "deploy: $src is $digest"
+  apply uat "$IMAGE@$digest" "image $tag"
+  exit 0
+fi
+
+id=${2:-}; [[ $id =~ ^[0-9]+$ ]] || die "usage: deploy <uat|prod> <deployment-id>"
+dep=$(gh api "repos/$REPO/deployments/$id") || die "cannot read deployment $id in $REPO"
+jq -e --arg e "$env" '.task=="tetatet-vps" and .environment==$e' <<<"$dep" >/dev/null \
+  || die "deployment $id is $(jq -r '"task \(.task), environment \(.environment)"' <<<"$dep"), not tetatet-vps for $env"
+p=$(jq -c '.payload|if type=="string" then fromjson else . end' <<<"$dep")
+image=$(jq -r '.image // ""' <<<"$p"); digest=$(jq -r '.digest // ""' <<<"$p"); version=$(jq -r '.version // ""' <<<"$p")
+[ "$image" = "$IMAGE" ] || die "payload image is '$image', expected $IMAGE"
+[[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "payload digest is not a sha256 digest"
+[[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "payload version '$version' is not vX.Y.Z"
+[ "$(jq -r .ref <<<"$dep")" = "$version" ] || die "deployment ref $(jq -r .ref <<<"$dep") differs from payload version $version"
+
+LOG=~/.local/state/tetatet-deploy/$env-$id-$(date -u +%Y%m%dT%H%M%SZ).log; mkdir -p "$(dirname "$LOG")"
+exec > >(tee -a "$LOG") 2>&1
+echo "deploy: $env deployment $id: $image@$digest ($version), log $LOG"
+mark() { gh api "repos/$REPO/deployments/$id/statuses" -f state="$1" -f description="$2" \
+  -f environment_url="https://$(host_of "$env")" -f log_url="https://github.com/$REPO/deployments/$env" >/dev/null; }
+mark in_progress "applying from WSL bin/deploy"
+trap 'rc=$?; [ $rc = 0 ] || mark failure "bin/deploy failed (rc $rc); operator log $(basename "$LOG")" || true' EXIT
+apply "$env" "$image@$digest" "$version deployment $id"
+mark success "$version on $(host_of "$env")"
+echo "deploy: deployment $id marked success"

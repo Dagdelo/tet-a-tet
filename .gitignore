@@ -14,3 +14,4 @@ compose/b
 compose/ex
 compose/*.out
 !bin/settings.env
+!uat/settings.env
