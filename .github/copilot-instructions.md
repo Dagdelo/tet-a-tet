@@ -1,0 +1,1 @@
+Follow [AGENTS.md](../AGENTS.md) at the repository root. It holds the rules, branch model, release and deploy process for this repo, and the skills in `.agents/skills/` describe each task step by step.

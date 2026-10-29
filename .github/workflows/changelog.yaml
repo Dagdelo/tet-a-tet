@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Publishes a release's changelog section to https://tetatet.app.br/changelog once that
+# release is live in prod (a successful tetatet-vps deployment status for prod).
+# Statuses set with GITHUB_TOKEN do not trigger workflows; the VPS agent and the operator's
+# WSL tooling set them with their own tokens, so this runs for real deploys only.
+name: changelog
+
+on:
+  deployment_status:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.event.deployment_status.state == 'success' &&
+      github.event.deployment.environment == 'prod' &&
+      github.event.deployment.task == 'tetatet-vps'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.deployment.ref }}
+      - env:
+          VERSION: ${{ github.event.deployment.ref }}
+          TOKEN: ${{ secrets.SITE_CHANGELOG_TOKEN }}
+        run: |
+          set -euo pipefail
+          notes=$(python3 tetatet/scripts/release.py notes "$VERSION")
+          # The repo is private, so the site renders PR links as plain text.
+          jq -nc --arg version "$VERSION" --arg notes "$notes" '{version:$version,notes:$notes}' > body.json
+          code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST https://tetatet.app.br/api/changelog \
+            -H "Content-Type: application/json" \
+            --config <(printf 'header = "Authorization: Bearer %s"\n' "$TOKEN") \
+            --data-binary @body.json)
+          cat resp.txt; echo
+          [ "$code" = 200 ] || { echo "::error::site answered $code"; exit 1; }

@@ -1,12 +1,12 @@
-/AGENTS.md
-/CLAUDE.md
 
 **/.env
 **/.env.*.local
 **/.env.local
 /config/env/local.env
 
-/.claude/
+/.claude/*
+!/.claude/rules/
+!/.claude/skills
 /.direnv/
 /.fluxer/
 /.pnpm-store/

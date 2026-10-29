@@ -1,15 +1,15 @@
-Resolves https://feedback.fluxer.com/p/
+## What and why
 
-<!-- Repeat this line for each feedback.fluxer.com post this resolves, up to 20. Remove the placeholder only if no post is resolved and the approval gate does not apply. -->
+<!-- What changes for users or operators, and why. The PR title becomes the changelog line. -->
 
-## Summary
+## Checks
 
-<!-- State what changes and why. -->
+<!-- Which of AGENTS.md "Verify" you ran and the result. Say what you could not run. -->
 
-## Correctness and risk
+## Upstream files touched
 
-<!-- State why the change is correct, the invariants it preserves, and what fails if it is wrong. -->
+<!-- List them, or "none". Each one must also be in tetatet/PATCHES.md. -->
 
-## Verification
+## Migrations and config
 
-<!-- List the commands and manual checks performed. State anything not verified. -->
+<!-- Database migrations, new env vars, admin settings or deploy repo changes this needs, or "none". -->

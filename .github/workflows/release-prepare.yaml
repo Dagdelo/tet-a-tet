@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Keeps one open release PR ("chore(release): vX.Y.Z") up to date after every merge to main.
+# It bumps tetatet/VERSION and prepends the changelog section. Merging it starts release.yaml.
+# PRs opened with GITHUB_TOKEN do not trigger ci.yaml, so the operator merges the release PR
+# with the admin bypass; it only touches CHANGELOG.md and tetatet/VERSION.
+name: release prepare
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-prepare
+  cancel-in-progress: true
+
+jobs:
+  prepare:
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(release): ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - id: plan
+        run: |
+          set -euo pipefail
+          python3 tetatet/scripts/release.py plan > plan.json
+          python3 -c 'import json;p=json.load(open("plan.json"));print("release="+str(p["release"]).lower());print("version="+p.get("version",""))' >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C release/next
+          python3 tetatet/scripts/release.py write > /dev/null
+          python3 tetatet/scripts/release.py notes "$VERSION" > notes.md
+          git add CHANGELOG.md tetatet/VERSION
+          git commit -q -m "chore(release): v$VERSION"
+          git push -f origin release/next
+          title="chore(release): v$VERSION"
+          { echo "Merging this PR releases **v$VERSION**: release.yaml builds the image once, tags \`v$VERSION\`, publishes the GitHub Release and deploys to UAT. Production is a separate manual deploy."; echo; cat notes.md; } > body.md
+          pr=$(gh pr list --head release/next --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --title "$title" --body-file body.md
+          else
+            gh pr create --head release/next --base main --title "$title" --body-file body.md
+          fi
+      - if: steps.plan.outputs.release != 'true'
+        run: echo "Nothing releasable since the last tag (only docs, ci, chore, refactor or test commits)."

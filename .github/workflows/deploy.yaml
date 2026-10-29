@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Deploys an existing release image (by digest, never rebuilt) to uat or prod.
+# release.yaml calls it for uat. Prod is only ever started by hand by the operator:
+#   gh workflow run deploy.yaml -f environment=prod -f version=vX.Y.Z
+# The same command with an older version is the rollback.
+#
+# Nothing here can reach the VPS. The job records a GitHub deployment (task tetatet-vps) with
+# the image digest. With the environment variable DEPLOY_AGENT=on, the pull agent on the VPS
+# applies it and reports back, and this job waits for that result. Otherwise the operator
+# applies it from WSL with the deploy repo's bin/fx and marks the deployment there.
+name: deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment: { type: string, required: true }
+      version: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [uat, prod]
+        required: true
+      version:
+        description: "Release tag to deploy, e.g. v1.2.0"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environment == 'prod' && 'https://chat.tetatet.app.br' || 'https://uat.tetatet.app.br' }}
+    permissions:
+      contents: read
+      deployments: write
+      packages: read
+    steps:
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: d
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_NAME: ${{ inputs.environment }}
+          VERSION: ${{ inputs.version }}
+          AGENT: ${{ vars.DEPLOY_AGENT }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like v1.2.3"; exit 1; }
+          gh release view "$VERSION" -R "$GITHUB_REPOSITORY" >/dev/null || { echo "::error::no GitHub release $VERSION"; exit 1; }
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tetatet-app-proxy"
+          digest=$(docker buildx imagetools inspect "$image:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "$digest" == sha256:* ]] || { echo "::error::cannot resolve $image:$VERSION"; exit 1; }
+          payload=$(jq -nc --arg image "$image" --arg digest "$digest" --arg version "$VERSION" '{image:$image,digest:$digest,version:$version}')
+          id=$(jq -nc --arg ref "$VERSION" --arg env "$ENV_NAME" --argjson payload "$payload" --argjson prod "$([ "$ENV_NAME" = prod ] && echo true || echo false)" \
+            '{ref:$ref,task:"tetatet-vps",environment:$env,payload:$payload,auto_merge:false,required_contexts:[],production_environment:$prod,description:("deploy "+$ref)}' \
+            | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Requested $ENV_NAME deployment $id: $image@$digest ($VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$AGENT" != on ]; then
+            gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=queued -f description="waiting for manual apply" >/dev/null
+            echo "::notice::DEPLOY_AGENT is not on for $ENV_NAME. Apply it from WSL: bin/fx deploy $ENV_NAME $id" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for _ in $(seq 1 90); do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --jq '.[0].state // "pending"')
+            case "$state" in
+              success) echo "deployed" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure|error) echo "::error::the VPS agent reported $state"; exit 1 ;;
+            esac
+            sleep 20
+          done
+          echo "::error::no result from the VPS agent after 30 minutes"
+          exit 1

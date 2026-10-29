@@ -1,0 +1,16 @@
+---
+paths:
+  - ".github/**"
+---
+
+# GitHub Actions in this repo
+
+- Pin every third-party action to a full commit SHA, with the version in a comment if it helps. Never use a branch or a bare tag.
+- Default to `permissions: contents: read` at the top and grant more per job, only what that job needs.
+- Never use `pull_request_target`, and never run untrusted PR code with secrets.
+- Pass secrets and `${{ }}` values into `run:` through `env:`, never inline in the script, which is a shell injection risk with PR titles and branch names. Send tokens to curl with `--config <(printf ...)`, never in argv.
+- Secrets that can change prod live in the `prod` environment. The site changelog token is a repo secret because `changelog.yaml` runs on tag refs, which the environment's `main`-only policy refuses.
+- The job names `pr-title`, `typecheck` and `test` in `ci.yaml` are required checks in the `main protection` ruleset. Don't rename them without updating the ruleset in the same change.
+- Upstream workflows stay deleted. Don't restore them. They need fluxerapp secrets and spend this private repo's Actions minutes.
+- Images are built only in `release.yaml`, once per release. `deploy.yaml` deploys by digest and must never build.
+- Nothing in CI may hold SSH keys or credentials for the VPS. Deploys go through GitHub deployments that the VPS pulls.
