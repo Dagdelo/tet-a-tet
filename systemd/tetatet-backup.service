@@ -1,0 +1,12 @@
+[Unit]
+Description=tetatet backup (bin/backup.sh daily)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/fluxer-tetatet/bin/backup.sh daily
+Slice=tetatet.slice
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=2h
