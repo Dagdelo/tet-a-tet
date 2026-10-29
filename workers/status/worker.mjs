@@ -2,6 +2,7 @@
 // One module Worker, one D1 binding (DB), a cron every minute. deploy.sh uploads it with the Cloudflare API (no wrangler).
 // Secrets: HEARTBEAT_TOKEN_HASH and ADMIN_TOKEN_HASH (sha256 hex of the bearer tokens), NTFY_TOPIC, HC_PING_URL,
 // HC_API_KEY_READONLY, and ORIGIN_HEADER only if Cloudflare ever stops adding X-Tetatet-Origin to our subrequests.
+// SECURITY-PLAN P0.1: a private SSH probe of the VPS address, alerted on ntfy, never on the public page.
 import { connect } from "cloudflare:sockets";
 
 export const CHAT = "https://chat.tetatet.example";
@@ -23,6 +24,12 @@ const DAMP_MS = 15 * MIN; // after an alert about a component, its next change w
 const VOICE_DOWN_AFTER = 5; // failed ticks before Voz goes down (3 for the others) until the TURN probe has a clean record
 const STUN_OPEN_MS = 3000; // W1.1: 3 s to open the TLS connection, 2 s for the Binding Success
 const STUN_REPLY_MS = 2000;
+// P0.1: TCP 22 on the VPS address itself, not a name behind Cloudflare. SSH up with chat down is an app failure;
+// both down points at the host or a null route. 3 s to open, 2 s for the "SSH-" banner. The probe closes after the
+// banner without sending anything: fail2ban's sshd filter in its default "normal" mode does not count that.
+const SSH_HOST = "192.0.2.10";
+const SSH_OPEN_MS = 3000;
+const SSH_BANNER_MS = 2000;
 const HB_KEYS = ["edge", "containers", "disk", "memory", "certs", "backup", "r2", "database"];
 const HC_SLUGS = ["tetatet-vps-health", "tetatet-backup", "tetatet-status-worker"];
 
@@ -33,7 +40,9 @@ export const COMPONENTS = [
   { id: "media", name: "Mídia", desc: "O serviço de anexos e imagens responde." },
   { id: "server", name: "Servidor", desc: "O servidor manda um relatório a cada 5 minutos: containers, disco, memória, certificados e backup." },
 ];
-const NAME = Object.fromEntries(COMPONENTS.map((c) => [c.id, c.name]));
+// Private components: probed, kept in state and alerted on ntfy, but never in the summary, samples, history or incidents.
+export const PRIVATE = [{ id: "ssh", name: "SSH do servidor" }];
+const NAME = Object.fromEntries([...COMPONENTS, ...PRIVATE].map((c) => [c.id, c.name]));
 const CODE = { ok: "o", degraded: "d", down: "x", unknown: "u" };
 const LABEL = { ok: "Operacional", degraded: "Instável", down: "Fora do ar", unknown: "Sem dados" };
 const INSTATUS_COMP = { ok: "OPERATIONAL", degraded: "DEGRADEDPERFORMANCE", down: "MAJOROUTAGE", unknown: "UNKNOWN" };
@@ -172,6 +181,31 @@ const stun = (port) => async (signal) => {
     stop();
   }
 };
+// P0.1: plain TCP to the VPS on 22; up when the server sends its "SSH-" identification line.
+const ssh = () => async (signal) => {
+  const sock = connect({ hostname: SSH_HOST, port: 22 });
+  const stop = () => sock.close().catch(() => {});
+  signal.addEventListener("abort", stop);
+  try {
+    await phase("open", SSH_OPEN_MS, sock.opened);
+    const head = await phase("banner", SSH_BANNER_MS, (async () => {
+      const rd = sock.readable.getReader();
+      const dec = new TextDecoder();
+      let b = "";
+      while (b.length < 4) {
+        const { value, done } = await rd.read();
+        if (done) throw new Error("closed before banner");
+        b += dec.decode(value, { stream: true });
+      }
+      rd.releaseLock();
+      return b;
+    })());
+    if (!head.startsWith("SSH-")) throw new Error("banner: not SSH");
+  } finally {
+    signal.removeEventListener("abort", stop);
+    stop();
+  }
+};
 async function readHc(env) {
   const r = await fetch(HC_API, { headers: { "X-Api-Key": env.HC_API_KEY_READONLY }, signal: AbortSignal.timeout(5000) });
   if (!r.ok) {
@@ -260,7 +294,8 @@ export async function runTick(env, scheduledTime) {
   // TURN goes last and one port at a time, so its sockets never wait behind the 6 connections an invocation may hold.
   const t5349 = await probe(STUN_OPEN_MS + STUN_REPLY_MS + 500, stun(5349));
   const t443 = await probe(STUN_OPEN_MS + STUN_REPLY_MS + 500, stun(443));
-  const probes = { web, api, media, gateway: gw, turn5349: t5349, turn443: t443 };
+  const sshP = await probe(SSH_OPEN_MS + SSH_BANNER_MS + 500, ssh());
+  const probes = { web, api, media, gateway: gw, turn5349: t5349, turn443: t443, ssh: sshP };
   const now = Date.now();
   const hc = hcRes && hcRes.v ? hcRes.v : prev.hc || {};
   const hcAt = hcRes && hcRes.v ? now : prev.hcAt || 0;
@@ -275,6 +310,8 @@ export async function runTick(env, scheduledTime) {
     // unknown -> ok is just the first data; unknown -> degraded or down is a real finding (first deploy, D1 reset)
     if (to !== from && to !== "unknown" && !(from === "unknown" && to === "ok")) changes.push({ id, from, to });
   }
+  raw.ssh = sshP.ok ? "ok" : "fail";
+  for (const { id } of PRIVATE) comps[id] = step(prev.comps[id], raw[id], tick);
 
   const open = (await DB.prepare("SELECT id, title, impact, status, comps, auto, started, updated FROM incidents WHERE status != 'resolved'").all()).results;
   const stmts = [];
@@ -327,7 +364,7 @@ export async function runTick(env, scheduledTime) {
   const alerted = prev.alerted || Object.fromEntries(Object.entries(prev.comps).map(([id, s]) => [id, { status: s.status, at: 0, held: 0 }]));
   const lines = [];
   const at = tick * MIN; // the tick's scheduled minute, so a late run doesn't shift the window
-  for (const { id } of COMPONENTS) {
+  for (const { id } of [...COMPONENTS, ...PRIVATE]) {
     const a = alerted[id] || { status: "unknown", at: 0, held: 0 };
     const to = comps[id].status;
     if (comps[id].status !== (prev.comps[id] ? prev.comps[id].status : "unknown")) a.held++;
@@ -348,6 +385,9 @@ export async function runTick(env, scheduledTime) {
     const body = lines.map((c) => `${NAME[c.id]}: ${LABEL[c.to].toLowerCase()} (antes: ${LABEL[c.from].toLowerCase()})` +
       (c.held > 1 && c.since ? `, mudou ${c.held} vezes desde ${fmt(c.since)}` : ""));
     if (lines.some((c) => c.id === "server" || c.id === "chat") && why.length) body.push(`Servidor: ${why.join("; ")}`);
+    if (down.includes("ssh")) body.push(comps.chat.status === "down" || comps.gateway.status === "down"
+      ? "SSH e chat sem resposta: a VPS pode estar parada ou o IP bloqueado (null route). Veja o hPanel e o e-mail do provedor."
+      : "SSH sem resposta, mas o chat responde: veja o sshd e o firewall pelo console do hPanel.");
     const priority = urgent ? URGENT : down.length ? 4 : 3;
     const tags = down.length ? "rotating_light" : worse ? "warning" : "white_check_mark";
     stmts.push(DB.prepare("INSERT INTO notifications (dedupe, title, body, priority, tags, created, next_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dedupe) DO NOTHING")

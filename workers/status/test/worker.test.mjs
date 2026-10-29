@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { d1 } from "./d1.mjs";
-import worker, { CHAT, step, verdicts, runTick, drainOutbox, renderPage, instatusSummary, rebuildHistory } from "../worker.mjs";
+import worker, { CHAT, step, verdicts, runTick, drainOutbox, renderPage, instatusSummary, instatusComponents, rebuildHistory } from "../worker.mjs";
 
 const SCHEMA = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -36,8 +36,15 @@ function fakeSocket(ok) {
     close: async () => {},
   };
 }
+function fakeSsh(ok, banner = "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.20\r\n") {
+  return {
+    opened: ok ? Promise.resolve() : Promise.reject(new Error("refused")),
+    readable: { getReader: () => ({ read: async () => ({ value: new TextEncoder().encode(banner), done: false }), releaseLock() {} }) },
+    close: async () => {},
+  };
+}
 function stubNet() {
-  const cfg = { web: 200, api: 200, media: 200, gateway: true, turn: true, ntfy: 200, hc: [{ slug: "tetatet-vps-health", status: "up" }, { slug: "tetatet-backup", status: "up" }] };
+  const cfg = { web: 200, api: 200, media: 200, gateway: true, turn: true, ssh: true, ntfy: 200, hc: [{ slug: "tetatet-vps-health", status: "up" }, { slug: "tetatet-backup", status: "up" }] };
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === "string" ? input : input.url;
     if (url === CHAT + "/_health") return new Response("OK", { status: cfg.web });
@@ -50,6 +57,7 @@ function stubNet() {
     throw new Error("unexpected fetch " + url);
   };
   globalThis.__connect = () => fakeSocket(cfg.turn);
+  globalThis.__connectSsh = (addr) => { cfg.sshAddr = addr; return fakeSsh(cfg.ssh); };
   return cfg;
 }
 const req = (path, init = {}) => worker.fetch(new Request("https://status.tetatet.example" + path, init), env, { waitUntil() {} });
@@ -368,4 +376,52 @@ test("Healthchecks.io statuses older than 15 minutes are dropped and named in wh
   assert.match(old.why.join(), /Healthchecks.io sem leitura há 20 min/);
   assert.equal(old.raw.server, "slow");
   assert.deepEqual(verdicts(p, hb, {}, now, null).why, []);
+});
+
+test("SSH probe: private, alerted on ntfy, never on the public page", async () => {
+  const t = Math.floor(Date.now() / MIN) * MIN;
+  await postHb(hbBody(Math.floor(Date.now() / 1000)));
+  await runTick(env, t);
+  assert.deepEqual(net.sshAddr, { hostname: "192.0.2.10", port: 22 });
+  let st = JSON.parse(rows("SELECT state FROM current")[0].state);
+  assert.equal(st.comps.ssh.status, "ok");
+  assert.equal(st.probes.ssh.ok, true);
+  net.ssh = false;
+  for (let i = 1; i <= 3; i++) await runTick(env, t + i * MIN);
+  st = JSON.parse(rows("SELECT state FROM current")[0].state);
+  assert.equal(st.comps.ssh.status, "down");
+  assert.equal(st.probes.ssh.err, "open: refused");
+  assert.equal(ntfySent.length, 1);
+  assert.equal(ntfySent[0].title, "tetatet: fora do ar");
+  assert.equal(ntfySent[0].priority, 4);
+  assert.match(ntfySent[0].message, /SSH do servidor: fora do ar \(antes: operacional\)/);
+  assert.match(ntfySent[0].message, /SSH sem resposta, mas o chat responde/);
+  // public: no component, no incident, samples keep five letters
+  assert.equal(rows("SELECT COUNT(*) AS n FROM incidents")[0].n, 0);
+  assert.ok(rows("SELECT s FROM samples WHERE s IS NOT NULL").every((r) => r.s === "ooooo"));
+  const s = JSON.parse(rows("SELECT summary FROM current")[0].summary);
+  assert.ok(!s.comps.some((c) => c.id === "ssh"));
+  assert.ok(!JSON.stringify(instatusComponents(s, Date.now())).includes("SSH"));
+  assert.ok(!JSON.stringify(instatusSummary(s, Date.now())).includes("SSH"));
+  await rebuildHistory(env, Date.now());
+  assert.doesNotMatch(await (await req("/")).text(), /SSH/);
+  net.ssh = true;
+  for (let i = 4; i <= 20; i++) await runTick(env, t + i * MIN);
+  assert.equal(ntfySent.length, 2);
+  assert.equal(ntfySent[1].title, "tetatet: normalizado");
+});
+
+test("SSH probe: a port that answers without an SSH banner fails; SSH down with chat down names the host", async () => {
+  const t = Math.floor(Date.now() / MIN) * MIN;
+  await postHb(hbBody(Math.floor(Date.now() / 1000)));
+  await runTick(env, t);
+  globalThis.__connectSsh = () => fakeSsh(true, "HTTP/1.1 400 Bad Request\r\n");
+  Object.assign(net, { web: 502, api: 502, gateway: false });
+  for (let i = 1; i <= 3; i++) await runTick(env, t + i * MIN);
+  const st = JSON.parse(rows("SELECT state FROM current")[0].state);
+  assert.equal(st.probes.ssh.err, "banner: not SSH");
+  assert.equal(st.comps.ssh.status, "down");
+  assert.equal(ntfySent.length, 1);
+  assert.equal(ntfySent[0].priority, 5);
+  assert.match(ntfySent[0].message, /SSH e chat sem resposta/);
 });
