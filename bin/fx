@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # fx: the only way to run compose for tetatet on this host.
 #   fx check | fx up [svc..] | fx down | fx config --no-interpolate | fx snapshot [--quiesce] DIR | fx rollback DIR
-#   fx app-image IMAGE DIGEST LABEL (registry user and token on stdin) | fx <compose args>
+#   fx app-image IMAGE DIGEST LABEL (registry user and token on stdin) | fx app-image --revert IMAGE@DIGEST | fx <compose args>
 #   FX_STACK=prod (default) or uat picks the instance folder, compose project, slice and lock (D20).
 set -Eeuo pipefail
 die() { echo "fx: $*" >&2; exit 1; }
@@ -21,7 +21,8 @@ dc() { FLUXER_SETTINGS_LOADED=true docker compose -p "$PROJ" --project-directory
 img() { local v; v=$(awk -F'\t' -v k="$1" '$1==k{print $2}' "${2:-images.lock}"); [ -n "$v" ] || die "$1 missing from ${2:-images.lock}"; echo "$v"; }
 helper() { docker run --rm --cgroup-parent "$SLICE" "$@"; }      # helper containers count against the slice too
 LOCKED=0
-lock()   { [ $LOCKED = 1 ] || { exec 9>"$FLOCK"; flock 9; LOCKED=1; }; }
+# FX_LOCKED=$FLOCK: set by app-image for the fx calls it makes while it holds the lock, so they don't wait on it
+lock()   { [ $LOCKED = 1 ] || [ "${FX_LOCKED:-}" = "$FLOCK" ] || { exec 9>"$FLOCK"; flock 9; LOCKED=1; }; }
 unlock() { [ $LOCKED = 0 ] || { flock -u 9; exec 9>&-; LOCKED=0; }; }
 QUIESCE=(app-proxy admin media-proxy gateway api messages users nats)   # writers first, NATS last
 STOPPED=()
@@ -139,9 +140,40 @@ rollback() {
 # app-image IMAGE DIGEST LABEL: make IMAGE@DIGEST the stack's app-proxy (W3.5: overlay/fork.compose.yml plus the images.lock
 # line) and recreate app-proxy alone. stdin carries the registry user and token, one per line; an empty first line pulls
 # anonymously. Both go to a throwaway DOCKER_CONFIG through --password-stdin, never argv or root's docker config.
-# Any failure after the files change puts the previous ones back (.prev) and brings the previous app-proxy back up.
+# From the file swap to the end it holds the fx lock, and its output goes to app-image.log, which a tail streams to the
+# caller: a dropped ssh session kills only the tail, so the switch still ends healthy or reverted. Any failure, or
+# SIGHUP, SIGINT or SIGTERM, after the files change puts the previous ones back (.prev) and brings the previous
+# app-proxy back up.
+# app-image --revert IMAGE@DIGEST: the same restore, later (bin/deploy, when the check through Cloudflare fails). It
+# refuses unless images.lock still names IMAGE@DIGEST, so it can only undo that switch.
+detach() { local log=$DIR/app-image.log off
+  printf '== %s fx app-image %s\n' "$(date -u +%FT%TZ)" "$*" >> "$log"; off=$(stat -c %s "$log")
+  printf '== %s fx app-image %s\n' "$(date -u +%FT%TZ)" "$*"
+  tail -c +$((off + 1)) -f --pid=$$ "$log" &
+  exec >>"$log" 2>&1 </dev/null; }
+restore_prev() {
+  mv images.lock.prev images.lock \
+    && if [ -f overlay/fork.compose.yml.prev ]; then mv overlay/fork.compose.yml.prev overlay/fork.compose.yml; else rm -f overlay/fork.compose.yml; fi \
+    && "$0" up --no-deps app-proxy; }
+verify_app() { local want got; want=$(img app-proxy)
+  got=$(docker inspect -f '{{.Config.Image}}' "$("$0" ps -q app-proxy)")
+  [ "$got" = "$want" ] || { echo "fx: app-proxy runs $got, not $want" >&2; return 1; }
+  "$0" exec -T app-proxy curl -fsS -o /dev/null http://127.0.0.1:8080/_ready </dev/null || { echo "fx: app-proxy /_ready failed" >&2; return 1; }; }
+app_image_revert() {
+  local ref=${1:-} cur
+  [[ $ref =~ ^[a-z0-9]+([._/-][a-z0-9]+)*@sha256:[0-9a-f]{64}$ ]] || die "usage: fx app-image --revert IMAGE@DIGEST"
+  lock; export FX_LOCKED=$FLOCK
+  cur=$(img app-proxy); [ "$cur" = "$ref" ] || die "images.lock has app-proxy $cur, not $ref; not reverting"
+  [ -f images.lock.prev ] || die "no images.lock.prev to revert to"
+  detach "--revert $ref"
+  trap '' HUP INT TERM                                   # a revert stopped halfway is worse than a finished one
+  restore_prev || die "RESTORE FAILED; run fx up"
+  verify_app || die "app-proxy is not healthy after the revert"
+  echo "fx: $STACK app-proxy is back on $(img app-proxy)"
+}
 app_image() {
-  local image=${1:-} digest=${2:-} label=${3:-} ref reg user token got
+  [ "${1:-}" != --revert ] || { shift; app_image_revert "$@"; return; }
+  local image=${1:-} digest=${2:-} label=${3:-} ref reg user token
   [[ $image =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]] || die "usage: fx app-image IMAGE DIGEST LABEL (bad image name)"
   [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "bad digest"
   [[ $label =~ ^[A-Za-z0-9._:\ -]{1,80}$ ]] || die "bad label"
@@ -157,23 +189,21 @@ app_image() {
   docker --config "$cfg" logout "$reg" >/dev/null 2>&1 || true
   rm -rf "$cfg"
   docker image inspect "$ref" -f '{{join .RepoDigests "\n"}}' | grep -qxF "$ref" || die "$ref is not in the local image store"
-  lock
+  lock; export FX_LOCKED=$FLOCK                          # held to the end; check, up, ps and exec below run as fresh fx
+  detach "$ref ($label)"                                 # processes, which pick up the new file list and skip the lock
+  revert() { trap '' HUP INT TERM; echo "fx: app-image failed ($1), restoring the previous app-proxy" >&2
+    restore_prev || echo "fx: RESTORE FAILED; run fx up" >&2; die "$1"; }
   cp -p images.lock images.lock.prev
   if [ -f overlay/fork.compose.yml ]; then cp -p overlay/fork.compose.yml overlay/fork.compose.yml.prev; else rm -f overlay/fork.compose.yml.prev; fi
+  trap 'revert "interrupted by a signal"' HUP INT TERM
   printf '# fork of fluxer-release@%s\n# %s, written by fx app-image at %s\nservices:\n  app-proxy:\n    image: %s\n' \
     "$REL" "$label" "$(date -u +%FT%TZ)" "$ref" > overlay/fork.compose.yml.new
   awk -F'\t' -v OFS='\t' -v r="$ref" '$1=="app-proxy"{$2=r}1' images.lock > images.lock.new
   mv overlay/fork.compose.yml.new overlay/fork.compose.yml; mv images.lock.new images.lock
-  unlock                                                 # check and up run as fresh fx processes, which pick up the new file list
-  revert() { echo "fx: app-image failed, restoring the previous app-proxy" >&2
-    mv images.lock.prev images.lock
-    if [ -f overlay/fork.compose.yml.prev ]; then mv overlay/fork.compose.yml.prev overlay/fork.compose.yml; else rm -f overlay/fork.compose.yml; fi
-    "$0" up --no-deps app-proxy || echo "fx: RESTORE FAILED; run fx up" >&2; die "$1"; }
   "$0" check >/dev/null || revert "fx check failed with $ref"
   "$0" up --no-deps app-proxy || revert "app-proxy did not become healthy on $ref"
-  got=$(docker inspect -f '{{.Config.Image}}' "$("$0" ps -q app-proxy)")
-  [ "$got" = "$ref" ] || revert "app-proxy runs $got, not $ref"
-  "$0" exec -T app-proxy curl -fsS -o /dev/null http://127.0.0.1:8080/_ready </dev/null || revert "app-proxy /_ready failed on $ref"
+  verify_app || revert "app-proxy is not $ref and ready"
+  trap - HUP INT TERM
   echo "fx: $STACK app-proxy is $ref ($label)"
 }
 cmd=${1:-}; [ $# -gt 0 ] && shift
@@ -185,7 +215,7 @@ case "$cmd" in
             lock; dc down "$@" ;;
   snapshot) [ "$STACK" = prod ] || die "snapshot and rollback are prod-only; UAT data is disposable (D20)"; check; snapshot "$@" ;;
   rollback) [ "$STACK" = prod ] || die "snapshot and rollback are prod-only; UAT data is disposable (D20)"; rollback "$@" ;;
-  app-image) check; app_image "$@" ;;
+  app-image) [ "${1:-}" = --revert ] || check; app_image "$@" ;;   # a revert must run even when the new state fails check
   "")       die "usage: fx check|up|down|config --no-interpolate|snapshot|rollback|app-image|<compose args>" ;;
   *)        check; lock; dc "$cmd" "$@" ;;
 esac

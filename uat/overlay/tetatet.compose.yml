@@ -6,8 +6,14 @@ services:
     networks: !override
       fluxer:
         gw_priority: 1
+      # Compose also gives this container the alias `edge` on coolify, and prod's edge has it too, so `edge` resolves
+      # to either one. Traefik and anything else on coolify must use tetatet-uat-edge or tetatet-edge, never `edge`.
+      # The fixed address keeps UAT edge out of the dynamic range, so a recreate never takes an address that a
+      # neighbour's IP-based route expects (hd5-api.yaml points at http://10.0.1.5:8080). 10.0.1.250 is far above the
+      # .2-.10 in use; a docker run --ip test on 2026-10-29 confirmed coolify accepts fixed addresses.
       coolify:
         aliases: [tetatet-uat-edge]
+        ipv4_address: 10.0.1.250
     environment:
       TETATET_ORIGIN_SECRET: ${TETATET_ORIGIN_SECRET:?}
     volumes:

@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # deploy: apply a Tetatet app image to a stack on tetatet-host, from WSL (D20).
-#   deploy <uat|prod> <deployment-id>   apply a GitHub deployment that deploy.yaml recorded in Dagdelo/tet-a-tet
-#                                       (task tetatet-vps, payload {image,digest,version}) and report the result back to it
+#   deploy <uat|prod> <deployment-id> [--force]
+#                                       apply a GitHub deployment that deploy.yaml recorded in Dagdelo/tet-a-tet
+#                                       (task tetatet-vps, payload {image,digest,version}) and report the result back to it.
+#                                       It must be the newest tetatet-vps deployment for the environment and still queued
+#                                       or pending; --force skips those two checks, to re-apply an older one on purpose
 #   deploy uat --image IMAGE:TAG        put a fork image that is not a GitHub release on UAT (resolves the digest first)
 #   deploy --status                     what runs where, and the latest deployment per environment
 # The VPS side is `fx app-image` (bin/fx). Registry credentials come from ~/.config/secrets/ghcr-pull.env and reach the VPS
-# on ssh stdin only. Prod takes an fx snapshot first.
+# on ssh stdin only. Prod takes an fx snapshot first. When the check through Cloudflare fails after the switch, it runs
+# `fx app-image --revert` and the previous app-proxy comes back.
 set -Eeuo pipefail
 REPO=Dagdelo/tet-a-tet; VPS=tetatet-host; IMAGE=ghcr.io/dagdelo/tetatet-app-proxy
-D=$(cd "$(dirname "$0")/.." && pwd); GHCR=~/.config/secrets/ghcr-pull.env
+D=$(cd "$(dirname "$0")/.." && pwd); GHCR=~/.config/secrets/ghcr-pull.env; STATE=~/.local/state/tetatet-deploy
 die() { echo "deploy: $*" >&2; exit 1; }
 dir_of()  { case $1 in prod) echo /opt/fluxer-tetatet ;; uat) echo /opt/fluxer-tetatet-uat ;; esac; }
 host_of() { case $1 in prod) echo chat.tetatet.example ;; uat) echo uat.tetatet.example ;; esac; }
@@ -37,22 +41,41 @@ EOF
   done
 }
 
-# apply ENV REF LABEL: fx app-image on the VPS, credentials on stdin
-apply() {
-  local env=$1 ref=$2 label=$3 dir want have
-  dir=$(dir_of "$env")
-  want=$(sha256sum "$D/bin/fx" | cut -c1-64); have=$(ssh -o BatchMode=yes $VPS "sha256sum $dir/bin/fx | cut -c1-64")
+# preflight ENV: the VPS answers and the stack's installed bin/fx is this repo's. Runs before anything is marked.
+preflight() {
+  local dir want have; dir=$(dir_of "$1")
+  have=$(ssh -o BatchMode=yes -o ConnectTimeout=20 $VPS "sha256sum $dir/bin/fx | cut -c1-64") || die "cannot reach $VPS or read $dir/bin/fx"
+  want=$(sha256sum "$D/bin/fx" | cut -c1-64)
   [ "$want" = "$have" ] || die "$dir/bin/fx is not this repo's bin/fx. Install it first:
   scp $D/bin/fx $VPS:$dir/bin/fx.new && ssh $VPS 'chmod 700 $dir/bin/fx.new && mv $dir/bin/fx.new $dir/bin/fx'"
+}
+
+# cf_check HOST: /_health and / through Cloudflare from WSL; prints what failed
+cf_check() {
+  local h=$1 c i
+  for i in $(seq 30); do c=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$h/_health" || true); [ "$c" = 200 ] && break; sleep 2; done
+  [ "$c" = 200 ] || { echo "https://$h/_health returned $c after the switch"; return 1; }
+  c=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$h/" || true); [ "$c" = 200 ] || { echo "https://$h/ returned $c after the switch"; return 1; }
+}
+
+# apply ENV REF LABEL: fx app-image on the VPS, credentials on stdin; a failed check through Cloudflare reverts it
+apply() {
+  local env=$1 ref=$2 label=$3 dir rc why
+  dir=$(dir_of "$env")
   if [ "$env" = prod ]; then
     ssh -o BatchMode=yes $VPS "$dir/bin/fx snapshot /var/backups/tetatet/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ)"
   fi
+  rc=0
   with-secret ghcr-pull --map GHCR_USERNAME=U --map GHCR_TOKEN=T -- sh -c 'printf "%s\n%s\n" "$U" "$T"' \
-    | ssh -o BatchMode=yes $VPS "FX_STACK=$env $dir/bin/fx app-image ${ref%@*} ${ref#*@} '$label'"
-  local h c i; h=$(host_of "$env")
-  for i in $(seq 30); do c=$(curl -s -o /dev/null -m 10 -w '%{http_code}' "https://$h/_health" || true); [ "$c" = 200 ] && break; sleep 2; done
-  [ "$c" = 200 ] || die "https://$h/_health returned $c after the switch"
-  c=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "https://$h/" || true); [ "$c" = 200 ] || die "https://$h/ returned $c after the switch"
+    | ssh -o BatchMode=yes $VPS "FX_STACK=$env $dir/bin/fx app-image ${ref%@*} ${ref#*@} '$label'" || rc=$?
+  [ $rc = 0 ] || die "fx app-image failed (rc $rc). On its own failures fx restores the previous app-proxy, and a dropped
+ssh session does not stop it, so it ends healthy or reverted. Check with: bin/deploy --status"
+  if ! why=$(cf_check "$(host_of "$env")"); then
+    echo "deploy: $why; reverting to the previous app-proxy" >&2
+    ssh -o BatchMode=yes $VPS "FX_STACK=$env $dir/bin/fx app-image --revert $ref" </dev/null \
+      || die "$why; THE REVERT FAILED, see the fx output above and bin/deploy --status"
+    die "$why; the previous app-proxy is back"
+  fi
   echo "deploy: $env healthy through Cloudflare on $ref"
 }
 
@@ -75,23 +98,31 @@ Check: with-secret ghcr-pull --names"
   [ "$(stat -c %a "$GHCR")" = 600 ] || die "$GHCR must be mode 600"
 }
 
+# ghvar PATH: a variable's value, empty when it does not exist; any other error stops
+ghvar() { local out; if out=$(gh api "$1" --jq .value 2>&1); then echo "$out"; elif [[ $out == *"HTTP 404"* ]]; then echo; else
+  echo "deploy: cannot read $1: $out" >&2; return 1; fi; }
+
 case ${1:-} in
   --status) status; exit 0 ;;
   uat|prod) env=$1 ;;
-  *) die "usage: deploy <uat|prod> <deployment-id> | deploy uat --image IMAGE:TAG | deploy --status" ;;
+  *) die "usage: deploy <uat|prod> <deployment-id> [--force] | deploy uat --image IMAGE:TAG | deploy --status" ;;
 esac
 need_ghcr
+mkdir -p "$STATE"
+exec 8>"$STATE/$env.lock"; flock -n 8 || die "another bin/deploy $env is running"   # one deploy per environment from WSL
 
 if [ "${2:-}" = --image ]; then
   [ "$env" = uat ] || die "--image is for UAT only; prod takes GitHub deployments"
   src=${3:?usage: deploy uat --image IMAGE:TAG}; [[ $src == "$IMAGE":* ]] || die "only $IMAGE images"
   tag=${src##*:}; digest=$(resolve "$IMAGE" "$tag"); [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || die "cannot resolve $src"
   echo "deploy: $src is $digest"
+  preflight uat
   apply uat "$IMAGE@$digest" "image $tag"
   exit 0
 fi
 
-id=${2:-}; [[ $id =~ ^[0-9]+$ ]] || die "usage: deploy <uat|prod> <deployment-id>"
+id=${2:-}; [[ $id =~ ^[0-9]+$ ]] || die "usage: deploy <uat|prod> <deployment-id> [--force]"
+force=0; case ${3:-} in "") ;; --force) force=1 ;; *) die "unknown option ${3}" ;; esac
 dep=$(gh api "repos/$REPO/deployments/$id") || die "cannot read deployment $id in $REPO"
 jq -e --arg e "$env" '.task=="tetatet-vps" and .environment==$e' <<<"$dep" >/dev/null \
   || die "deployment $id is $(jq -r '"task \(.task), environment \(.environment)"' <<<"$dep"), not tetatet-vps for $env"
@@ -102,7 +133,26 @@ image=$(jq -r '.image // ""' <<<"$p"); digest=$(jq -r '.digest // ""' <<<"$p"); 
 [[ $version =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "payload version '$version' is not vX.Y.Z"
 [ "$(jq -r .ref <<<"$dep")" = "$version" ] || die "deployment ref $(jq -r .ref <<<"$dep") differs from payload version $version"
 
-LOG=~/.local/state/tetatet-deploy/$env-$id-$(date -u +%Y%m%dT%H%M%SZ).log; mkdir -p "$(dirname "$LOG")"
+# still current: the newest tetatet-vps deployment for $env, and nobody has started or finished it
+state=$(gh api "repos/$REPO/deployments/$id/statuses?per_page=1" --jq '.[0].state // "none"') || die "cannot read the statuses of $id"
+newest=$(gh api "repos/$REPO/deployments?task=tetatet-vps&environment=$env&per_page=1" --jq '.[0].id // ""') || die "cannot list $env deployments"
+if [ $force = 0 ]; then
+  case $state in queued|pending) ;; *) die "deployment $id is '$state', not queued or pending. --force re-applies it" ;; esac
+  [ "$newest" = "$id" ] || die "deployment $id is not the newest $env deployment ($newest is). Apply that one, or --force to apply $id anyway"
+else
+  echo "deploy: --force: deployment $id is '$state'; the newest $env deployment is $newest"
+fi
+# DEPLOY_AGENT=on means the VPS agent applies deployments and deploy.yaml waits for it (environment value first, as vars.* does)
+agent=$(ghvar "repos/$REPO/environments/$env/variables/DEPLOY_AGENT") || exit 1
+[ -n "$agent" ] || { agent=$(ghvar "repos/$REPO/actions/variables/DEPLOY_AGENT") || exit 1; }
+[ "$agent" != on ] || die "DEPLOY_AGENT is on for $env: the VPS agent applies deployments, not bin/deploy"
+# the payload digest must be what GHCR serves for the release tag, and the release must exist
+gh release view "$version" -R "$REPO" >/dev/null || die "no GitHub release $version in $REPO"
+tagdigest=$(resolve "$IMAGE" "$version") || true
+[ "$tagdigest" = "$digest" ] || die "payload digest $digest is not $IMAGE:$version (GHCR serves ${tagdigest:-nothing})"
+preflight "$env"
+
+LOG=$STATE/$env-$id-$(date -u +%Y%m%dT%H%M%SZ).log
 exec > >(tee -a "$LOG") 2>&1
 echo "deploy: $env deployment $id: $image@$digest ($version), log $LOG"
 mark() { gh api "repos/$REPO/deployments/$id/statuses" -f state="$1" -f description="$2" \
