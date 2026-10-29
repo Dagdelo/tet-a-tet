@@ -15,7 +15,7 @@ interface UserDataPaths {
 type ChannelStorageDirectoryMap = Record<BuildChannel, string>;
 
 const channelStorageDirectoryMap: ChannelStorageDirectoryMap = {
-	stable: 'fluxer',
+	stable: 'tetatet',
 	canary: 'fluxercanary',
 	development: 'fluxerdevelopment',
 };

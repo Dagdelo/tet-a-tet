@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="512" height="512" role="img" aria-labelledby="t">
+  <title id="t">tetatet</title>
+  <defs>
+    <clipPath id="c"><rect width="64" height="64" rx="12"/></clipPath>
+  </defs>
+  <!-- App icon: the tile fills the icon. Discs and the centre point keep a 20-unit gap, so the shape holds at 48 px and 16 px. -->
+  <rect width="64" height="64" rx="12" fill="#fbfcfe"/>
+  <g clip-path="url(#c)" fill="#25459d">
+    <circle cx="0" cy="32" r="22"/>
+    <circle cx="64" cy="32" r="22"/>
+  </g>
+  <rect x="3.5" y="3.5" width="57" height="57" rx="9" fill="none" stroke="#25459d" stroke-width="2"/>
+  <circle cx="32" cy="32" r="5" fill="#d39a2a"/>
+</svg>

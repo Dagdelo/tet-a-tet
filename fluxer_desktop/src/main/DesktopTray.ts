@@ -34,7 +34,7 @@ const ICON_DIR_NAMES: Record<BuildChannel, string> = {
 	development: 'icons-development',
 };
 const TRAY_POSITION_GUIDS: Record<BuildChannel, string> = {
-	stable: '11c70c9f-a35d-4328-9040-f722dc5fa0a0',
+	stable: '24a998ed-5281-4633-9241-55c2d8a19945',
 	canary: '1a39981b-b4cc-46a4-8f7e-9fce187110f5',
 	development: 'd0070fe2-067b-419c-af26-6fd197700d63',
 };

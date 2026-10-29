@@ -214,7 +214,7 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 			{
 				label: t('desktop.appMenu.website'),
 				click: async () => {
-					await openExternalDeduped('https://fluxer.app');
+					await openExternalDeduped('https://tetatet.app.br');
 				},
 			},
 			{
@@ -227,7 +227,7 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 			{
 				label: t('desktop.appMenu.reportIssue'),
 				click: async () => {
-					await openExternalDeduped('https://feedback.fluxer.com');
+					await openExternalDeduped('https://tetatet.app.br/download#ajuda');
 				},
 			},
 			{type: 'separator'},

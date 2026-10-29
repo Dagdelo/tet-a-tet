@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <!-- 16 px tile: cobalt outline so it reads on light and dark tabs; discs snap to whole pixels. -->
+  <defs>
+    <clipPath id="c"><rect x="0.5" y="0.5" width="15" height="15" rx="3"/></clipPath>
+  </defs>
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3" fill="#fbfcfe"/>
+  <g clip-path="url(#c)" fill="#25459d">
+    <circle cx="0" cy="8" r="5.5"/>
+    <circle cx="16" cy="8" r="5.5"/>
+  </g>
+  <rect x="0.5" y="0.5" width="15" height="15" rx="3" fill="none" stroke="#25459d" stroke-width="1"/>
+  <rect x="7" y="7" width="2" height="2" rx="0.6" fill="#d39a2a"/>
+</svg>

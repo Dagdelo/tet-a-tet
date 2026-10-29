@@ -20,7 +20,8 @@ feat/x ──PR──> main ──> release-prepare opens "chore(release): vX.Y.
 |---|---|---|
 | `ci.yaml` | PR to `main` | `pr-title` (conventional commit), `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. All are required checks; see [CI jobs](#ci-jobs) |
 | `release-prepare.yaml` | Push to `main`, manual | Runs `tetatet/scripts/release.py`, keeps the release PR on `release/next` up to date |
-| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, calls `deploy.yaml` for UAT |
+| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, calls `desktop.yaml` and `deploy.yaml` for UAT |
+| `desktop.yaml` | Called by `release.yaml` after the GitHub Release exists; or run by hand against a draft release | Builds the desktop apps (Linux x64 AppImage and deb, Windows x64 unsigned Setup.exe and portable ZIP), checks their architecture and that they boot, and attaches them with `SHA256SUMS` and `desktop.json` to the release |
 | `deploy.yaml` | Called by `release.yaml` for UAT; manual for prod and rollbacks | Resolves the release digest and records a GitHub deployment (task `tetatet-vps`) for the VPS to apply |
 | `changelog.yaml` | A successful prod deployment status | Sends the release notes to the site Worker |
 
@@ -61,6 +62,18 @@ CI never connects to the VPS. `deploy.yaml` creates a GitHub deployment whose pa
 
 - **Manual (now):** the operator runs `bin/deploy <env> <deployment id>` in the deploy repo. It pulls by digest, switches the stack, checks health, and sets the deployment status.
 - **Agent (later, environment variable `DEPLOY_AGENT=on`):** a timer on the VPS polls for queued `tetatet-vps` deployments with a fine-grained token (deployments read/write, packages read), applies them the same way, and reports back. `deploy.yaml` waits for the result.
+
+## Desktop apps
+
+`desktop.yaml` builds the apps from the release commit with the Fluxer build version of the image, so the app's version is the CalVer the feed compares. The renderer is bundled (no module feed), and the apps never update themselves: they read `https://pkgs.tetatet.app.br/desktop/stable/<platform>/<arch>/latest` and send the user to https://tetatet.app.br/download. Builds are unsigned; macOS is held until someone can test it on a real Mac.
+
+Friends can't download from this private repo. After a release, the operator runs `bin/publish-desktop vX.Y.Z` in the deploy repo (WSL). It downloads the release files, checks them against `SHA256SUMS`, uploads them to the R2 bucket `tetatet-releases` behind `pkgs.tetatet.app.br` and then moves the `latest` selectors. `--withdraw vX.Y.Z` points the selectors back at the previous release. The download page reads `latest` and lists each file with its size and SHA-256.
+
+The upload job never replaces files already on a release: builds are not reproducible, and R2 may already hold the first build. To rebuild, delete the release's desktop files on purpose first. Build artifacts are kept for one day.
+
+To test a change to `desktop.yaml` before a release, create a draft release (a draft makes no tag), then run the workflow by hand from the branch: `gh release create v0.0.0-test --draft --target <branch> --title test --notes test`, then `gh workflow run desktop.yaml --ref <branch> -f version=v0.0.0-test -f build_version=<YYYY.MDD.MICRO>`. A manual run refuses to upload to a published release. Delete the draft and the run's artifacts afterwards: a run costs about 140 billed Actions minutes and leaves about 1.8 GB of artifacts for a day.
+
+The icons come from `tetatet/branding/` through `tetatet/scripts/desktop-icons.py` (needs `rsvg-convert`). Rerun it after changing the brand files or after a sync that touches `fluxer_desktop/build_resources/icons-stable/`.
 
 ## UAT
 

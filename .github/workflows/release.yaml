@@ -2,7 +2,8 @@
 # Runs when a release PR ("chore(release): vX.Y.Z") is merged into main: builds the app-proxy
 # image once, tags it vX.Y.Z, publishes the GitHub Release with the changelog section and
 # deploys that same digest to UAT. Production is never deployed from here; the operator runs
-# deploy.yaml for prod after checking UAT.
+# deploy.yaml for prod after checking UAT. The desktop apps are built after the release exists
+# and attached to it; bin/publish-desktop in the deploy repo copies them to pkgs.tetatet.app.br.
 name: release
 
 on:
@@ -134,6 +135,15 @@ jobs:
           } >> notes.md
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+  desktop:
+    needs: [meta, publish]
+    uses: ./.github/workflows/desktop.yaml
+    with:
+      version: ${{ needs.meta.outputs.version }}
+      build_version: ${{ needs.meta.outputs.build_version }}
+    permissions:
+      contents: write
 
   deploy-uat:
     needs: [meta, build, publish]

@@ -2945,7 +2945,7 @@ struct VelopackAssetIndexEntry {
 
 fn windows_package_config(build_channel: &str, arch: &str) -> Result<WindowsPackageConfig> {
     let (pack_id, pack_title, artifact_prefix, icon_dir) = match build_channel {
-        "stable" => ("fluxer_desktop", "Fluxer", "Fluxer", "icons-stable"),
+        "stable" => ("tetatet_desktop", "tetatet", "tetatet", "icons-stable"),
         "canary" => (
             "fluxer_desktop_canary",
             "Fluxer Canary",
@@ -8079,9 +8079,9 @@ mod tests {
     #[test]
     fn windows_package_config_tracks_channel_and_arch() {
         let stable = windows_package_config("stable", "x64").unwrap();
-        assert_eq!(stable.pack_id, "fluxer_desktop");
+        assert_eq!(stable.pack_id, "tetatet_desktop");
         assert_eq!(stable.runtime, "win-x64");
-        assert_eq!(stable.main_exe, "Fluxer.exe");
+        assert_eq!(stable.main_exe, "tetatet.exe");
 
         let canary = windows_package_config("canary", "arm64").unwrap();
         assert_eq!(canary.pack_id, "fluxer_desktop_canary");

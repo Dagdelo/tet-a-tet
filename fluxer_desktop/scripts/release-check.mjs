@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import {parseArgs} from 'node:util';
 
 const CHANNEL_DATA_DIRECTORIES = Object.freeze({
-	stable: 'fluxer',
+	stable: 'tetatet',
 	canary: 'fluxercanary',
 	development: 'fluxerdevelopment',
 });
@@ -16,6 +16,7 @@ const SERVED_RENDERER_PATTERN = /Serving the renderer: source=(\S+) version=(\S+
 const REPORTED_BUILD_PATTERN = /The renderer reported its build: (.+)$/gmu;
 const REPORTED_WEB_VERSION_PATTERN = /\bWeb (\d+\.\d+\.\d+)\b/u;
 const POLL_INTERVAL_MS = 500;
+let shellLogsServedRenderer = true;
 const QUIT_GRACE_MS = 8000;
 const USAGE = `Usage: node scripts/release-check.mjs --app <packaged app> --channel <stable|canary|development> --expect-renderer <version>
 
@@ -25,7 +26,8 @@ it serves, and the renderer that reports back from the window, are both the expe
   --app <path>               A macOS .app bundle, an unpacked app directory or its executable
   --channel <name>           The channel the shell was built for
   --expect-renderer <ver>    The renderer build version the user must end up on
-  --expect-source <name>     bundled or module, when the source also has to match
+  --expect-source <name>     bundled or module, when the source also has to match; none for a shell
+                             built without the module system, which logs no served renderer
   --seed-profile <dir>       A portable profile to start from, for example the previous release's
   --package-origin <url>     The package feed to use instead of the one the shell was built for
   --update                   Ask the running shell to update through its own command line path
@@ -89,9 +91,10 @@ function readOptions() {
 	if (!Object.hasOwn(CHANNEL_DATA_DIRECTORIES, values.channel)) {
 		fail(`--channel must be one of ${Object.keys(CHANNEL_DATA_DIRECTORIES).join(', ')}`);
 	}
-	if (values['expect-source'] != null && !['bundled', 'module'].includes(values['expect-source'])) {
-		fail('--expect-source must be bundled or module');
+	if (values['expect-source'] != null && !['bundled', 'module', 'none'].includes(values['expect-source'])) {
+		fail('--expect-source must be bundled, module or none');
 	}
+	shellLogsServedRenderer = values['expect-source'] !== 'none';
 	const timeoutSeconds = Number.parseInt(values['timeout-seconds'], 10);
 	if (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds <= 0) {
 		fail('--timeout-seconds must be a positive integer');
@@ -147,7 +150,7 @@ function stageApp(options, sandbox) {
 			.find((candidate) => {
 				const stats = fs.statSync(candidate);
 				const name = path.basename(candidate);
-				if (!stats.isFile() || !/^fluxer/iu.test(name)) return false;
+				if (!stats.isFile() || !/^(fluxer|tetatet)/iu.test(name)) return false;
 				if (process.platform === 'win32') return /\.exe$/iu.test(name) && !/_ExecutionStub\.exe$/iu.test(name);
 				return (stats.mode & 0o111) !== 0;
 			});
@@ -294,7 +297,7 @@ async function waitForRenderer({logPath, debugPort, version, timeoutMs, label, c
 		if (
 			observed.page === version &&
 			observed.log.reportedVersion === version &&
-			observed.log.served?.version === version
+			(shellLogsServedRenderer ? observed.log.served?.version === version : observed.log.served == null)
 		) {
 			return observed;
 		}
@@ -414,10 +417,12 @@ async function run() {
 			result.stages.push({stage: 'update', ...final});
 		}
 		const served = final.log.served;
-		if (options.expectSource != null && served.source !== options.expectSource) {
+		if (served == null) {
+			// --expect-source none: no module system, so nothing else to compare.
+		} else if (options.expectSource != null && served.source !== options.expectSource) {
 			fail(`the shell serves the ${served.source} renderer, expected the ${options.expectSource} one`);
 		}
-		if (served.bundled !== 'none' && compareVersions(served.version, served.bundled) < 0) {
+		if (served != null && served.bundled !== 'none' && compareVersions(served.version, served.bundled) < 0) {
 			fail(`the shell serves renderer ${served.version}, older than the ${served.bundled} it bundles`);
 		}
 		result.shellPid = child.pid;

@@ -174,7 +174,7 @@ export async function restoreRememberedRuntimePlan(instanceKey: string): Promise
 }
 
 export function desktopRuntimeInitialInput(): string | null {
-	return getLaunchInstanceEndpointOverride();
+	return getLaunchInstanceEndpointOverride() ?? 'https://chat.tetatet.app.br';
 }
 
 async function fetchRuntimePlan(

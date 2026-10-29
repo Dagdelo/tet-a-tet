@@ -9,19 +9,19 @@ const {promisify} = require('node:util');
 const execFileAsync = promisify(execFile);
 const CHANNELS = {
 	stable: {
-		productName: 'Fluxer',
-		linuxOptDirName: 'Fluxer',
-		artifactProductName: 'Fluxer',
-		appId: 'app.fluxer',
+		productName: 'tetatet',
+		linuxOptDirName: 'tetatet',
+		artifactProductName: 'tetatet',
+		appId: 'br.app.tetatet',
 		iconDirectory: 'icons-stable',
-		packageName: 'fluxer_desktop',
-		linuxPackageName: 'fluxer',
-		linuxDesktopId: 'app.fluxer.FluxerDesktop',
-		linuxComment: 'Instant messaging and VoIP',
+		packageName: 'tetatet_desktop',
+		linuxPackageName: 'tetatet',
+		linuxDesktopId: 'br.app.tetatet.TetatetDesktop',
+		linuxComment: 'Mensagens, voz e vídeo do tetatet',
 		protocolScheme: 'fluxer',
-		macEntitlements: 'build_resources/entitlements.mac.stable.plist',
-		notarize: true,
-		provisioningProfile: 'build_resources/profiles/Fluxer.provisionprofile',
+		macEntitlements: 'build_resources/entitlements.mac.inherit.plist',
+		notarize: false,
+		provisioningProfile: null,
 	},
 	canary: {
 		productName: 'Fluxer Canary',
@@ -62,7 +62,6 @@ if (!channel) {
 }
 
 const isCanary = buildChannel === 'canary';
-const isStable = buildChannel === 'stable';
 const platformArguments = new Set(process.argv.map((argument) => argument.split('=', 1)[0]));
 const linuxRequested = ['--linux', '-l'].some((selector) => platformArguments.has(selector));
 const macRequested = ['--mac', '--macos', '-m', '-o'].some((selector) => platformArguments.has(selector));
@@ -107,10 +106,11 @@ const legacyLinuxStablePackageNames = {
 	'.deb': legacyLinuxStableDebPackageName,
 	'.rpm': legacyLinuxStableRpmPackageName,
 };
-const legacyLinuxStableDebFpmArgs = isStable
+const replacesLegacyStablePackage = false;
+const legacyLinuxStableDebFpmArgs = replacesLegacyStablePackage
 	? ['--replaces', legacyLinuxStableDebPackageName, '--conflicts', legacyLinuxStableDebPackageName]
 	: [];
-const legacyLinuxStableRpmFpmArgs = isStable
+const legacyLinuxStableRpmFpmArgs = replacesLegacyStablePackage
 	? ['--replaces', legacyLinuxStableRpmPackageName, '--conflicts', legacyLinuxStableRpmPackageName]
 	: [];
 const legacyLinuxCanaryOptDir = '/opt/Fluxer Canary';
@@ -1632,12 +1632,12 @@ async function verifyLinuxPackagesDeclareTheLegacyStableReplacement(buildResult)
 			...(replaces.includes(legacyName) ? ['replaces'] : []),
 			...(conflicts.includes(legacyName) ? ['conflicts'] : []),
 		];
-		if (!isStable && declared.length > 0) {
+		if (!replacesLegacyStablePackage && declared.length > 0) {
 			violations.push({
 				artifactPath,
 				detail: `${buildChannel} declares ${declared.join(' and ')} on ${legacyName}, which belongs to stable only`,
 			});
-		} else if (isStable && declared.length !== 2) {
+		} else if (replacesLegacyStablePackage && declared.length !== 2) {
 			violations.push({
 				artifactPath,
 				detail: `stable declares ${declared.join(' and ') || 'neither'} on ${legacyName}, expected both`,
@@ -1674,7 +1674,7 @@ module.exports = {
 		: {}),
 	appId,
 	productName: installedProductName,
-	copyright: 'Copyright © 2026 Fluxer Platform AB',
+	copyright: 'Copyright © 2026 Fluxer Platform AB and the tetatet contributors',
 	artifactName: `${artifactProductName}-\${version}-\${os}-\${arch}.\${ext}`,
 	directories: {
 		buildResources: 'build_resources',
@@ -1823,14 +1823,14 @@ module.exports = {
 			},
 		],
 		extendInfo: {
-			NSMicrophoneUsageDescription: 'Fluxer needs access to your microphone to enable voice chat features.',
-			NSCameraUsageDescription: 'Fluxer needs access to your camera to enable video chat features.',
-			NSAppleEventsUsageDescription: 'Fluxer needs access to Apple Events for automation features.',
-			NSAudioCaptureUsageDescription: 'Fluxer captures audio from the screen or window you choose to share.',
-			NSScreenCaptureUsageDescription: 'Fluxer captures the screen or window you choose to share.',
+			NSMicrophoneUsageDescription: 'tetatet needs access to your microphone to enable voice chat features.',
+			NSCameraUsageDescription: 'tetatet needs access to your camera to enable video chat features.',
+			NSAppleEventsUsageDescription: 'tetatet needs access to Apple Events for automation features.',
+			NSAudioCaptureUsageDescription: 'tetatet captures audio from the screen or window you choose to share.',
+			NSScreenCaptureUsageDescription: 'tetatet captures the screen or window you choose to share.',
 			...(buildChannel === 'development' ? {CFBundleIconName: 'AppIcon'} : {}),
 			NSLocalNetworkUsageDescription:
-				'Fluxer needs local network access to reach a Fluxer instance you host on your own network. It never scans your network or connects to devices you have not pointed it at.',
+				'tetatet needs local network access to reach an instance you host on your own network. It never scans your network or connects to devices you have not pointed it at.',
 		},
 	},
 	dmg: {
@@ -1878,7 +1878,7 @@ module.exports = {
 	},
 	deb: {
 		packageCategory: 'net',
-		synopsis: 'Instant messaging and VoIP',
+		synopsis: channel.linuxComment,
 		desktop: {
 			entry: linuxDesktopEntryWithActions,
 			desktopActions: linuxDesktopActions,

@@ -15,22 +15,6 @@ export type ManualLatestInfo = {
 	files: Partial<Record<ManualDesktopFormat, ManualLatestFile>>;
 };
 
-function getManualDownloadFormatPreference(): Array<ManualDesktopFormat> {
-	if (process.platform === 'darwin') {
-		return ['dmg', 'zip'];
-	}
-	if (process.platform === 'win32') {
-		return ['setup'];
-	}
-	return [];
-}
-
-export function getManualDownloadUrl(info: ManualLatestInfo): string {
-	for (const format of getManualDownloadFormatPreference()) {
-		const url = info.files[format]?.url;
-		if (url) {
-			return url;
-		}
-	}
+export function getManualDownloadUrl(_info: ManualLatestInfo): string {
 	return DOWNLOAD_PAGE_URL;
 }

@@ -19,7 +19,7 @@ Upstream releases are tags `fluxer-release@<id>` on https://github.com/fluxerapp
    git merge --no-ff fluxer-release@<id> -m "feat(upstream): sync fluxer-release@<id>"
    ```
 3. Resolve conflicts:
-   - `.github/workflows/`: upstream workflows stay deleted (`git rm` any that come back). Ours are `ci.yaml`, `release-prepare.yaml`, `release.yaml`, `deploy.yaml` and `changelog.yaml`.
+   - `.github/workflows/`: upstream workflows stay deleted (`git rm` any that come back). Ours are `ci.yaml`, `release-prepare.yaml`, `release.yaml`, `desktop.yaml`, `deploy.yaml` and `changelog.yaml`.
    - Files in `tetatet/PATCHES.md`: keep our change applied on top of upstream's new version. If upstream fixed the same thing, drop our patch and its line.
    - Everything else: take upstream.
 4. Update `tetatet/UPSTREAM` to `fluxer-release@<id> <commit sha of that tag>` and commit.

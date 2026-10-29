@@ -24,7 +24,7 @@ export const CHANNEL_APP_URLS: Record<BuildChannel, string> = {
 };
 export const LOCAL_DEVELOPMENT_INSTANCE_URL = BUILD_CHANNEL === 'development' ? DEVELOPMENT_APP_URL : null;
 export const DOWNLOAD_PAGE_URLS: Record<BuildChannel, string> = {
-	stable: 'https://fluxer.app/download',
+	stable: 'https://tetatet.app.br/download',
 	canary: 'https://canary.fluxer.app/download',
 	development: 'http://localhost:8088/download',
 };

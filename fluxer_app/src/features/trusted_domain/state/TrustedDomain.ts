@@ -15,6 +15,9 @@ const BUILT_IN_TRUST_PATTERNS = [
 	'*.fluxerstatus.com',
 	'fluxer.gg',
 	'fluxer.gift',
+	// tetatet: our site (download page, changelog) opens without the leaving-the-app warning.
+	'tetatet.app.br',
+	'*.tetatet.app.br',
 ] as const;
 const TRUST_EVERYTHING_PATTERN = '*';
 type DomainPattern = (typeof BUILT_IN_TRUST_PATTERNS)[number] | string;
