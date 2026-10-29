@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { d1 } from "./d1.mjs";
-import worker, { CHAT, step, runTick, drainOutbox, renderPage, instatusSummary, rebuildHistory } from "../worker.mjs";
+import worker, { CHAT, step, verdicts, runTick, drainOutbox, renderPage, instatusSummary, rebuildHistory } from "../worker.mjs";
 
 const SCHEMA = readFileSync(new URL("../schema.sql", import.meta.url), "utf8");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -111,6 +111,7 @@ test("an outage of chat, gateway and media is one incident and one alert; recove
   assert.equal(inc[0].impact, "MAJOROUTAGE");
   assert.equal(ntfySent.length, 1);
   assert.equal(ntfySent[0].title, "tetatet: servidor inacessível");
+  assert.equal(ntfySent[0].priority, 5);
   assert.match(ntfySent[0].message, /Chat \(web e API\): fora do ar/);
   const s = JSON.parse(rows("SELECT summary FROM current")[0].summary);
   const pub = instatusSummary(s, Date.now());
@@ -125,6 +126,10 @@ test("an outage of chat, gateway and media is one incident and one alert; recove
   const done = rows("SELECT status, resolved FROM incidents");
   assert.equal(done[0].status, "resolved");
   assert.ok(done[0].resolved);
+  // the recovery alert waits for the 15-minute damping window that started with the outage alert (tick t+4)
+  for (let i = 7; i <= 18; i++) await runTick(env, t + i * MIN);
+  assert.equal(ntfySent.length, 1);
+  await runTick(env, t + 19 * MIN);
   assert.equal(ntfySent.length, 2);
   assert.equal(ntfySent[1].title, "tetatet: normalizado");
   assert.equal(rows("SELECT COUNT(*) AS n FROM incidents")[0].n, 1);
@@ -153,16 +158,33 @@ test("outbox retries with backoff, gives up after 5 attempts, and the status API
   assert.match(st.outbox.recent[0].error, /ntfy HTTP 500/);
 });
 
-test("60 alerts a day: the 60th says so, the rest are capped", async () => {
+test("60 alerts a day: the 60th says so, urgent ones still go out, the rest arrive as one summary an hour", async () => {
   const now = Date.now();
-  const ins = env.DB.db.prepare("INSERT INTO notifications (dedupe, title, body, priority, tags, created, next_at, state, sent_at) VALUES (?, 't', 'b', 3, '', ?, ?, ?, ?)");
-  for (let i = 0; i < 59; i++) ins.run(`s${i}`, now, now, "sent", now);
-  ins.run("p1", now, now, "pending", null);
-  ins.run("p2", now, now, "pending", null);
+  const ins = env.DB.db.prepare("INSERT INTO notifications (dedupe, title, body, priority, tags, created, next_at, state, sent_at) VALUES (?, ?, 'b', ?, '', ?, ?, ?, ?)");
+  for (let i = 0; i < 59; i++) ins.run(`s${i}`, "t", 3, now, now, "sent", now);
+  ins.run("p1", "t", 3, now, now, "pending", null);
+  ins.run("p2", "tetatet: instabilidade", 3, now, now, "pending", null);
+  ins.run("p3", "tetatet: servidor inacessível", 5, now, now, "pending", null);
   await drainOutbox(env, now);
-  assert.equal(ntfySent.length, 1);
+  assert.equal(ntfySent.length, 2);
   assert.match(ntfySent[0].message, /Limite de 60 alertas por dia/);
+  assert.equal(ntfySent[1].title, "tetatet: servidor inacessível");
   assert.equal(rows("SELECT state FROM notifications WHERE dedupe = 'p2'")[0].state, "capped");
+  await drainOutbox(env, now + MIN);
+  assert.equal(ntfySent.length, 3);
+  assert.equal(ntfySent[2].title, "tetatet: resumo de alertas");
+  assert.match(ntfySent[2].message, /1 alerta retido.*\n.*instabilidade/);
+  assert.equal(rows("SELECT state FROM notifications WHERE dedupe = 'p2'")[0].state, "summarized");
+  ins.run("p4", "t", 3, now + 10 * MIN, now + 10 * MIN, "pending", null);
+  ins.run("p5", "t", 3, now + 20 * MIN, now + 20 * MIN, "pending", null);
+  await drainOutbox(env, now + 20 * MIN);
+  await drainOutbox(env, now + 30 * MIN);
+  assert.equal(ntfySent.length, 3); // within the hour: held
+  await drainOutbox(env, now + 62 * MIN);
+  await drainOutbox(env, now + 63 * MIN);
+  assert.equal(ntfySent.length, 4);
+  assert.match(ntfySent[3].message, /2 alertas retidos/);
+  assert.equal(rows("SELECT COUNT(*) AS n FROM notifications WHERE state = 'capped'")[0].n, 0);
 });
 
 test("stale data renders as unknown with 'monitoring delayed', even with the cron stopped", async () => {
@@ -258,6 +280,92 @@ test("voice is degraded when one TURN port fails and down when both do", async (
   for (let i = 1; i <= 3; i++) await runTick(env, t + i * MIN);
   assert.equal(JSON.parse(rows("SELECT state FROM current")[0].state).comps.voice.status, "degraded");
   globalThis.__connect = () => fakeSocket(false);
-  for (let i = 4; i <= 6; i++) await runTick(env, t + i * MIN);
+  for (let i = 4; i <= 7; i++) await runTick(env, t + i * MIN);
+  assert.equal(JSON.parse(rows("SELECT state FROM current")[0].state).comps.voice.status, "degraded"); // 4 fails: not yet
+  await runTick(env, t + 8 * MIN);
   assert.equal(JSON.parse(rows("SELECT state FROM current")[0].state).comps.voice.status, "down");
+});
+
+test("TURN probes run after the other probes, one at a time, and err names the phase", async () => {
+  let inflight = 0, sockets = 0, overlap = 0;
+  const base = globalThis.fetch;
+  globalThis.fetch = async (...a) => { inflight++; try { return await base(...a); } finally { inflight--; } };
+  globalThis.__connect = (addr) => {
+    if (inflight || sockets) overlap++;
+    sockets++;
+    const s = fakeSocket(true);
+    const close = s.close;
+    s.close = async () => { if (!s.closed) { s.closed = true; sockets--; } return addr.port === 5349 ? new Promise(() => {}) : close(); };
+    if (addr.port === 5349) s.opened = new Promise(() => {}); // never opens, and close() never returns
+    if (addr.port === 443) s.readable = { getReader: () => ({ read: () => new Promise(() => {}), releaseLock() {} }) }; // never replies
+    return s;
+  };
+  await postHb(hbBody(Math.floor(Date.now() / 1000)));
+  await runTick(env, Date.now());
+  const p = JSON.parse(rows("SELECT state FROM current")[0].state).probes;
+  assert.equal(overlap, 0);
+  assert.equal(p.turn5349.err, "open: timeout");
+  assert.equal(p.turn443.err, "reply: timeout");
+  assert.ok(p.turn5349.ms >= 2900 && p.turn5349.ms < 3500, String(p.turn5349.ms));
+  assert.ok(p.turn443.ms >= 1900 && p.turn443.ms < 2500, String(p.turn443.ms));
+});
+
+test("a flapping component sends one alert, then the net change after 15 minutes", async () => {
+  const t = Math.floor(Date.now() / MIN) * MIN;
+  await postHb(hbBody(Math.floor(Date.now() / 1000)));
+  let i = 0;
+  const tick = () => runTick(env, t + i++ * MIN);
+  await tick();
+  for (let cycle = 0; cycle < 2; cycle++) {
+    net.media = 502; for (let k = 0; k < 3; k++) await tick();
+    net.media = 200; for (let k = 0; k < 2; k++) await tick();
+  }
+  assert.deepEqual(ntfySent.map((m) => m.title), ["tetatet: fora do ar"]); // ok -> down -> ok -> down -> ok: one alert
+  while (i <= 20) await tick();
+  assert.deepEqual(ntfySent.map((m) => m.title), ["tetatet: fora do ar", "tetatet: normalizado"]);
+  assert.match(ntfySent[1].message, /Mídia: operacional \(antes: fora do ar\), mudou 3 vezes desde/);
+});
+
+test("down -> degraded is an improvement, not 'Piorou'; unknown -> down alerts", async () => {
+  const t = Math.floor(Date.now() / MIN) * MIN;
+  await postHb(hbBody(Math.floor(Date.now() / 1000)));
+  globalThis.__connect = () => fakeSocket(false); // voice fails from the first tick: unknown -> down
+  for (let i = 0; i < 5; i++) await runTick(env, t + i * MIN);
+  assert.equal(JSON.parse(rows("SELECT state FROM current")[0].state).comps.voice.status, "down");
+  assert.equal(ntfySent.length, 1);
+  assert.equal(ntfySent[0].title, "tetatet: fora do ar");
+  assert.match(ntfySent[0].message, /Voz: fora do ar \(antes: sem dados\)/);
+  assert.equal(rows("SELECT COUNT(*) AS n FROM incidents WHERE status != 'resolved'")[0].n, 1);
+  globalThis.__connect = (addr) => fakeSocket(addr.port === 443); // one port back: degraded
+  for (let i = 5; i < 7; i++) await runTick(env, t + i * MIN);
+  assert.equal(JSON.parse(rows("SELECT state FROM current")[0].state).comps.voice.status, "degraded");
+  const ups = rows("SELECT body FROM incident_updates ORDER BY id").map((r) => r.body);
+  assert.ok(!ups.some((b) => /Piorou/.test(b)), ups.join(" | "));
+  assert.match(ups.at(-1), /Melhorou: Voz agora instável/);
+  for (let i = 7; i <= 20; i++) await runTick(env, t + i * MIN);
+  assert.equal(ntfySent.length, 2);
+  assert.equal(ntfySent[1].title, "tetatet: melhorou");
+});
+
+test("a failed database check in the heartbeat makes Chat degraded", async () => {
+  const t = Math.floor(Date.now() / MIN) * MIN;
+  await postHb(hbBody(Math.floor(Date.now() / 1000), { ok: false, components: { edge: "ok", database: "fail" } }));
+  for (let i = 0; i < 4; i++) await runTick(env, t + i * MIN);
+  const st = JSON.parse(rows("SELECT state FROM current")[0].state);
+  assert.equal(st.comps.chat.status, "degraded");
+  assert.match(st.why.join(" "), /banco de dados/);
+});
+
+test("Healthchecks.io statuses older than 15 minutes are dropped and named in why", () => {
+  const ok = { ok: true, ms: 100 };
+  const p = { web: ok, api: ok, media: ok, gateway: ok, turn5349: ok, turn443: ok };
+  const now = Date.now();
+  const hb = { received: now, ok: 1, components: "{}" };
+  const hc = { "tetatet-vps-health": "down" };
+  assert.match(verdicts(p, hb, hc, now, now - 5 * MIN).why.join(), /tetatet-vps-health down/);
+  const old = verdicts(p, hb, hc, now, now - 20 * MIN);
+  assert.ok(!/tetatet-vps-health down/.test(old.why.join()));
+  assert.match(old.why.join(), /Healthchecks.io sem leitura há 20 min/);
+  assert.equal(old.raw.server, "slow");
+  assert.deepEqual(verdicts(p, hb, {}, now, null).why, []);
 });

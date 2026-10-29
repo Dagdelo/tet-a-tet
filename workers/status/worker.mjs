@@ -15,8 +15,15 @@ const MIN = 60e3;
 const DAY = 86400e3;
 const STALE_MS = 3 * MIN; // a summary older than this renders as "monitoring delayed"
 const HB_STALE_MS = 15 * MIN; // health.sh pushes every 5 minutes
-const DAY_CAP = 60; // ntfy messages per local day (P6)
-const HB_KEYS = ["edge", "containers", "disk", "memory", "certs", "backup", "r2"];
+const HC_STALE_MS = 15 * MIN; // Healthchecks.io is read every 5 ticks; older statuses count as unknown
+const DAY_CAP = 60; // ntfy messages per local day (P6); urgent ones and the hourly summary of capped ones go out anyway
+const URGENT = 5; // ntfy priority of "chat or gateway down": never capped
+const HOUR = 60 * MIN;
+const DAMP_MS = 15 * MIN; // after an alert about a component, its next change waits this long (flap damping)
+const VOICE_DOWN_AFTER = 5; // failed ticks before Voz goes down (3 for the others) until the TURN probe has a clean record
+const STUN_OPEN_MS = 3000; // W1.1: 3 s to open the TLS connection, 2 s for the Binding Success
+const STUN_REPLY_MS = 2000;
+const HB_KEYS = ["edge", "containers", "disk", "memory", "certs", "backup", "r2", "database"];
 const HC_SLUGS = ["tetatet-vps-health", "tetatet-backup", "tetatet-status-worker"];
 
 export const COMPONENTS = [
@@ -32,6 +39,7 @@ const LABEL = { ok: "Operacional", degraded: "Instável", down: "Fora do ar", un
 const INSTATUS_COMP = { ok: "OPERATIONAL", degraded: "DEGRADEDPERFORMANCE", down: "MAJOROUTAGE", unknown: "UNKNOWN" };
 const INCIDENT_STATUS = { investigating: "Investigando", identified: "Causa identificada", monitoring: "Monitorando", resolved: "Resolvido" };
 const IMPACTS = ["DEGRADEDPERFORMANCE", "PARTIALOUTAGE", "MAJOROUTAGE"];
+const SEV = { unknown: 0, ok: 0, degraded: 1, down: 2 };
 
 // ---------- time and text helpers ----------
 const pad = (n) => String(n).padStart(2, "0");
@@ -118,39 +126,50 @@ const gateway = (env) => async (signal) => {
     } catch {}
   }
 };
+// One phase of a probe: rejects with "<name>: timeout" after ms, and prefixes the phase to any other error.
+function phase(name, ms, p) {
+  let timer;
+  const t = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error(`${name}: timeout`)), ms)));
+  return Promise.race([p.catch((e) => { throw new Error(`${name}: ${(e && e.message) || e}`); }), t]).finally(() => clearTimeout(timer));
+}
 // TURN reachability: TLS to turn.tetatet.example, one STUN Binding Request, expect a Binding Success with our
 // transaction id. No UDP from Workers; health.sh checks the TURN cert, and E4 proved the relay.
+// Phases (W1.1): "open" gets 3 s, "reply" (write and read) 2 s; err names the phase that failed.
 const stun = (port) => async (signal) => {
   const sock = connect({ hostname: TURN_HOST, port }, { secureTransport: "on" });
   const stop = () => sock.close().catch(() => {});
   signal.addEventListener("abort", stop);
   try {
-    await sock.opened;
+    await phase("open", STUN_OPEN_MS, sock.opened);
     const tid = crypto.getRandomValues(new Uint8Array(12));
     const req = new Uint8Array(20);
     const v = new DataView(req.buffer);
     v.setUint16(0, 0x0001);
     v.setUint32(4, 0x2112a442);
     req.set(tid, 8);
-    const w = sock.writable.getWriter();
-    await w.write(req);
-    w.releaseLock();
-    const rd = sock.readable.getReader();
-    let buf = new Uint8Array(0);
-    while (buf.length < 20) {
-      const { value, done } = await rd.read();
-      if (done) throw new Error("closed before reply");
-      const n = new Uint8Array(buf.length + value.length);
-      n.set(buf);
-      n.set(value, buf.length);
-      buf = n;
-    }
-    rd.releaseLock();
-    if (buf[0] !== 0x01 || buf[1] !== 0x01) throw new Error("not a binding success");
-    for (let i = 0; i < 12; i++) if (buf[8 + i] !== tid[i]) throw new Error("transaction id mismatch");
+    const buf = await phase("reply", STUN_REPLY_MS, (async () => {
+      const w = sock.writable.getWriter();
+      await w.write(req);
+      w.releaseLock();
+      const rd = sock.readable.getReader();
+      let b = new Uint8Array(0);
+      while (b.length < 20) {
+        const { value, done } = await rd.read();
+        if (done) throw new Error("closed before reply");
+        const n = new Uint8Array(b.length + value.length);
+        n.set(b);
+        n.set(value, b.length);
+        b = n;
+      }
+      rd.releaseLock();
+      return b;
+    })());
+    if (buf[0] !== 0x01 || buf[1] !== 0x01) throw new Error("reply: not a binding success");
+    for (let i = 0; i < 12; i++) if (buf[8 + i] !== tid[i]) throw new Error("reply: transaction id mismatch");
   } finally {
     signal.removeEventListener("abort", stop);
-    await stop();
+    // not awaited: close() on a socket that never opened can hang, and awaiting it hid the phase error behind the outer timeout
+    stop();
   }
 };
 async function readHc(env) {
@@ -164,15 +183,15 @@ async function readHc(env) {
   return out;
 }
 
-// ---------- state machine: down after 3 failed ticks, up after 2 passing, degraded after 3 slow ----------
-export function step(prev, raw, tick) {
+// ---------- state machine: down after 3 failed ticks (Voz: 5), up after 2 passing, degraded after 3 slow ----------
+export function step(prev, raw, tick, downAfter = 3) {
   const s = prev ? { ...prev } : { status: "unknown", since: tick, fails: 0, passes: 0, slows: 0, oks: 0 };
   if (raw === "fail") Object.assign(s, { fails: s.fails + 1, passes: 0, slows: 0, oks: 0 });
   else if (raw === "slow") Object.assign(s, { fails: 0, passes: s.passes + 1, slows: s.slows + 1, oks: 0 });
   else Object.assign(s, { fails: 0, passes: s.passes + 1, slows: 0, oks: s.oks + 1 });
   let next = s.status;
-  if (s.status === "unknown") next = raw === "fail" ? (s.fails >= 3 ? "down" : "unknown") : raw === "slow" ? "degraded" : "ok";
-  else if (s.status !== "down" && s.fails >= 3) next = "down";
+  if (s.status === "unknown") next = raw === "fail" ? (s.fails >= downAfter ? "down" : "unknown") : raw === "slow" ? "degraded" : "ok";
+  else if (s.status !== "down" && s.fails >= downAfter) next = "down";
   else if (s.status === "down" && s.passes >= 2) next = s.slows > 0 ? "degraded" : "ok";
   else if (s.status === "ok" && s.slows >= 3) next = "degraded";
   else if (s.status === "degraded" && s.oks >= 2) next = "ok";
@@ -180,21 +199,30 @@ export function step(prev, raw, tick) {
   return s;
 }
 
-export function verdicts(p, hb, hc, now) {
+// hcAt: when Healthchecks.io was last read (null when no read-only key is set). Statuses older than HC_STALE_MS are
+// dropped, so a revoked key or an API outage can't keep old "up" values in effect.
+export function verdicts(p, hb, hc, now, hcAt = null) {
   const slow = (r, ms) => r.ok && r.ms > ms;
   const raw = {};
+  const why = [];
+  const age = hb ? now - hb.received : Infinity;
+  const hbc = age <= HB_STALE_MS ? JSON.parse(hb.components || "{}") : {};
   raw.chat = !p.web.ok || !p.api.ok ? "fail" : slow(p.web, 2000) || slow(p.api, 2000) ? "slow" : "ok";
+  // The probes don't touch Postgres (Neon); health.sh runs a query every 5 minutes. A failed one makes Chat degraded.
+  if (hbc.database === "fail") {
+    why.push("o banco de dados (Neon) não respondeu ao health.sh");
+    if (raw.chat === "ok") raw.chat = "slow";
+  }
   raw.gateway = !p.gateway.ok ? "fail" : p.gateway.ms > 2500 ? "slow" : "ok";
   raw.voice = !p.turn5349.ok && !p.turn443.ok ? "fail" : !p.turn5349.ok || !p.turn443.ok || slow(p.turn5349, 2000) || slow(p.turn443, 2000) ? "slow" : "ok";
   raw.media = !p.media.ok ? "fail" : p.media.ms > 2000 ? "slow" : "ok";
   // Server: the VPS heartbeat plus Healthchecks.io. A missing heartbeat alone is "degraded" (the push may be what broke);
   // with chat and gateway failing too, the host is down.
-  const why = [];
-  const age = hb ? now - hb.received : Infinity;
   if (age > HB_STALE_MS) why.push(hb ? `sem relatório do servidor há ${dur(age / MIN)}` : "nenhum relatório do servidor recebido");
-  else if (!hb.ok) {
-    const c = JSON.parse(hb.components || "{}");
-    why.push(`health.sh falhou: ${Object.keys(c).filter((k) => c[k] === "fail").join(", ") || "outro teste"}`);
+  else if (!hb.ok) why.push(`health.sh falhou: ${Object.keys(hbc).filter((k) => hbc[k] === "fail").join(", ") || "outro teste"}`);
+  if (hcAt != null && now - hcAt > HC_STALE_MS) {
+    why.push(hcAt ? `Healthchecks.io sem leitura há ${dur((now - hcAt) / MIN)}` : "Healthchecks.io ainda não foi lido");
+    hc = {};
   }
   if (hc["tetatet-vps-health"] === "down") why.push("Healthchecks.io: tetatet-vps-health down");
   if (hc["tetatet-backup"] === "down") why.push("Healthchecks.io: tetatet-backup down (backup atrasado ou falhou)");
@@ -222,34 +250,38 @@ export async function runTick(env, scheduledTime) {
   const prev = cur ? JSON.parse(cur.state) : { comps: {}, hc: {} };
   const hb = await DB.prepare("SELECT t, received, ok, components, release FROM heartbeat WHERE id = 1").first();
   const wantHc = !!env.HC_API_KEY_READONLY && (tick % 5 === 0 || !prev.hcAt);
-  const [web, api, media, gw, t5349, t443, hcRes] = await Promise.all([
+  const [web, api, media, gw, hcRes] = await Promise.all([
     probe(5000, http(env, "/_health")),
     probe(5000, http(env, "/api/_health")),
     probe(5000, http(env, "/media/_health")),
     probe(5000, gateway(env)),
-    probe(5000, stun(5349)),
-    probe(5000, stun(443)),
     wantHc ? readHc(env).then((v) => ({ v }), (e) => ({ err: String(e.message || e).slice(0, 80) })) : null,
   ]);
+  // TURN goes last and one port at a time, so its sockets never wait behind the 6 connections an invocation may hold.
+  const t5349 = await probe(STUN_OPEN_MS + STUN_REPLY_MS + 500, stun(5349));
+  const t443 = await probe(STUN_OPEN_MS + STUN_REPLY_MS + 500, stun(443));
   const probes = { web, api, media, gateway: gw, turn5349: t5349, turn443: t443 };
   const now = Date.now();
   const hc = hcRes && hcRes.v ? hcRes.v : prev.hc || {};
   const hcAt = hcRes && hcRes.v ? now : prev.hcAt || 0;
-  const { raw, why } = verdicts(probes, hb, hc, now);
+  const { raw, why } = verdicts(probes, hb, hc, now, env.HC_API_KEY_READONLY ? hcAt : null);
 
   const comps = {};
   const changes = [];
   for (const { id } of COMPONENTS) {
-    comps[id] = step(prev.comps[id], raw[id], tick);
+    comps[id] = step(prev.comps[id], raw[id], tick, id === "voice" ? VOICE_DOWN_AFTER : 3);
     const from = prev.comps[id] ? prev.comps[id].status : "unknown";
-    if (comps[id].status !== from && from !== "unknown" && comps[id].status !== "unknown") changes.push({ id, from, to: comps[id].status });
+    const to = comps[id].status;
+    // unknown -> ok is just the first data; unknown -> degraded or down is a real finding (first deploy, D1 reset)
+    if (to !== from && to !== "unknown" && !(from === "unknown" && to === "ok")) changes.push({ id, from, to });
   }
 
   const open = (await DB.prepare("SELECT id, title, impact, status, comps, auto, started, updated FROM incidents WHERE status != 'resolved'").all()).results;
   const stmts = [];
   let auto = open.find((i) => i.auto === 1);
   let incidentChanged = false;
-  const bad = changes.filter((c) => c.to === "down" || c.to === "degraded");
+  const bad = changes.filter((c) => SEV[c.to] > SEV[c.from]); // worse only: down -> degraded is a recovery step
+  const better = changes.filter((c) => SEV[c.to] < SEV[c.from]);
   if (bad.length) {
     const worst = auto ? JSON.parse(auto.comps) : {};
     const added = [];
@@ -278,19 +310,48 @@ export async function runTick(env, scheduledTime) {
       `Normalizado. Duração: ${dur((now - auto.started) / MIN)}.`));
     auto = null;
     incidentChanged = true;
+  } else if (auto) {
+    const inInc = JSON.parse(auto.comps);
+    const up = better.filter((c) => inInc[c.id]);
+    if (up.length) {
+      stmts.push(DB.prepare("INSERT INTO incident_updates (incident, t, status, body) VALUES (?, ?, 'monitoring', ?)").bind(auto.id, now,
+        `Melhorou: ${up.map((c) => `${NAME[c.id]} agora ${LABEL[c.to].toLowerCase()}`).join(", ")}.`));
+      incidentChanged = true;
+    }
   }
   const openNow = [...open.filter((i) => i.auto !== 1), ...(auto ? [auto] : [])];
 
-  if (changes.length) {
-    const down = changes.filter((c) => c.to === "down").map((c) => c.id);
+  // Alerts compare each component with the state its last alert reported, not with the previous tick. After an alert
+  // about a component, its next one waits DAMP_MS and then reports the net change, so a flapping component sends at
+  // most about 4 an hour instead of 2 per flap.
+  const alerted = prev.alerted || Object.fromEntries(Object.entries(prev.comps).map(([id, s]) => [id, { status: s.status, at: 0, held: 0 }]));
+  const lines = [];
+  const at = tick * MIN; // the tick's scheduled minute, so a late run doesn't shift the window
+  for (const { id } of COMPONENTS) {
+    const a = alerted[id] || { status: "unknown", at: 0, held: 0 };
+    const to = comps[id].status;
+    if (comps[id].status !== (prev.comps[id] ? prev.comps[id].status : "unknown")) a.held++;
+    alerted[id] = a;
+    if (to === a.status || to === "unknown") continue;
+    if (a.status === "unknown" && to === "ok") { Object.assign(a, { status: "ok", held: 0 }); continue; }
+    if (at - a.at < DAMP_MS) continue;
+    lines.push({ id, from: a.status, to, held: a.held, since: a.at });
+    Object.assign(a, { status: to, at, held: 0 });
+  }
+  if (lines.length) {
+    const down = lines.filter((c) => c.to === "down").map((c) => c.id);
+    const worse = lines.some((c) => SEV[c.to] > SEV[c.from]);
+    const urgent = down.includes("chat") || down.includes("gateway");
     const title = down.includes("chat") && down.includes("gateway") ? "tetatet: servidor inacessível"
-      : down.length ? "tetatet: fora do ar" : bad.length ? "tetatet: instabilidade" : "tetatet: normalizado";
-    const lines = changes.map((c) => `${NAME[c.id]}: ${LABEL[c.to].toLowerCase()} (antes: ${LABEL[c.from].toLowerCase()})`);
-    if (changes.some((c) => c.id === "server") && why.length) lines.push(`Servidor: ${why.join("; ")}`);
-    const priority = down.length ? 4 : 3;
-    const tags = down.length ? "rotating_light" : bad.length ? "warning" : "white_check_mark";
+      : down.length ? "tetatet: fora do ar" : worse ? "tetatet: instabilidade"
+      : lines.every((c) => c.to === "ok") ? "tetatet: normalizado" : "tetatet: melhorou";
+    const body = lines.map((c) => `${NAME[c.id]}: ${LABEL[c.to].toLowerCase()} (antes: ${LABEL[c.from].toLowerCase()})` +
+      (c.held > 1 && c.since ? `, mudou ${c.held} vezes desde ${fmt(c.since)}` : ""));
+    if (lines.some((c) => c.id === "server" || c.id === "chat") && why.length) body.push(`Servidor: ${why.join("; ")}`);
+    const priority = urgent ? URGENT : down.length ? 4 : 3;
+    const tags = down.length ? "rotating_light" : worse ? "warning" : "white_check_mark";
     stmts.push(DB.prepare("INSERT INTO notifications (dedupe, title, body, priority, tags, created, next_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (dedupe) DO NOTHING")
-      .bind(`tick:${tick}`, title, lines.join("\n"), priority, tags, now, now));
+      .bind(`tick:${tick}`, title, body.join("\n"), priority, tags, now, now));
   }
 
   const summary = {
@@ -298,7 +359,7 @@ export async function runTick(env, scheduledTime) {
     comps: COMPONENTS.map(({ id }) => ({ id, status: comps[id].status, since: comps[id].since * MIN })),
     incidents: openNow.map((i) => ({ id: i.id, title: i.title, impact: i.impact, status: i.status, comps: Object.keys(JSON.parse(i.comps)), started: i.started, updated: i.updated })),
   };
-  const state = { comps, probes, raw, why, hc, hcAt, hcErr: hcRes && hcRes.err ? hcRes.err : null, release: hb ? hb.release : null };
+  const state = { comps, alerted, probes, raw, why, hc, hcAt, hcErr: hcRes ? hcRes.err || null : prev.hcErr || null, release: hb ? hb.release : null };
   stmts.push(DB.prepare("UPDATE samples SET s = ? WHERE tick = ?").bind(COMPONENTS.map(({ id }) => CODE[comps[id].status]).join(""), tick));
   stmts.push(DB.prepare(
     "INSERT INTO current (id, last_tick, updated, state, summary) VALUES (1, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET " +
@@ -367,18 +428,40 @@ async function prune(env, tick, now) {
 }
 
 // ---------- outbox: up to 5 attempts (backoff 1, 2, 4, 8 min), 60 sent per local day ----------
+// Past the cap, rows are marked capped and merged into one summary an hour (W1.1). Urgent rows (chat or gateway down)
+// and the summaries themselves are never capped.
+async function summarizeCapped(env, now) {
+  const DB = env.DB;
+  const c = await DB.prepare("SELECT COUNT(*) AS n, MIN(created) AS first, MAX(id) AS last FROM notifications WHERE state = 'capped'").first();
+  if (!c || !c.n) return;
+  const prevSum = await DB.prepare("SELECT MAX(created) AS t FROM notifications WHERE dedupe LIKE 'capsum:%'").first();
+  if (prevSum && prevSum.t && now - prevSum.t < HOUR) return;
+  const latest = await DB.prepare("SELECT title, body FROM notifications WHERE id = ?").bind(c.last).first();
+  const body = `${c.n === 1 ? "1 alerta retido" : `${c.n} alertas retidos`} pelo limite de ${DAY_CAP} por dia, desde ${fmt(c.first)}. ` +
+    `O mais recente:\n${latest.title}\n${latest.body}\n\nO estado atual está na página de status.`;
+  await DB.batch([
+    DB.prepare("INSERT INTO notifications (dedupe, title, body, priority, tags, created, next_at) VALUES (?, 'tetatet: resumo de alertas', ?, 3, 'inbox_tray', ?, ?) ON CONFLICT (dedupe) DO NOTHING")
+      .bind(`capsum:${Math.floor(now / HOUR)}`, body, now, now),
+    DB.prepare("UPDATE notifications SET state = 'summarized' WHERE state = 'capped' AND id <= ?").bind(c.last),
+  ]);
+}
+
 export async function drainOutbox(env, now) {
   if (!env.NTFY_TOPIC) return;
   const DB = env.DB;
-  const due = (await DB.prepare("SELECT id, title, body, priority, tags, attempts FROM notifications WHERE state = 'pending' AND next_at <= ? ORDER BY id LIMIT 5").bind(now).all()).results;
+  await summarizeCapped(env, now);
+  const due = (await DB.prepare("SELECT id, dedupe, title, body, priority, tags, attempts FROM notifications WHERE state = 'pending' AND next_at <= ? ORDER BY id LIMIT 5").bind(now).all()).results;
   if (!due.length) return;
   let sent = (await DB.prepare("SELECT COUNT(*) AS n FROM notifications WHERE state = 'sent' AND sent_at >= ?").bind(dayStart(dayKey(now))).first()).n;
   for (const n of due) {
-    if (sent >= DAY_CAP) {
+    const exempt = n.priority >= URGENT || n.dedupe.startsWith("capsum:");
+    if (sent >= DAY_CAP && !exempt) {
       await DB.prepare("UPDATE notifications SET state = 'capped' WHERE id = ?").bind(n.id).run();
       continue;
     }
-    const message = sent === DAY_CAP - 1 ? `${n.body}\n\nLimite de ${DAY_CAP} alertas por dia atingido. Até a meia-noite, os próximos ficam só na página de status.` : n.body;
+    const message = sent === DAY_CAP - 1 && !exempt
+      ? `${n.body}\n\nLimite de ${DAY_CAP} alertas por dia atingido. Até a meia-noite, os próximos chegam num resumo por hora. Chat ou mensagens ao vivo fora do ar chegam na hora.`
+      : n.body;
     try {
       const r = await fetch(env.NTFY_URL || NTFY_URL, {
         method: "POST",
