@@ -1,8 +1,8 @@
 [Unit]
-Description=Sunday tetatet media copy
+Description=Daily tetatet media copy
 
 [Timer]
-OnCalendar=Sun *-*-* 12:00:00
+OnCalendar=*-*-* 12:30:00
 Persistent=true
 
 [Install]

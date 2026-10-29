@@ -1,5 +1,5 @@
 [Unit]
-Description=Weekly append-only copy of the tetatet media buckets (D13 full backup)
+Description=Daily copy of the tetatet media buckets with 30-day local retention (D22)
 Wants=network-online.target
 
 [Service]
