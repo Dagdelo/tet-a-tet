@@ -24,8 +24,14 @@ last=$(cat $S/last-backup-daily 2>/dev/null || echo 0); [ $(( $(date +%s) - last
 docker port coolify-proxy 8080 >/dev/null 2>&1 && warn+=("traefik publishes 8080 again (D15)")
 docker inspect coolify-proxy -f '{{json .Config.Cmd}}' 2>/dev/null | grep -q 'respondingTimeouts.readTimeout=600s' \
   || warn+=("coolify-proxy lost --entrypoints.https.transport.respondingTimeouts.readTimeout=600s (D9): slow uploads get cut at 60 s")
-cv=$(docker exec coolify-db psql -U coolify -d coolify -Atc "select bool_or(delete_unused_volumes) from server_settings" 2>/dev/null)
+cv=$(timeout 10 docker exec coolify-db psql -U coolify -d coolify -Atc "select bool_or(delete_unused_volumes) from server_settings" 2>/dev/null)
 [ "$cv" != t ] || fail+=("coolify deletes unused volumes (E0.4)"); [ -n "$cv" ] || warn+=("coolify server_settings unreadable (E0.4)")
+# Neon (D16): no probe and no container healthcheck reads Postgres, so one query per run, with fx snapshot's client and
+# pg.env. The compute has not suspended since go-live (Fluxer keeps it busy), so this adds no Neon compute time.
+pgi=$(awk -F'\t' '$1=="aux:pgdump"{print $2}' $DIR/images.lock)
+db=$(timeout 15 docker run --rm --pull never --cgroup-parent tetatet.slice --env-file /etc/tetatet/pg.env -e PGCONNECT_TIMEOUT=10 \
+  "$pgi" psql -X -At -c 'select 1' 2>/dev/null)
+[ "$db" = 1 ] || fail+=("database query failed")
 # R2 budget (D18), hourly: only the tetatet buckets count; the rest of the account is not tetatet's and stays out of r2.json.
 # Storage analytics through an Account Analytics Read token (IP-locked to the VPS): it can't read or change objects.
 if [ -z "$(find $S/r2.json -mmin -60 2>/dev/null)" ]; then
@@ -55,13 +61,13 @@ if [ -f /etc/tetatet/status-push.curl ]; then
   jq -n --argjson t "$(date +%s)" --argjson ok "$([ ${#fail[@]} -eq 0 ] && echo true || echo false)" --arg rel "$(cat $DIR/RELEASE 2>/dev/null)" \
     --arg edge "$(comp '^(edge health|well-known)')" --arg ct "$(comp '^(fx ps|unhealthy|missing|oom kill)')" --arg disk "$(comp '^disk free')" \
     --arg mem "$(comp '^MemAvailable')" --arg certs "$(comp '^(origin|turn) cert')" --arg bk "$(comp '^last daily backup')" \
-    --arg r2 "$(comp '^(uploads paused|R2 usage)')" \
-    '{t:$t,ok:$ok,release:$rel,components:{edge:$edge,containers:$ct,disk:$disk,memory:$mem,certs:$certs,backup:$bk,r2:$r2}}' \
-    | curl -fsS -m 10 -o /dev/null -K /etc/tetatet/status-push.curl --data-binary @- 2>/dev/null || logger -t tetatet-health "status heartbeat push failed"
+    --arg r2 "$(comp '^(uploads paused|R2 usage)')" --arg db "$(comp '^database')" \
+    '{t:$t,ok:$ok,release:$rel,components:{edge:$edge,containers:$ct,disk:$disk,memory:$mem,certs:$certs,backup:$bk,r2:$r2,database:$db}}' \
+    | curl -fsS -m 5 -o /dev/null -K /etc/tetatet/status-push.curl --data-binary @- 2>/dev/null || logger -t tetatet-health "status heartbeat push failed"
 fi
 # 2. Healthchecks.io check tetatet-vps-health: success, or /fail with the failed checks as the body (they show in the alert).
 HC=$(sed -n 's/^HC_HEALTH_URL=//p' /etc/tetatet/healthchecks.env 2>/dev/null)
-hc() { [ -n "$HC" ] || return 0; printf '%s\n' "$2" | curl -fsS -m 10 --retry 2 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
+hc() { [ -n "$HC" ] || return 0; printf '%s\n' "$2" | curl -fsS -m 5 --retry 1 --retry-max-time 12 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
   --data-binary @- 2>/dev/null || logger -t tetatet-health "healthchecks ping failed"; }
 if [ ${#fail[@]} -eq 0 ]; then
   [ ${#warn[@]} -eq 0 ] || logger -t tetatet-health "warn: ${warn[*]}"

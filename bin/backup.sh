@@ -7,7 +7,7 @@ exec 8>/run/tetatet-backup.lock; flock -n 8 || { echo "backup already running" >
 # Healthchecks.io check tetatet-backup (D21): /start now, then success or /fail. Daily runs only; pre-upgrade runs are attended.
 # HC_BACKUP_URL holds the check's secret UUID, so it reaches curl through a config on a pipe, never argv. A ping never fails the run.
 HC=; [ "$KIND" != daily ] || HC=$(sed -n 's/^HC_BACKUP_URL=//p' /etc/tetatet/healthchecks.env 2>/dev/null) || HC=
-hc() { [ -n "$HC" ] || return 0; printf '%s\n' "${2:-}" | curl -fsS -m 10 --retry 2 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
+hc() { [ -n "$HC" ] || return 0; printf '%s\n' "${2:-}" | curl -fsS -m 5 --retry 1 --retry-max-time 12 -o /dev/null --config <(printf 'url = "%s%s"\n' "$HC" "$1") \
   --data-binary @- 2>/dev/null || true; }
 hcfail() { hc /fail "backup.sh $KIND failed (exit $1), see journalctl -u tetatet-backup"; }
 trap 'rc=$?; [ $rc = 0 ] || hcfail $rc; exit $rc' EXIT
