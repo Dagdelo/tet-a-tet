@@ -4,6 +4,8 @@
 # deploys that same digest to UAT. Production is never deployed from here; the operator runs
 # deploy.yaml for prod after checking UAT. The desktop apps are built after the release exists
 # and attached to it; bin/publish-desktop in the deploy repo copies them to pkgs.tetatet.app.br.
+# The source job attaches tetatet-source-vX.Y.Z.tar.gz, the Corresponding Source of the image and
+# the apps (D19), which bin/publish-desktop --source copies to pkgs.tetatet.app.br/source/.
 name: release
 
 on:
@@ -135,6 +137,38 @@ jobs:
           } >> notes.md
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
+  source:
+    name: attach source archive
+    needs: [meta, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      # git archive of the release commit: every tracked file, which is what the build uses.
+      # tetatet/scripts/source-archive.sh is the same command the operator runs for older releases.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          tetatet/scripts/source-archive.sh "$VERSION" "$GITHUB_SHA" .
+          name="tetatet-source-$VERSION.tar.gz"
+          if gh release view "$VERSION" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx "$name"; then
+            echo "::error::$VERSION already has $name; delete it on purpose before uploading another"; exit 1
+          fi
+          gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" "$name" "$name.sha256"
+          {
+            echo "### Source archive for $VERSION"
+            echo
+            echo "    $(cat "$name.sha256")"
+            echo
+            echo "$(stat -c %s "$name") bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   desktop:
     needs: [meta, publish]

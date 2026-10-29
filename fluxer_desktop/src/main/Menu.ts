@@ -220,7 +220,7 @@ function buildTemplate(): Array<MenuItemConstructorOptions> {
 			{
 				label: t('desktop.appMenu.github'),
 				click: async () => {
-					await openExternalDeduped('https://github.com/fluxerapp/fluxer');
+					await openExternalDeduped('https://tetatet.app.br/about#codigo-fonte');
 				},
 			},
 			{type: 'separator'},

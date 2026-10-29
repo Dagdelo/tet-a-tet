@@ -529,7 +529,7 @@ const NATIVE_MESSAGES: Record<string, NativeMessage> = {
 	'desktop.appMenu.close': CLOSE_DESCRIPTOR,
 	'desktop.appMenu.help': HELP_DESCRIPTOR,
 	'desktop.appMenu.website': WEBSITE_DESCRIPTOR,
-	'desktop.appMenu.github': 'GitHub',
+	'desktop.appMenu.github': 'Código-fonte',
 	'desktop.appMenu.reportIssue': REPORT_ISSUE_DESCRIPTOR,
 	'desktop.appMenu.troubleshooting': TROUBLESHOOTING_DESCRIPTOR,
 	'desktop.troubleshooting.disableHardwareAccelerationAndRestart': DISABLE_HARDWARE_ACCELERATION_AND_RESTART_DESCRIPTOR,

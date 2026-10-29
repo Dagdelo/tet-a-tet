@@ -20,7 +20,7 @@ feat/x ──PR──> main ──> release-prepare opens "chore(release): vX.Y.
 |---|---|---|
 | `ci.yaml` | PR to `main` | `pr-title` (conventional commit), `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. All are required checks; see [CI jobs](#ci-jobs) |
 | `release-prepare.yaml` | Push to `main`, manual | Runs `tetatet/scripts/release.py`, keeps the release PR on `release/next` up to date |
-| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, calls `desktop.yaml` and `deploy.yaml` for UAT |
+| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, attaches the source archive, calls `desktop.yaml` and `deploy.yaml` for UAT |
 | `desktop.yaml` | Called by `release.yaml` after the GitHub Release exists; or run by hand against a draft release | Builds the desktop apps (Linux x64 AppImage and deb, Windows x64 unsigned Setup.exe and portable ZIP), checks their architecture and that they boot, and attaches them with `SHA256SUMS` and `desktop.json` to the release |
 | `deploy.yaml` | Called by `release.yaml` for UAT; manual for prod and rollbacks | Resolves the release digest and records a GitHub deployment (task `tetatet-vps`) for the VPS to apply |
 | `changelog.yaml` | A successful prod deployment status | Sends the release notes to the site Worker |
@@ -92,6 +92,14 @@ Friends can't download from this private repo. After a release, the operator run
 The upload job never replaces files already on a release: builds are not reproducible, and R2 may already hold the first build. To rebuild, delete the release's desktop files on purpose first. Build artifacts are kept for one day.
 
 To test a change to `desktop.yaml` before a release, create a draft release (a draft makes no tag), then run the workflow by hand from the branch: `gh release create v0.0.0-test --draft --target <branch> --title test --notes test`, then `gh workflow run desktop.yaml --ref <branch> -f version=v0.0.0-test -f build_version=<YYYY.MDD.MICRO>`. A manual run refuses to upload to a published release. Delete the draft and the run's artifacts afterwards: a run costs about 140 billed Actions minutes and leaves about 1.8 GB of artifacts for a day.
+
+## Source archive
+
+The apps and the image are AGPL-3.0 object code, and this repo is private, so each release carries its Corresponding Source (D19 in the deploy repo). The `source` job in `release.yaml` runs `tetatet/scripts/source-archive.sh`, which writes `tetatet-source-vX.Y.Z.tar.gz` (`git archive` of every tracked file at the release commit, under `tetatet-source-vX.Y.Z/`, about 170 MB) and `tetatet-source-vX.Y.Z.tar.gz.sha256`, and attaches both to the GitHub Release. Like the desktop files, it never replaces an archive already on a release. `desktop.yaml`'s upload check ignores `tetatet-source-*` files.
+
+After a release, the operator runs `bin/publish-desktop --source vX.Y.Z` in the deploy repo, which copies the archive to `https://pkgs.tetatet.app.br/source/vX.Y.Z/` and adds it to `source/index.json`. https://tetatet.app.br/about#codigo-fonte lists every archive with its SHA-256, and the desktop Help menu's source item opens that page. `bin/publish-desktop vX.Y.Z` refuses to publish desktop apps whose source archive is not on pkgs yet.
+
+For a release made before the `source` job existed, build the archive from its tag with the same script and attach it by hand: `tetatet/scripts/source-archive.sh vX.Y.Z vX.Y.Z <dir>`, then `gh release upload vX.Y.Z <dir>/tetatet-source-vX.Y.Z.tar.gz <dir>/tetatet-source-vX.Y.Z.tar.gz.sha256` (no `--clobber`). v1.0.0 was handled this way.
 
 The icons come from `tetatet/branding/` through `tetatet/scripts/desktop-icons.py` (needs `rsvg-convert`). Rerun it after changing the brand files or after a sync that touches `fluxer_desktop/build_resources/icons-stable/`.
 

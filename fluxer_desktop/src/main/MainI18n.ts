@@ -41,7 +41,7 @@ const FALLBACK_STRINGS: Readonly<Record<string, string>> = Object.freeze({
 	'desktop.appMenu.close': 'Close',
 	'desktop.appMenu.help': 'Help',
 	'desktop.appMenu.website': 'Website',
-	'desktop.appMenu.github': 'GitHub',
+	'desktop.appMenu.github': 'Source code',
 	'desktop.appMenu.reportIssue': 'Report issue',
 	'desktop.appMenu.troubleshooting': 'Troubleshooting',
 	'desktop.troubleshooting.disableHardwareAccelerationAndRestart': 'Disable hardware acceleration and restart',

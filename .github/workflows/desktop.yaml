@@ -501,7 +501,7 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ] && [ "$(jq -r .isDraft <<<"$release")" != true ]; then
             echo "::error::a manual run only uploads to a draft release; $VERSION is published"; exit 1
           fi
-          taken=$(jq -r '[.assets[].name | select(startswith("tetatet-") or . == "SHA256SUMS" or . == "desktop.json")] | join(" ")' <<<"$release")
+          taken=$(jq -r '[.assets[].name | select((startswith("tetatet-") and (startswith("tetatet-source-") | not)) or . == "SHA256SUMS" or . == "desktop.json")] | join(" ")' <<<"$release")
           if [ -n "$taken" ]; then
             echo "::error::$VERSION already has desktop files ($taken); delete them on purpose before uploading another build"; exit 1
           fi
