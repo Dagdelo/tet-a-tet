@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Offline self-test of bin/publish-desktop.py: R2 (rclone), pkgs.tetatet.app.br and gh are replaced by an in-memory
 bucket, so it needs no secrets or network. Covers the size limit, the source-offer and older-release refusals, the
-inventory being saved only after the selectors, withdraw skipping a release whose files are gone, and --prune.
+inventory being saved only after the selectors, withdraw skipping a release whose files are gone, --prune, and the
+source archives (--source, the source/latest list, and publish refusing a release whose archive is not served).
 Usage: python3 -I scripts/publish-desktop-selftest.py"""
 import datetime as dt
 import hashlib
@@ -87,8 +88,27 @@ def make_download(build, size=1000):
     return download
 
 
+def make_download_source(content=b"", size=500):
+    def download_source(version):
+        d = pd.CACHE / version / "source"
+        d.mkdir(parents=True, exist_ok=True)
+        name = pd.source_name(version)
+        data = (content or (version + name).encode()).ljust(size, b"#")
+        (d / name).write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+        (d / f"{name}.sha256").write_text(f"{digest}  {name}\n")
+        return d, {"name": name, "sha256": digest, "size": len(data)}
+    return download_source
+
+
 pd.die, pd.rclone, pd.fetch, pd.head = die, rclone, fetch, head
 pd.SOURCE_OFFER = "https://example.invalid/source"
+pd.download_source = make_download_source()
+
+
+def source_list():
+    raw = BUCKET.get(pd.SOURCE_INDEX)
+    return [r["release"] for r in json.loads(raw)["releases"]] if raw else []
 
 
 def latest(target="linux/x64"):
@@ -108,7 +128,9 @@ class PublishTests(unittest.TestCase):
             pd.INVENTORY.unlink()
         pd.BUCKET_LIMIT = 4_000_000_000
 
-    def pub(self, version, build, force=False, size=1000):
+    def pub(self, version, build, force=False, size=1000, source=True):
+        if source:
+            pd.publish_source(version)
         pd.download = make_download(build, size)
         pd.publish(version, force=force)
 
@@ -116,7 +138,7 @@ class PublishTests(unittest.TestCase):
         pd.SOURCE_OFFER = None
         try:
             with self.assertRaisesRegex(Died, "source offer"):
-                self.pub("v1.0.0", "2026.1101.1")
+                self.pub("v1.0.0", "2026.1101.1", source=False)
         finally:
             pd.SOURCE_OFFER = "https://example.invalid/source"
         self.assertEqual(BUCKET, {})
@@ -130,9 +152,9 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(latest(), "v1.0.0")
 
     def test_size_limit(self):
-        pd.BUCKET_LIMIT = 2500
-        self.pub("v1.0.0", "2026.1101.1")  # 2000 bytes
-        with self.assertRaisesRegex(Died, "over 2500"):
+        pd.BUCKET_LIMIT = 3500
+        self.pub("v1.0.0", "2026.1101.1")  # 2000 bytes, plus the source archive, its .sha256 and source/latest
+        with self.assertRaisesRegex(Died, "over 3500"):
             self.pub("v1.1.0", "2026.1102.1")
         self.assertEqual(latest(), "v1.0.0")
         self.assertNotIn("v1.1.0", inventory())
@@ -188,12 +210,15 @@ class PublishTests(unittest.TestCase):
         inv["versions"]["v1.1.0"]["unreferenced"] = recent
         pd.INVENTORY.write_text(json.dumps(inv))
         pd.prune(apply=False)
-        self.assertTrue(any("/v1.0.0/" in k for k in BUCKET))
+        self.assertTrue(any(k.startswith(pd.PREFIX) and "/v1.0.0/" in k for k in BUCKET))
         pd.prune(apply=True)
-        self.assertFalse(any("/v1.0.0/" in k for k in BUCKET))
-        self.assertTrue(any("/v1.1.0/" in k for k in BUCKET))
+        self.assertFalse(any(k.startswith(pd.PREFIX) and "/v1.0.0/" in k for k in BUCKET))
+        self.assertTrue(any(k.startswith(pd.PREFIX) and "/v1.1.0/" in k for k in BUCKET))
         self.assertEqual(sorted(inventory()), ["v1.1.0", "v1.2.0", "v1.3.0"])
         self.assertTrue((pd.CACHE / "purge-v1.0.0.txt").read_text().strip())
+        # The source archive outlives the desktop files: the server may still run v1.0.0.
+        self.assertIn(f"{pd.SOURCE_PREFIX}/v1.0.0/tetatet-source-v1.0.0.tar.gz", BUCKET)
+        self.assertIn("v1.0.0", source_list())
 
     def test_publish_marks_replaced_release(self):
         self.pub("v1.0.0", "2026.1101.1")
@@ -201,6 +226,60 @@ class PublishTests(unittest.TestCase):
         inv = inventory()
         self.assertTrue(inv["v1.0.0"]["unreferenced"])
         self.assertIsNone(inv["v1.1.0"]["unreferenced"])
+
+
+    def test_refuses_without_source_archive(self):
+        with self.assertRaisesRegex(Died, "no source archive"):
+            self.pub("v1.0.0", "2026.1101.1", source=False)
+        self.assertEqual(BUCKET, {})
+
+    def test_refuses_when_source_archive_not_served(self):
+        pd.publish_source("v1.0.0")
+        del BUCKET[f"{pd.SOURCE_PREFIX}/v1.0.0/tetatet-source-v1.0.0.tar.gz"]
+        with self.assertRaisesRegex(Died, "must be served"):
+            self.pub("v1.0.0", "2026.1101.1", source=False)
+        self.assertIsNone(latest())
+
+    def test_source_publish_then_rerun(self):
+        pd.publish_source("v1.0.0")
+        key = f"{pd.SOURCE_PREFIX}/v1.0.0/tetatet-source-v1.0.0.tar.gz"
+        self.assertIn(key, BUCKET)
+        self.assertTrue(BUCKET[key + ".sha256"].decode().startswith(hashlib.sha256(BUCKET[key]).hexdigest() + "  "))
+        doc = json.loads(BUCKET[pd.SOURCE_INDEX])
+        self.assertEqual(doc["offer"], pd.SOURCE_OFFER)
+        self.assertEqual(doc["releases"][0]["url"], f"{pd.BASE}/{key}")
+        first = doc["releases"][0]["pub_date"]
+        pd.publish_source("v1.0.0")
+        doc = json.loads(BUCKET[pd.SOURCE_INDEX])
+        self.assertEqual(len(doc["releases"]), 1)
+        self.assertEqual(doc["releases"][0]["pub_date"], first)
+        self.assertIn("v1.0.0", json.loads(pd.INVENTORY.read_text())["sources"])
+
+    def test_source_list_newest_first(self):
+        for v in ("v1.2.0", "v1.10.0", "v1.9.1", "v1.10.0-rc.1"):
+            pd.publish_source(v)
+        self.assertEqual(source_list(), ["v1.10.0", "v1.10.0-rc.1", "v1.9.1", "v1.2.0"])
+
+    def test_source_refuses_different_archive(self):
+        pd.publish_source("v1.0.0")
+        pd.download_source = make_download_source(b"another build")
+        try:
+            with self.assertRaisesRegex(Died, "refusing to overwrite"):
+                pd.publish_source("v1.0.0")
+        finally:
+            pd.download_source = make_download_source()
+
+    def test_source_size_limit(self):
+        pd.BUCKET_LIMIT = 400
+        with self.assertRaisesRegex(Died, "over 400"):
+            pd.publish_source("v1.0.0")
+        self.assertEqual(BUCKET, {})
+
+    def test_selector_names_source_archive(self):
+        self.pub("v1.0.0", "2026.1101.1")
+        sel = json.loads(BUCKET[f"{pd.PREFIX}/linux/x64/latest"])
+        self.assertEqual(sel["source"]["url"], pd.SOURCE_OFFER)
+        self.assertEqual(sel["source"]["archive"], f"{pd.BASE}/{pd.SOURCE_PREFIX}/v1.0.0/tetatet-source-v1.0.0.tar.gz")
 
 
 if __name__ == "__main__":

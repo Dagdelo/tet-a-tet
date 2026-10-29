@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# publish-desktop [--force] vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z | --prune [--apply] | --status
+# publish-desktop [--force] vX.Y.Z | --source vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z | --prune [--apply] | --status
 # Copies a release's desktop apps from the private GitHub repo to pkgs.tetatet.app.br (R2 tetatet-releases).
 # The work is in publish-desktop.py; this wrapper loads the bucket-scoped R2 keys (cf-tetatet-r2-releases) with
 # with-secret, which scrubs the environment, so the deploy repo path goes in as an argument.

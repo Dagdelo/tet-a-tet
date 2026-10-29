@@ -2,8 +2,11 @@
 """Publish the desktop apps of a tet-a-tet GitHub Release to pkgs.tetatet.app.br (R2 bucket tetatet-releases).
 
 Run through bin/publish-desktop, which loads the bucket-scoped R2 keys with with-secret. Usage:
+  publish-desktop --source vX.Y.Z      copy the release's source archive (tetatet-source-vX.Y.Z.tar.gz and .sha256)
+                                       to source/vX.Y.Z/ and add it to source/latest, the list /about reads (D19)
   publish-desktop [--force] vX.Y.Z     download, verify, upload immutable objects, then move the latest selectors.
                                        Refused when the bucket would pass 4 GB, when no source offer is set (D19),
+                                       when vX.Y.Z's source archive is not served yet,
                                        and, without --force, when latest already names a newer build
   publish-desktop --withdraw vX.Y.Z    point every selector that names vX.Y.Z at the newest earlier release whose
                                        files are still served (or delete it when there is none), then read back
@@ -15,7 +18,10 @@ Run through bin/publish-desktop, which loads the bucket-scoped R2 keys with with
 Layout: desktop/stable/<platform>/<arch>/<vX.Y.Z>/<file> (immutable, cached a year) and
 desktop/stable/<platform>/<arch>/latest (JSON, no-store). <platform> is Node's process.platform (linux,
 win32), because that is the path the app polls. latest carries version (the app's CalVer build version,
-which the app compares), release, pub_date, files.<format>.{url,sha256,size} and source.
+which the app compares), release, pub_date, files.<format>.{url,sha256,size} and source.{url,sha,archive}.
+Source archives: source/<vX.Y.Z>/tetatet-source-<vX.Y.Z>.tar.gz and .sha256 (immutable, cached a year) and
+source/latest (JSON list of every archive, newest first, no-store). --withdraw, --remove and --prune leave the source
+archives alone: the server runs the same releases, so their source stays offered after the desktop files go.
 Every step is safe to rerun: objects that exist with the same sha256 are skipped, a different one stops.
 release/desktop-inventory.json records what was published and withdrawn. publish saves it only after every selector
 is written and read back; if it stops halfway, rerun it.
@@ -43,9 +49,11 @@ VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
 # The tetatet buckets share R2's 10 GB of free storage; a release is about 1.3 GB.
 BUCKET_LIMIT = 4_000_000_000
 KEEP_NEWEST, KEEP_DAYS = 2, 30
-# Where friends get the Corresponding Source of these AGPL binaries. The fork is private, so this stays None, and
-# publish refuses, until D19 settles on a public mirror or a source tarball next to the binaries.
-SOURCE_OFFER: str | None = None
+# Where friends get the Corresponding Source of these AGPL binaries (D19 option A: a source archive per release on
+# pkgs, listed on this page). publish refuses while this is None.
+SOURCE_OFFER: str | None = "https://tetatet.app.br/about#codigo-fonte"
+SOURCE_PREFIX = "source"
+SOURCE_INDEX = f"{SOURCE_PREFIX}/latest"
 DEPLOY = pathlib.Path(sys.argv[1])
 INVENTORY = DEPLOY / "release" / "desktop-inventory.json"
 CACHE = pathlib.Path.home() / ".cache" / "tetatet-desktop"
@@ -155,8 +163,9 @@ def save_inventory(inv: dict) -> None:
 def download(version: str) -> tuple[pathlib.Path, dict]:
     d = CACHE / version
     d.mkdir(parents=True, exist_ok=True)
+    # tetatet-[0-9]*: the desktop files only, not tetatet-source-*
     subprocess.run(["gh", "release", "download", version, "-R", REPO, "-D", str(d), "--clobber",
-                    "-p", "tetatet-*", "-p", "SHA256SUMS", "-p", "desktop.json"], check=True)
+                    "-p", "tetatet-[0-9]*", "-p", "SHA256SUMS", "-p", "desktop.json"], check=True)
     manifest = json.loads((d / "desktop.json").read_text())
     if manifest.get("release") != version:
         die(f"desktop.json is for {manifest.get('release')}, not {version}")
@@ -213,13 +222,13 @@ def verify_public(manifest: dict, version: str) -> None:
         print(f"served  {url} ok (cache-control {headers.get('cache-control')}, cf-cache-status {headers.get('cf-cache-status')})")
 
 
-def selectors_for(manifest: dict, version: str, pub_date: str) -> dict:
+def selectors_for(manifest: dict, version: str, pub_date: str, archive: str) -> dict:
     out: dict[str, dict] = {}
     for f in manifest["files"]:
         target = f"{f['platform']}/{f['arch']}"
         sel = out.setdefault(target, {
             "version": manifest["build_version"], "release": version, "pub_date": pub_date, "files": {},
-            "source": {"url": SOURCE_OFFER, "sha": manifest["source_sha"]},
+            "source": {"url": SOURCE_OFFER, "sha": manifest["source_sha"], "archive": archive},
         })
         sel["files"][f["format"]] = {"url": f"{BASE}/{object_key(f, version)}", "sha256": f["sha256"], "size": f["size"],
                                      "name": f["name"]}
@@ -281,10 +290,136 @@ def check_not_older(manifest: dict, version: str, force: bool) -> None:
             print(f"{target}: moving latest back from {live['release']} because of --force")
 
 
+def source_name(version: str) -> str:
+    return f"tetatet-source-{version}.tar.gz"
+
+
+def source_key(version: str, name: str) -> str:
+    return f"{SOURCE_PREFIX}/{version}/{name}"
+
+
+def download_source(version: str) -> tuple[pathlib.Path, dict]:
+    d = CACHE / version / "source"
+    d.mkdir(parents=True, exist_ok=True)
+    name = source_name(version)
+    subprocess.run(["gh", "release", "download", version, "-R", REPO, "-D", str(d), "--clobber",
+                    "-p", name, "-p", f"{name}.sha256"], check=True)
+    fields = (d / f"{name}.sha256").read_text().split()
+    if len(fields) != 2 or fields[1].lstrip("*") != name or not re.fullmatch(r"[0-9a-f]{64}", fields[0]):
+        die(f"{name}.sha256 is not one sha256sum line for {name}")
+    got = sha256_file(d / name)
+    if got != fields[0]:
+        die(f"{name}: sha256 {got} does not match {name}.sha256")
+    size = (d / name).stat().st_size
+    print(f"verified {name} {size} bytes sha256 {got}")
+    return d, {"name": name, "sha256": got, "size": size}
+
+
+def upload_immutable(d: pathlib.Path, name: str, key: str, digest: str, size: int, ctype: str) -> int:
+    folder = key.rsplit("/", 1)[0]
+    existing = {o["Name"]: o for o in remote_dir(folder)}
+    if name in existing:
+        meta = existing[name].get("Metadata") or {}
+        if meta.get("sha256") != digest or existing[name].get("Size") != size:
+            die(f"{key} exists with a different sha256 or size; refusing to overwrite an immutable object")
+        print(f"exists  {key}")
+        return 0
+    rclone("copyto", f"/data/{name}", f"r2:{BUCKET}/{key}", "--metadata",
+           "--metadata-set", f"sha256={digest}", "--metadata-set", f"content-type={ctype}",
+           "--header-upload", f"Cache-Control: {IMMUTABLE}", mount=d)
+    print(f"uploaded {key}")
+    return size
+
+
+def verify_served(url: str, digest: str, size: int) -> None:
+    status, headers, body = fetch(url)
+    if status != 200:
+        die(f"{url}: HTTP {status}")
+    if len(body) != size or hashlib.sha256(body).hexdigest() != digest:
+        die(f"{url}: served bytes do not match")
+    if "immutable" not in headers.get("cache-control", ""):
+        die(f"{url}: Cache-Control is {headers.get('cache-control')!r}")
+    print(f"served  {url} ok (cache-control {headers.get('cache-control')}, cf-cache-status {headers.get('cf-cache-status')})")
+
+
+def source_index() -> list[dict]:
+    status, _, body = fetch(f"{BASE}/{SOURCE_INDEX}")
+    if status == 404:
+        return []
+    if status != 200:
+        die(f"{SOURCE_INDEX}: HTTP {status}")
+    return json.loads(body)["releases"]
+
+
+def write_source_index(releases: list[dict]) -> None:
+    doc = {"offer": SOURCE_OFFER, "releases": releases}
+    with tempfile.TemporaryDirectory() as tmp:
+        (pathlib.Path(tmp) / "latest").write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+        os.chmod(tmp, 0o755)
+        os.chmod(pathlib.Path(tmp) / "latest", 0o644)
+        rclone("copyto", "/data/latest", f"r2:{BUCKET}/{SOURCE_INDEX}", "--metadata",
+               "--metadata-set", "content-type=application/json", "--header-upload", "Cache-Control: no-store",
+               mount=pathlib.Path(tmp))
+    print(f"wrote   {SOURCE_INDEX} ({len(releases)} archive(s))")
+    status, headers, body = fetch(f"{BASE}/{SOURCE_INDEX}")
+    if status != 200 or json.loads(body) != doc:
+        die(f"{SOURCE_INDEX} readback differs (HTTP {status})")
+    print(f"readback {SOURCE_INDEX}: ok (cache-control {headers.get('cache-control')}, cf-cache-status {headers.get('cf-cache-status')})")
+
+
+def version_key(version: str) -> tuple:
+    core, _, pre = version[1:].partition("-")
+    return tuple(int(p) for p in core.split(".")), pre == "", pre
+
+
+def publish_source(version: str) -> None:
+    d, src = download_source(version)
+    name, sums = src["name"], f"{src['name']}.sha256"
+    sums_bytes = (d / sums).read_bytes()
+    sums_digest = hashlib.sha256(sums_bytes).hexdigest()
+    objects = bucket_objects()
+    pending = sum(n for k, n in ((source_key(version, name), src["size"]), (source_key(version, sums), len(sums_bytes)))
+                  if k not in objects)
+    total = sum(objects.values())
+    print(f"{BUCKET}: {total} bytes now, {pending} to upload, limit {BUCKET_LIMIT}")
+    if total + pending > BUCKET_LIMIT:
+        die(f"{BUCKET} would hold {total + pending} bytes, over {BUCKET_LIMIT}; run --prune (or --withdraw and --remove "
+            "an old release) first")
+    added = upload_immutable(d, name, source_key(version, name), src["sha256"], src["size"], "application/gzip")
+    added += upload_immutable(d, sums, source_key(version, sums), sums_digest, len(sums_bytes), "text/plain; charset=utf-8")
+    url = f"{BASE}/{source_key(version, name)}"
+    verify_served(url, src["sha256"], src["size"])
+    verify_served(f"{BASE}/{source_key(version, sums)}", sums_digest, len(sums_bytes))
+    releases = source_index()
+    old = next((r for r in releases if r.get("release") == version), None)
+    if old is not None and (old.get("sha256") != src["sha256"] or old.get("size") != src["size"]):
+        die(f"{SOURCE_INDEX} lists {version} with another sha256 or size")
+    entry = {"release": version, "url": url, "sha256": src["sha256"], "size": src["size"],
+             "sha256_url": f"{BASE}/{source_key(version, sums)}", "pub_date": (old or {}).get("pub_date") or now()}
+    releases = sorted([r for r in releases if r.get("release") != version] + [entry],
+                      key=lambda r: version_key(r["release"]), reverse=True)
+    write_source_index(releases)
+    inv = load_inventory()
+    inv.setdefault("sources", {})[version] = entry
+    save_inventory(inv)
+    print(f"published source {version}; {added} bytes added to {BUCKET}")
+
+
+def require_source(version: str) -> dict:
+    entry = next((r for r in source_index() if r.get("release") == version), None)
+    if entry is None:
+        die(f"{version} has no source archive on pkgs; run publish-desktop --source {version} first (D19)")
+    status, length = head(entry["url"])
+    if status != 200 or (length is not None and length != entry["size"]):
+        die(f"{entry['url']}: HTTP {status}, length {length}; the source archive must be served before the binaries")
+    return entry
+
+
 def publish(version: str, force: bool = False) -> None:
     if SOURCE_OFFER is None:
         die("no source offer for the binaries yet: friends would get AGPL object code with no way to get its source. "
             "Settle D19 (public mirror or source tarball on pkgs), then set SOURCE_OFFER")
+    archive = require_source(version)
     inv = load_inventory()
     entry = inv["versions"].get(version, {})
     if entry.get("withdrawn"):
@@ -295,7 +430,7 @@ def publish(version: str, force: bool = False) -> None:
     added = upload_objects(d, manifest, version)
     verify_public(manifest, version)
     pub_date = entry.get("pub_date") or now()
-    selectors = selectors_for(manifest, version, pub_date)
+    selectors = selectors_for(manifest, version, pub_date, archive["url"])
     replaced = {s["release"] for s in current_selectors(selectors).values() if s and s.get("release") != version}
     for target, selector in sorted(selectors.items()):
         write_selector(target, selector)
@@ -414,6 +549,8 @@ def status() -> None:
     for v, e in sorted(inv["versions"].items()):
         print(f"  {v}: build {e['build_version']}, published {e['pub_date']}, withdrawn {e.get('withdrawn')}, "
               f"unreferenced {e.get('unreferenced')}, {e['bytes']} bytes")
+    for r in source_index():
+        print(f"source {r['release']}: {r['size']} bytes, sha256 {r['sha256']}, published {r['pub_date']}")
 
 
 def main(argv: list[str]) -> None:
@@ -421,6 +558,8 @@ def main(argv: list[str]) -> None:
         return status()
     if argv in (["--prune"], ["--prune", "--apply"]):
         return prune(apply=len(argv) == 2)
+    if len(argv) == 2 and argv[0] == "--source" and VERSION_RE.match(argv[1]):
+        return publish_source(argv[1])
     if len(argv) == 2 and argv[0] in ("--withdraw", "--remove") and VERSION_RE.match(argv[1]):
         return withdraw(argv[1]) if argv[0] == "--withdraw" else remove(argv[1])
     if len(argv) == 1 and VERSION_RE.match(argv[0]):
