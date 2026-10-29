@@ -19,7 +19,7 @@ description: Make a code or config change in the Tetatet fork the standard way, 
    gh pr create --base main --title "<type>(<scope>): <summary>" --body-file <file>
    ```
    The title is what lands on `main` and in the changelog, so write it for a user reading release notes: "keep the chosen theme after reload", not "update ThemeLibrary.ts". Fill in the template sections.
-6. Watch CI (`gh pr checks --watch`). `pr-title`, `typecheck` and `test` must pass.
+6. Watch CI (`gh pr checks --watch`). Every required check must pass (the list is in `AGENTS.md` rule 8).
 7. Stop there. Merge only when the operator asks: `gh pr merge <n> --squash --delete-branch`.
 
 Breaking changes (settings users lose, a migration, a removed feature): add `!` after the type and a `BREAKING CHANGE: <what users must do>` footer in the PR body.

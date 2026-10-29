@@ -18,7 +18,7 @@ feat/x ──PR──> main ──> release-prepare opens "chore(release): vX.Y.
 
 | File | Trigger | Does |
 |---|---|---|
-| `ci.yaml` | PR to `main` | `pr-title` (conventional commit), `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. All are required checks; see [CI jobs](#ci-jobs) |
+| `ci.yaml` | PR to `main` | `pr-title` (conventional commit), `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. All are required checks; see [CI jobs](#ci-jobs) |
 | `release-prepare.yaml` | Push to `main`, manual | Runs `tetatet/scripts/release.py`, keeps the release PR on `release/next` up to date |
 | `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, calls `deploy.yaml` for UAT |
 | `deploy.yaml` | Called by `release.yaml` for UAT; manual for prod and rollbacks | Resolves the release digest and records a GitHub deployment (task `tetatet-vps`) for the VPS to apply |
@@ -59,7 +59,7 @@ GitHub Environments `uat` and `prod` only allow deployments from `main`. The acc
 
 CI never connects to the VPS. `deploy.yaml` creates a GitHub deployment whose payload holds the image, digest and version. The VPS applies it in one of two ways:
 
-- **Manual (now):** the operator runs `bin/fx deploy <env> <deployment id>` in the deploy repo. It pulls by digest, switches the stack, checks health, and sets the deployment status.
+- **Manual (now):** the operator runs `bin/deploy <env> <deployment id>` in the deploy repo. It pulls by digest, switches the stack, checks health, and sets the deployment status.
 - **Agent (later, environment variable `DEPLOY_AGENT=on`):** a timer on the VPS polls for queued `tetatet-vps` deployments with a fine-grained token (deployments read/write, packages read), applies them the same way, and reports back. `deploy.yaml` waits for the result.
 
 ## UAT
@@ -68,6 +68,6 @@ CI never connects to the VPS. `deploy.yaml` creates a GitHub deployment whose pa
 
 ## Repo settings this relies on
 
-- Ruleset `main protection`: no deletion, no force-push, PR required, squash or merge commits only, required checks `pr-title`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. The admin bypass is used for release PRs, which `GITHUB_TOKEN` opens, so CI doesn't run on them.
+- Ruleset `main protection`: no deletion, no force-push, PR required, squash or merge commits only, required checks `pr-title`, `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. The admin bypass is used for release PRs, which `GITHUB_TOKEN` opens, so CI doesn't run on them.
 - Actions may create PRs (for `release-prepare.yaml`).
 - Repo secret `SITE_CHANGELOG_TOKEN`, the bearer token for `POST https://tetatet.app.br/api/changelog`.

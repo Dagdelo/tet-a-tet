@@ -71,7 +71,7 @@ jobs:
           echo "Requested $ENV_NAME deployment $id: $image@$digest ($VERSION)" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$AGENT" != on ]; then
             gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=queued -f description="waiting for manual apply" >/dev/null
-            echo "::notice::DEPLOY_AGENT is not on for $ENV_NAME. Apply it from WSL: bin/fx deploy $ENV_NAME $id" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "::notice::DEPLOY_AGENT is not on for $ENV_NAME. Apply it from WSL: bin/deploy $ENV_NAME $id" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           for _ in $(seq 1 90); do

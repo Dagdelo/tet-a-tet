@@ -24,7 +24,7 @@ curl -s https://chat.tetatet.app.br/version.json
    ```
 3. The job records a GitHub deployment with the image digest.
    - If the environment variable `DEPLOY_AGENT` is `on`, the VPS agent applies it and the job waits for the result.
-   - Otherwise the job ends with "waiting for manual apply", and the operator applies it from WSL in the deploy repo with `bin/fx deploy prod <deployment id>`.
+   - Otherwise the job ends with "waiting for manual apply", and the operator applies it from WSL in the deploy repo with `bin/deploy prod <deployment id>`.
 4. After success, `changelog.yaml` publishes the notes to https://tetatet.app.br/changelog. Check that the page shows the version.
 
 ## Roll back
