@@ -54,6 +54,26 @@ A job skipped by its `if:` counts as passed for the ruleset. The workflow only r
 
 Fluxer's own build version (CalVer `YYYY.MDD.MICRO`) is still set inside the image, because the app's update prompt compares it. Each GitHub Release lists both.
 
+## Release token
+
+GitHub starts no workflows for pushes or PRs made with `GITHUB_TOKEN`. So that `ci.yaml` runs on the release PR, `release-prepare.yaml` pushes `release/next` and opens or edits the PR with the repo secret `RELEASE_TOKEN` when it is set, and falls back to `GITHUB_TOKEN` when it is not. The checkout keeps `persist-credentials: false`; `gh auth setup-git` hands the token to `git push` through gh's credential helper, so it never sits in `.git/config` or in argv.
+
+`RELEASE_TOKEN` is a fine-grained personal access token:
+
+- Resource owner `Dagdelo`, repository access only `Dagdelo/tet-a-tet`.
+- Repository permissions: Contents read and write, Pull requests read and write. Metadata read is added automatically. Nothing else.
+- Expiry 1 year. Put the date in your calendar.
+
+Create it at https://github.com/settings/personal-access-tokens/new and store it without echoing it:
+
+```bash
+gh secret set RELEASE_TOKEN -R Dagdelo/tet-a-tet   # prompts for the value
+```
+
+To rotate it, make a new token, run the same command, then delete the old token.
+
+Fallback, while the secret is missing: the release PR shows no checks. Close and reopen it from your own account (`gh pr close <n> && gh pr reopen <n>`); the `reopened` event starts `ci.yaml`. A set but expired or revoked token fails the push step instead. Rotate it, or delete the secret (`gh secret delete RELEASE_TOKEN -R Dagdelo/tet-a-tet`) to go back to the fallback, then rerun `gh workflow run release-prepare.yaml`.
+
 ## Environments and the deploy agent
 
 GitHub Environments `uat` and `prod` only allow deployments from `main`. The account's plan has no required reviewers on private repos, so the gate for prod is that only the operator starts `deploy.yaml` for it.
@@ -81,6 +101,7 @@ The icons come from `tetatet/branding/` through `tetatet/scripts/desktop-icons.p
 
 ## Repo settings this relies on
 
-- Ruleset `main protection`: no deletion, no force-push, PR required, squash or merge commits only, required checks `pr-title`, `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. The admin bypass is used for release PRs, which `GITHUB_TOKEN` opens, so CI doesn't run on them.
+- Ruleset `main protection`: no deletion, no force-push, PR required, squash or merge commits only, required checks `pr-title`, `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. Release PRs pass the same checks as any other PR once `RELEASE_TOKEN` is set (see [Release token](#release-token)).
 - Actions may create PRs (for `release-prepare.yaml`).
+- Repo secret `RELEASE_TOKEN`, the fine-grained token `release-prepare.yaml` pushes and opens the release PR with.
 - Repo secret `SITE_CHANGELOG_TOKEN`, the bearer token for `POST https://tetatet.app.br/api/changelog`.
