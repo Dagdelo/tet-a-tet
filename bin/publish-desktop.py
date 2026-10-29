@@ -2,18 +2,23 @@
 """Publish the desktop apps of a tet-a-tet GitHub Release to pkgs.tetatet.app.br (R2 bucket tetatet-releases).
 
 Run through bin/publish-desktop, which loads the bucket-scoped R2 keys with with-secret. Usage:
-  publish-desktop vX.Y.Z               download, verify, upload immutable objects, then move the latest selectors
-  publish-desktop --withdraw vX.Y.Z    point every selector that names vX.Y.Z at the previous published release
-                                       (or delete it when there is none), then read back
+  publish-desktop [--force] vX.Y.Z     download, verify, upload immutable objects, then move the latest selectors.
+                                       Refused when the bucket would pass 4 GB, when no source offer is set (D19),
+                                       and, without --force, when latest already names a newer build
+  publish-desktop --withdraw vX.Y.Z    point every selector that names vX.Y.Z at the newest earlier release whose
+                                       files are still served (or delete it when there is none), then read back
   publish-desktop --remove vX.Y.Z      delete vX.Y.Z's objects; refused while a selector still names it
-  publish-desktop --status             selectors and bucket inventory
+  publish-desktop --prune [--apply]    list (or, with --apply, remove) releases that no selector names, that are not
+                                       among the two newest, and that nothing has named for 30 days (plan W4.5 step 6)
+  publish-desktop --status             selectors, bucket size and inventory
 
 Layout: desktop/stable/<platform>/<arch>/<vX.Y.Z>/<file> (immutable, cached a year) and
 desktop/stable/<platform>/<arch>/latest (JSON, no-store). <platform> is Node's process.platform (linux,
 win32), because that is the path the app polls. latest carries version (the app's CalVer build version,
 which the app compares), release, pub_date, files.<format>.{url,sha256,size} and source.
 Every step is safe to rerun: objects that exist with the same sha256 are skipped, a different one stops.
-release/desktop-inventory.json records what was published and withdrawn.
+release/desktop-inventory.json records what was published and withdrawn. publish saves it only after every selector
+is written and read back; if it stops halfway, rerun it.
 """
 import datetime as dt
 import hashlib
@@ -35,6 +40,12 @@ IMMUTABLE = "public, max-age=31536000, immutable"
 TYPES = {".AppImage": "application/octet-stream", ".deb": "application/vnd.debian.binary-package",
          ".exe": "application/vnd.microsoft.portable-executable", ".zip": "application/zip"}
 VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
+# The tetatet buckets share R2's 10 GB of free storage; a release is about 1.3 GB.
+BUCKET_LIMIT = 4_000_000_000
+KEEP_NEWEST, KEEP_DAYS = 2, 30
+# Where friends get the Corresponding Source of these AGPL binaries. The fork is private, so this stays None, and
+# publish refuses, until D19 settles on a public mirror or a source tarball next to the binaries.
+SOURCE_OFFER: str | None = None
 DEPLOY = pathlib.Path(sys.argv[1])
 INVENTORY = DEPLOY / "release" / "desktop-inventory.json"
 CACHE = pathlib.Path.home() / ".cache" / "tetatet-desktop"
@@ -94,6 +105,40 @@ def fetch(url: str) -> tuple[int, dict, bytes]:
             return r.status, {k.lower(): v for k, v in r.headers.items()}, r.read()
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read()
+
+
+def head(url: str) -> tuple[int, int | None]:
+    req = urllib.request.Request(url, method="HEAD",
+                                 headers={"User-Agent": "tetatet-publish-desktop", "Cache-Control": "no-cache"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            length = r.headers.get("content-length")
+            return r.status, int(length) if length else None
+    except urllib.error.HTTPError as e:
+        return e.code, None
+
+
+def bucket_objects() -> dict[str, int]:
+    out = rclone("lsjson", "-R", "--files-only", f"r2:{BUCKET}")
+    return {o["Path"]: o["Size"] for o in json.loads(out or "[]")}
+
+
+def build_key(build_version: str) -> tuple[int, ...]:
+    if not re.fullmatch(r"\d+(\.\d+)*", build_version or ""):
+        die(f"unexpected build version {build_version!r}")
+    return tuple(int(p) for p in build_version.split("."))
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def age_key(entry: dict) -> tuple:
+    return entry["pub_date"], build_key(entry["build_version"])
+
+
+def parse_time(stamp: str) -> dt.datetime:
+    return dt.datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
 
 
 def load_inventory() -> dict:
@@ -174,7 +219,7 @@ def selectors_for(manifest: dict, version: str, pub_date: str) -> dict:
         target = f"{f['platform']}/{f['arch']}"
         sel = out.setdefault(target, {
             "version": manifest["build_version"], "release": version, "pub_date": pub_date, "files": {},
-            "source": {"repo": f"https://github.com/{REPO}", "sha": manifest["source_sha"]},
+            "source": {"url": SOURCE_OFFER, "sha": manifest["source_sha"]},
         })
         sel["files"][f["format"]] = {"url": f"{BASE}/{object_key(f, version)}", "sha256": f["sha256"], "size": f["size"],
                                      "name": f["name"]}
@@ -214,23 +259,64 @@ def current_selectors(targets) -> dict:
     return out
 
 
-def publish(version: str) -> None:
+def check_size(manifest: dict, version: str) -> None:
+    objects = bucket_objects()
+    pending = sum(f["size"] for f in manifest["files"] if object_key(f, version) not in objects)
+    total = sum(objects.values())
+    print(f"{BUCKET}: {total} bytes now, {pending} to upload, limit {BUCKET_LIMIT}")
+    if total + pending > BUCKET_LIMIT:
+        die(f"{BUCKET} would hold {total + pending} bytes, over {BUCKET_LIMIT}; run --prune (or --withdraw and --remove "
+            "an old release) first")
+
+
+def check_not_older(manifest: dict, version: str, force: bool) -> None:
+    targets = sorted({f"{f['platform']}/{f['arch']}" for f in manifest["files"]})
+    for target, live in current_selectors(targets).items():
+        if live is None or live.get("release") == version:
+            continue
+        if build_key(live.get("version", "")) > build_key(manifest["build_version"]):
+            if not force:
+                die(f"{target}: latest is {live['release']} (build {live['version']}), newer than {version} (build "
+                    f"{manifest['build_version']}); pass --force to move latest back on purpose")
+            print(f"{target}: moving latest back from {live['release']} because of --force")
+
+
+def publish(version: str, force: bool = False) -> None:
+    if SOURCE_OFFER is None:
+        die("no source offer for the binaries yet: friends would get AGPL object code with no way to get its source. "
+            "Settle D19 (public mirror or source tarball on pkgs), then set SOURCE_OFFER")
     inv = load_inventory()
     entry = inv["versions"].get(version, {})
     if entry.get("withdrawn"):
         die(f"{version} was withdrawn on {entry['withdrawn']}; publish a new release instead")
     d, manifest = download(version)
+    check_not_older(manifest, version, force)
+    check_size(manifest, version)
     added = upload_objects(d, manifest, version)
     verify_public(manifest, version)
-    pub_date = entry.get("pub_date") or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pub_date = entry.get("pub_date") or now()
     selectors = selectors_for(manifest, version, pub_date)
-    inv["versions"][version] = {"build_version": manifest["build_version"], "source_sha": manifest["source_sha"],
-                                "pub_date": pub_date, "withdrawn": None,
-                                "bytes": sum(f["size"] for f in manifest["files"]), "selectors": selectors}
-    save_inventory(inv)
+    replaced = {s["release"] for s in current_selectors(selectors).values() if s and s.get("release") != version}
     for target, selector in sorted(selectors.items()):
         write_selector(target, selector)
+    # Saved only after every selector is written and read back.
+    for v in replaced:
+        if v in inv["versions"]:
+            inv["versions"][v]["unreferenced"] = inv["versions"][v].get("unreferenced") or now()
+    inv["versions"][version] = {"build_version": manifest["build_version"], "source_sha": manifest["source_sha"],
+                                "pub_date": pub_date, "withdrawn": None, "unreferenced": None,
+                                "bytes": sum(f["size"] for f in manifest["files"]), "selectors": selectors}
+    save_inventory(inv)
     print(f"published {version} (build {manifest['build_version']}); {added} bytes added to {BUCKET}")
+
+
+def served(selector: dict) -> bool:
+    for f in selector["files"].values():
+        status, length = head(f["url"])
+        if status != 200 or (length is not None and length != f["size"]):
+            print(f"  {f['url']}: HTTP {status}, length {length}")
+            return False
+    return True
 
 
 def withdraw(version: str) -> None:
@@ -238,7 +324,8 @@ def withdraw(version: str) -> None:
     entry = inv["versions"].get(version)
     if entry is None:
         die(f"{version} is not in {INVENTORY.name}")
-    entry["withdrawn"] = entry.get("withdrawn") or dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    entry["withdrawn"] = entry.get("withdrawn") or now()
+    entry["unreferenced"] = entry.get("unreferenced") or entry["withdrawn"]
     save_inventory(inv)
     live = current_selectors(entry["selectors"].keys())
     for target, selector in sorted(live.items()):
@@ -247,9 +334,48 @@ def withdraw(version: str) -> None:
             continue
         previous = [(v, e) for v, e in inv["versions"].items()
                     if v != version and not e.get("withdrawn") and target in e["selectors"]]
-        previous.sort(key=lambda ve: ve[1]["pub_date"])
-        write_selector(target, previous[-1][1]["selectors"][target] if previous else None)
+        previous.sort(key=lambda ve: age_key(ve[1]), reverse=True)
+        fallback = None
+        for v, e in previous:
+            if served(e["selectors"][target]):
+                fallback = e["selectors"][target]
+                break
+            print(f"{target}: {v}'s files are not all served; not pointing latest at it")
+        write_selector(target, fallback)
+        if fallback is not None:
+            inv["versions"][fallback["release"]]["unreferenced"] = None
+            save_inventory(inv)
     print(f"withdrew {version}")
+
+
+def prune(apply: bool) -> None:
+    inv = load_inventory()
+    targets = sorted({t for e in inv["versions"].values() for t in e["selectors"]})
+    named = {s["release"] for s in current_selectors(targets).values() if s}
+    newest = sorted((v for v, e in inv["versions"].items() if not e.get("withdrawn")),
+                    key=lambda v: age_key(inv["versions"][v]), reverse=True)[:KEEP_NEWEST]
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=KEEP_DAYS)
+    doomed = []
+    for v, e in sorted(inv["versions"].items(), key=lambda ve: age_key(ve[1])):
+        last = e.get("unreferenced") or e.get("withdrawn") or e["pub_date"]
+        if v in named:
+            why = "a selector names it"
+        elif v in newest:
+            why = f"one of the {KEEP_NEWEST} newest"
+        elif parse_time(last) > cutoff:
+            why = f"last named {last}, under {KEEP_DAYS} days ago"
+        else:
+            doomed.append(v)
+            why = f"remove ({e['bytes']} bytes, last named {last})"
+        print(f"  {v}: {why}")
+    if not doomed:
+        print("nothing to prune")
+        return
+    if not apply:
+        print(f"would remove {', '.join(doomed)}; rerun with --prune --apply")
+        return
+    for v in doomed:
+        remove(v)
 
 
 def remove(version: str) -> None:
@@ -283,19 +409,24 @@ def status() -> None:
     targets = sorted({t for e in inv["versions"].values() for t in e["selectors"]}) or ["linux/x64", "win32/x64"]
     for target, selector in current_selectors(targets).items():
         print(f"latest {target}: {selector['release'] + ' build ' + selector['version'] if selector else 'none'}")
-    objects = json.loads(rclone("lsjson", "-R", "--files-only", f"r2:{BUCKET}") or "[]")
-    print(f"{BUCKET}: {len(objects)} objects, {sum(o['Size'] for o in objects)} bytes")
+    objects = bucket_objects()
+    print(f"{BUCKET}: {len(objects)} objects, {sum(objects.values())} bytes (publish refuses above {BUCKET_LIMIT})")
     for v, e in sorted(inv["versions"].items()):
-        print(f"  {v}: build {e['build_version']}, published {e['pub_date']}, withdrawn {e.get('withdrawn')}, {e['bytes']} bytes")
+        print(f"  {v}: build {e['build_version']}, published {e['pub_date']}, withdrawn {e.get('withdrawn')}, "
+              f"unreferenced {e.get('unreferenced')}, {e['bytes']} bytes")
 
 
 def main(argv: list[str]) -> None:
     if argv == ["--status"]:
         return status()
+    if argv in (["--prune"], ["--prune", "--apply"]):
+        return prune(apply=len(argv) == 2)
     if len(argv) == 2 and argv[0] in ("--withdraw", "--remove") and VERSION_RE.match(argv[1]):
         return withdraw(argv[1]) if argv[0] == "--withdraw" else remove(argv[1])
     if len(argv) == 1 and VERSION_RE.match(argv[0]):
         return publish(argv[0])
+    if len(argv) == 2 and argv[0] == "--force" and VERSION_RE.match(argv[1]):
+        return publish(argv[1], force=True)
     print(__doc__, file=sys.stderr)
     sys.exit(2)
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# publish-desktop vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z | --status
+# publish-desktop [--force] vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z | --prune [--apply] | --status
 # Copies a release's desktop apps from the private GitHub repo to pkgs.tetatet.app.br (R2 tetatet-releases).
 # The work is in publish-desktop.py; this wrapper loads the bucket-scoped R2 keys (cf-tetatet-r2-releases) with
 # with-secret, which scrubs the environment, so the deploy repo path goes in as an argument.
-# After --remove it purges the deleted URLs from the edge when a 1-day cf-tetatet-purge token exists.
+# After --remove or --prune --apply it purges the deleted URLs from the edge when a 1-day cf-tetatet-purge token exists.
 set -euo pipefail
 DEPLOY=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 with-secret cf-tetatet-r2-releases \
@@ -12,15 +12,22 @@ with-secret cf-tetatet-r2-releases \
   --map R2_ENDPOINT=RCLONE_CONFIG_R2_ENDPOINT \
   -- python3 -I "$DEPLOY/bin/publish-desktop.py" "$DEPLOY" "$@"
 
-if [ "${1:-}" = --remove ]; then
-  list=~/.cache/tetatet-desktop/purge-$2.txt
-  [ -s "$list" ] || exit 0
-  if [ ! -e ~/.config/secrets/cf-tetatet-purge.env ]; then
-    echo "edge may still cache the removed files; purge them with a cf-tetatet-purge token (Cache Purge on the zone): $list"
-    exit 0
-  fi
-  ZID=$(with-secret cf-tetatet-zone --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" GET "/zones?name=tetatet.app.br" '.result[0].id' | tr -d '"')
-  jq -Rn '{files:[inputs|select(length>0)]}' < "$list" \
-    | with-secret cf-tetatet-purge --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" POST "/zones/$ZID/purge_cache" '{ok:.success}'
-  rm -f "$list"
+case "${1:-} ${2:-}" in
+--remove\ *|"--prune --apply") ;;
+*) exit 0 ;;
+esac
+shopt -s nullglob
+lists=(~/.cache/tetatet-desktop/purge-*.txt)
+[ ${#lists[@]} -gt 0 ] || exit 0
+if [ ! -e ~/.config/secrets/cf-tetatet-purge.env ]; then
+  echo "edge may still cache the removed files; purge them with a cf-tetatet-purge token (Cache Purge on the zone): ${lists[*]}"
+  exit 0
 fi
+ZID=$(with-secret cf-tetatet-zone --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" GET "/zones?name=tetatet.app.br" '.result[0].id' | tr -d '"')
+for list in "${lists[@]}"; do
+  if [ -s "$list" ]; then
+    jq -Rn '{files:[inputs|select(length>0)]}' < "$list" \
+      | with-secret cf-tetatet-purge --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" POST "/zones/$ZID/purge_cache" '{ok:.success}'
+  fi
+  rm -f "$list"
+done
