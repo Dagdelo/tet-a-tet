@@ -4,6 +4,7 @@ import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {SettingsSection} from '@app/features/app/components/dialogs/shared/SettingsSection';
 import {CANCEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {downloadTextFile} from '@app/features/platform/utils/DownloadFile';
+import {isBundledTheme} from '@app/features/theme/bundled/BundledThemes';
 import * as ThemeProfileCommands from '@app/features/theme/commands/ThemeProfileCommands';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import ThemeEditTarget from '@app/features/theme/state/ThemeEditTarget';
@@ -296,7 +297,8 @@ const ThemeRow: React.FC<{theme: ThemeLibraryTheme}> = observer(({theme}) => {
 	const label = getThemeLabel(theme);
 	const problem = getLinkedThemeFileProblem(i18n, theme);
 	const fromFolder = ThemeLibrary.isWatchedFolderTheme(theme);
-	const canLinkFiles = isDesktop() && Boolean(getElectronAPI()?.pickThemeLinkedFiles);
+	const bundled = isBundledTheme(theme);
+	const canLinkFiles = !bundled && isDesktop() && Boolean(getElectronAPI()?.pickThemeLinkedFiles);
 	const handleDelete = () => {
 		ModalCommands.push(
 			modal(() => (
@@ -446,7 +448,7 @@ const ThemeRow: React.FC<{theme: ThemeLibraryTheme}> = observer(({theme}) => {
 							{i18n._(DUPLICATE_DESCRIPTOR)}
 						</MenuItem>
 					</MenuGroup>
-					{fromFolder ? null : (
+					{fromFolder || bundled ? null : (
 						<MenuGroup data-flx="theme-settings.your-themes-section.open-menu.menu-group--2">
 							<MenuItem
 								icon={
@@ -494,6 +496,12 @@ const ThemeRow: React.FC<{theme: ThemeLibraryTheme}> = observer(({theme}) => {
 		description = (
 			<span className={styles.rowDescription} data-flx="theme-settings.your-themes-section.theme-row.from-folder">
 				{i18n._(FROM_FOLDER_DESCRIPTOR, {folder: folderName(theme.folderPath)})}
+			</span>
+		);
+	} else if (bundled && theme.description) {
+		description = (
+			<span className={styles.rowDescription} data-flx="theme-settings.your-themes-section.theme-row.bundled">
+				{theme.description}
 			</span>
 		);
 	} else if (theme.linkedPath) {

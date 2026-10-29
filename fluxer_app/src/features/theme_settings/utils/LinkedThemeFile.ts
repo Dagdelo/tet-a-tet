@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {isBundledTheme} from '@app/features/theme/bundled/BundledThemes';
 import ThemeLibrary, {type ThemeLibraryTheme} from '@app/features/theme/state/ThemeLibrary';
 import type {I18n} from '@lingui/core';
 import {msg} from '@lingui/core/macro';
@@ -44,7 +45,7 @@ function getLinkedThemeFileState(theme: ThemeLibraryTheme, path: string): Linked
 }
 
 export function isLinkedThemeReadOnly(theme: ThemeLibraryTheme): boolean {
-	return Boolean(theme.linkedPath) && ThemeLibrary.canWatchLinkedFiles;
+	return isBundledTheme(theme) || (Boolean(theme.linkedPath) && ThemeLibrary.canWatchLinkedFiles);
 }
 
 export function getLinkedThemeFileProblem(i18n: I18n, theme: ThemeLibraryTheme): string | null {

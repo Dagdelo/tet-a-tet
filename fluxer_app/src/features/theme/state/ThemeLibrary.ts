@@ -4,6 +4,7 @@ import {AppStorageKey} from '@app/features/platform/state/AppStorageKeys';
 import AppStorage from '@app/features/platform/state/PersistentStorage';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {randomUuid} from '@app/features/platform/utils/RandomUuid';
+import {getBundledThemes, isBundledTheme} from '@app/features/theme/bundled/BundledThemes';
 import type {ThemeTarget} from '@app/features/theme/state/ThemeEditTarget';
 import {
 	assetToExportDataUrl,
@@ -61,7 +62,7 @@ const DUPLICATE_THEME_NAME_DESCRIPTOR = msg({
 		'Name given to the copy created by the "Duplicate" menu item in Settings > Themes. {themeName} is the name of the theme being duplicated.',
 });
 
-type ThemeLibraryThemeSource = 'quick_css' | 'css_file' | 'desktop_directory' | 'shared_theme' | 'import';
+type ThemeLibraryThemeSource = 'quick_css' | 'css_file' | 'desktop_directory' | 'shared_theme' | 'import' | 'bundled';
 
 type ThemeLinkedFileStatus = 'live' | ThemeLinkedFileError;
 
@@ -154,11 +155,11 @@ export function getThemeLabel(theme: ThemeLibraryTheme): string {
 }
 
 function themeSortValue(theme: ThemeLibraryTheme): string {
-	return `${theme.name.toLowerCase()}\u0000${theme.updatedAt}`;
+	return `${isBundledTheme(theme) ? 0 : 1}\u0000${theme.name.toLowerCase()}\u0000${theme.updatedAt}`;
 }
 
 class ThemeLibrary {
-	themes: Array<ThemeLibraryTheme> = [];
+	themes: Array<ThemeLibraryTheme> = getBundledThemes();
 	assets: Array<ThemeLibraryAsset> = [];
 	localFiles: Array<ThemeLibraryLocalFileReference> = [];
 	installationEnabledIds: Array<string> = [];
@@ -282,8 +283,10 @@ class ThemeLibrary {
 			if (generation !== this.loadGeneration) {
 				return;
 			}
+			const storedIds = new Set(themes.map((theme) => theme.id));
+			const merged = [...getBundledThemes().filter((theme) => !storedIds.has(theme.id)), ...themes];
 			runInAction(() => {
-				this.themes = themes.sort((a, b) => themeSortValue(a).localeCompare(themeSortValue(b)));
+				this.themes = merged.sort((a, b) => themeSortValue(a).localeCompare(themeSortValue(b)));
 				this.assets = assets.sort((a, b) => a.name.localeCompare(b.name));
 				this.localFiles = localFiles.sort((a, b) => a.name.localeCompare(b.name));
 				this.installationEnabledIds = enabledThemeIds;
@@ -346,6 +349,7 @@ class ThemeLibrary {
 	}
 
 	async saveTheme(theme: ThemeLibraryTheme): Promise<void> {
+		if (this.isBundledId(theme.id)) return;
 		await this.mutate(async () => {
 			await saveThemeLibraryTheme(theme);
 			runInAction(() => {
@@ -769,7 +773,12 @@ class ThemeLibrary {
 		return duplicate;
 	}
 
+	isBundledId(id: string): boolean {
+		return this.themes.some((theme) => theme.id === id && isBundledTheme(theme));
+	}
+
 	async deleteTheme(id: string): Promise<void> {
+		if (this.isBundledId(id)) return;
 		await this.mutate(async () => {
 			await deleteThemeLibraryTheme(id);
 			runInAction(() => {
@@ -917,7 +926,7 @@ class ThemeLibrary {
 			]);
 			setThemeLibraryFolders([]);
 			runInAction(() => {
-				this.themes = [];
+				this.themes = getBundledThemes();
 				this.assets = [];
 				this.localFiles = [];
 				this.installationEnabledIds = [];
@@ -929,7 +938,9 @@ class ThemeLibrary {
 
 	async buildExportPayload(themeIds?: ReadonlyArray<string>): Promise<ThemeExportPayload> {
 		const selectedThemes =
-			themeIds && themeIds.length > 0 ? this.themes.filter((theme) => themeIds.includes(theme.id)) : this.themes;
+			themeIds && themeIds.length > 0
+				? this.themes.filter((theme) => themeIds.includes(theme.id))
+				: this.themes.filter((theme) => !isBundledTheme(theme));
 		const assets = await Promise.all(
 			this.assets.map(async (asset) => ({
 				id: asset.id,

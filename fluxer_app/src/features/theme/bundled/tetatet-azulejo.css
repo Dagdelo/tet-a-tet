@@ -1,0 +1,393 @@
+/**
+ * @name Tetatet Azulejo
+ * @description Cobalt and ochre on glaze white (light, the face of the tile) and on fired clay (dark, the back of the tile).
+ * @author tetatet (claude-3)
+ * @version 0.2.0
+ * @tags tetatet, azulejo, dark, light, brand
+ */
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,600;0,700;1,400;1,700&family=Atkinson+Hyperlegible+Mono:wght@400;500;700&display=swap');
+
+/*
+ * Built from branding/research/theme-template.css. Same variables, same layout:
+ *   :root             -> dark (also coal and dark_legacy)
+ *   :root.theme-light -> light
+ * The @import must stay the first rule. Without it the stacks fall back to Fluxer Sans / Fluxer Mono.
+ * Pigment roles: cobalt = brand, links, selection. Ochre = people (mentions, the mention bar, idle,
+ * focus ring). Copper green = online and tips. Manganese = the extra accent. Almagre (red earth) = danger.
+ * Dark --status-danger is the light almagre that error text needs; fills that carry white text get the
+ * deep almagre (--tt-danger-fill) through the scoped block at the end.
+ * Every text/surface pair is checked by check_contrast.py (output in contrast.txt).
+ */
+
+:root {
+
+	/* ===== TIER 1 ===== */
+
+	/* --- Surfaces: fired clay, hue 20 --- */
+	--background-primary: hsl(20, calc(16% * var(--saturation-factor)), 6%);
+	--background-secondary: hsl(20, calc(14% * var(--saturation-factor)), 10%);
+	--background-secondary-lighter: hsl(20, calc(13% * var(--saturation-factor)), 12%);
+	--background-secondary-alt: hsl(20, calc(12% * var(--saturation-factor)), 14%);
+	--background-tertiary: hsl(20, calc(11% * var(--saturation-factor)), 16.5%);
+	--guild-list-foreground: hsl(20, calc(11% * var(--saturation-factor)), 16.5%);
+	--background-header-secondary: hsl(20, calc(10% * var(--saturation-factor)), 19.5%);
+	--background-textarea: hsl(20, calc(12% * var(--saturation-factor)), 14.5%);
+	--background-channel-header: hsl(20, calc(11% * var(--saturation-factor)), 15.5%);
+	--background-header-primary: hsl(20, calc(10% * var(--saturation-factor)), 19.5%);
+	--background-header-primary-hover: hsl(20, calc(10% * var(--saturation-factor)), 23%);
+
+	/* --- Text: glaze white, hue 216 --- */
+	--text-primary: hsl(216, calc(40% * var(--saturation-factor)), 96%);
+	--text-chat: hsl(216, calc(28% * var(--saturation-factor)), 92%);
+	--text-secondary: hsl(216, calc(18% * var(--saturation-factor)), 88%);
+	--text-primary-muted: hsl(216, calc(12% * var(--saturation-factor)), 79%);
+	--text-chat-muted: hsl(216, calc(12% * var(--saturation-factor)), 79%);
+	--text-tertiary: hsl(216, calc(10% * var(--saturation-factor)), 72%);
+	--text-tertiary-secondary: hsl(216, calc(9% * var(--saturation-factor)), 68%);
+	--text-tertiary-muted: hsl(216, calc(9% * var(--saturation-factor)), 69%);
+
+	/* --- Brand: cobalt --- */
+	--brand-primary: hsl(224, calc(58% * var(--saturation-factor)), 48%);
+	--brand-secondary: hsl(224, calc(60% * var(--saturation-factor)), 42%);
+	--brand-primary-light: hsl(222, calc(80% * var(--saturation-factor)), 84%);
+	--brand-primary-foreground: hsl(222, calc(85% * var(--saturation-factor)), 80%);
+	--brand-primary-fill: hsl(216, 40%, 98.5%);
+	--brand-primary-light-fill: hsl(224, calc(50% * var(--saturation-factor)), 14%);
+	--brand-primary-shade: hsl(0, 0%, 0%);
+	--text-on-brand-primary: hsl(216, 40%, 98.5%);
+	--text-on-brand-primary-light: hsl(224, calc(50% * var(--saturation-factor)), 14%);
+
+	/* --- Link and accent hues --- */
+	--text-link: hsl(222, calc(90% * var(--saturation-factor)), 79%);
+	--accent-purple: hsl(285, calc(30% * var(--saturation-factor)), 72%);
+
+	/* --- Status --- */
+	--status-online: hsl(155, calc(45% * var(--saturation-factor)), 48%);
+	--status-idle: hsl(40, calc(75% * var(--saturation-factor)), 55%);
+	--status-dnd: hsl(8, calc(70% * var(--saturation-factor)), 60%);
+	--status-offline: hsl(216, calc(8% * var(--saturation-factor)), 58%);
+	--status-danger: hsl(8, calc(80% * var(--saturation-factor)), 73%);
+
+	/* --- Typography --- */
+	--font-sans-primary: 'Atkinson Hyperlegible Next';
+	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
+	--font-mono: 'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
+
+	/* ===== TIER 2 ===== */
+
+	/* --- Overlays: warm white on clay --- */
+	--background-modifier-hover: hsla(30, calc(30% * var(--saturation-factor)), 92%, 0.05);
+	--background-modifier-selected: hsla(30, calc(30% * var(--saturation-factor)), 92%, 0.09);
+	--background-modifier-accent: hsla(25, calc(15% * var(--saturation-factor)), 75%, 0.16);
+	--background-modifier-accent-focus: hsla(25, calc(15% * var(--saturation-factor)), 75%, 0.24);
+
+	/* --- Brand, derived --- */
+	--brand-primary-pressed: color-mix(in srgb, var(--brand-primary) 88%, var(--brand-primary-shade));
+	--brand-tint: color-mix(in srgb, var(--brand-primary) 30%, var(--background-secondary) 70%);
+	--brand-tint-hover: color-mix(in srgb, var(--brand-primary) 40%, var(--background-secondary) 60%);
+	--brand-tint-border: var(--brand-primary);
+	--text-on-brand-tint: var(--text-on-brand-primary);
+
+	/* --- Accent aliases --- */
+	--accent-primary: var(--brand-primary);
+	--accent-success: var(--status-online);
+	--accent-warning: var(--status-idle);
+	--accent-danger: var(--status-dnd);
+	--accent-info: var(--text-link);
+
+	/* --- Status and text extras --- */
+	--status-warning: var(--status-idle);
+	--text-warning: hsl(40, calc(80% * var(--saturation-factor)), 64%);
+	--text-on-dark: hsl(216, 40%, 98.5%);
+	--text-selection: hsla(222, calc(85% * var(--saturation-factor)), 65%, 0.34);
+
+	/* --- Borders and focus --- */
+	--border-color: hsla(25, calc(12% * var(--saturation-factor)), 60%, 0.22);
+	--border-color-hover: hsla(25, calc(12% * var(--saturation-factor)), 60%, 0.34);
+	--border-color-focus: hsla(222, calc(85% * var(--saturation-factor)), 78%, 0.6);
+	--focus-primary: hsl(40, calc(85% * var(--saturation-factor)), 62%);
+	--theme-border: transparent;
+	--theme-border-width: 0px;
+
+	/* --- Mentions and highlights: ochre marks people, cobalt marks links --- */
+	--markup-mention-text: hsl(40, calc(85% * var(--saturation-factor)), 70%);
+	--markup-mention-fill: color-mix(in srgb, hsl(40, calc(80% * var(--saturation-factor)), 58%) 18%, transparent);
+	--markup-mention-border: hsla(40, calc(80% * var(--saturation-factor)), 58%, 0.35);
+	--markup-everyone-text: hsl(285, calc(40% * var(--saturation-factor)), 78%);
+	--markup-everyone-fill: color-mix(in srgb, hsl(285, calc(40% * var(--saturation-factor)), 70%) 18%, transparent);
+	--markup-everyone-border: hsla(285, calc(40% * var(--saturation-factor)), 70%, 0.35);
+	--markup-here-text: hsl(155, calc(45% * var(--saturation-factor)), 68%);
+	--markup-here-fill: color-mix(in srgb, hsl(155, calc(45% * var(--saturation-factor)), 55%) 18%, transparent);
+	--markup-here-border: hsla(155, calc(45% * var(--saturation-factor)), 55%, 0.35);
+	--markup-jump-link-text: var(--text-link);
+	--markup-jump-link-fill: color-mix(in srgb, var(--text-link) 12%, transparent);
+	--markup-jump-link-hover-fill: color-mix(in srgb, var(--text-link) 20%, transparent);
+	--markup-interactive-hover-text: var(--text-link);
+	--markup-interactive-hover-fill: color-mix(in srgb, var(--text-link) 16%, transparent);
+	--message-mention-color: hsl(40, calc(75% * var(--saturation-factor)), 56%);
+	--message-mention-bg: hsla(40, calc(75% * var(--saturation-factor)), 56%, 0.1);
+	--message-mention-bg-hover: hsla(40, calc(75% * var(--saturation-factor)), 56%, 0.14);
+	--message-reply-color: hsl(222, calc(85% * var(--saturation-factor)), 74%);
+	--message-reply-bg: hsla(222, calc(85% * var(--saturation-factor)), 74%, 0.1);
+	--message-timestamp-color: var(--text-primary-muted);
+
+	/* --- Alerts: one pigment each --- */
+	--alert-note-color: hsl(222, calc(85% * var(--saturation-factor)), 78%);
+	--alert-tip-color: hsl(155, calc(45% * var(--saturation-factor)), 58%);
+	--alert-important-color: hsl(285, calc(35% * var(--saturation-factor)), 74%);
+	--alert-warning-color: hsl(40, calc(80% * var(--saturation-factor)), 62%);
+	--alert-caution-color: hsl(8, calc(75% * var(--saturation-factor)), 72%);
+
+	/* --- Interactive icons --- */
+	--interactive-muted: hsl(216, calc(9% * var(--saturation-factor)), 64%);
+	--interactive-active: hsl(216, calc(40% * var(--saturation-factor)), 96%);
+
+	/* --- Surface roles --- */
+	--surface-interactive-hover-bg: var(--background-modifier-hover);
+	--surface-interactive-selected-bg: var(--background-modifier-selected);
+	--surface-interactive-selected-color: var(--text-primary);
+	--composer-surface-color: var(--background-secondary-lighter);
+	--form-surface-background: var(--background-tertiary);
+	--guild-badge-surface: var(--background-secondary);
+	--guilds-layout-item-bg: var(--guild-list-foreground);
+	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 30%, transparent);
+	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 55%, transparent);
+	--panel-control-bg: color-mix(in srgb, var(--background-secondary-alt) 90%, hsl(20, calc(16% * var(--saturation-factor)), 3%) 10%);
+	--panel-control-border: hsla(25, calc(20% * var(--saturation-factor)), 65%, 0.35);
+	--panel-control-divider: hsla(25, calc(15% * var(--saturation-factor)), 55%, 0.3);
+	--panel-control-highlight: hsla(30, 30%, 96%, 0.04);
+	--user-area-divider-color: color-mix(in srgb, var(--background-modifier-hover) 70%, transparent);
+	--message-preview-card-background: hsla(30, 30%, 96%, 0.025);
+	--message-preview-card-border: hsla(30, 30%, 96%, 0.08);
+	--message-preview-card-divider: hsla(30, 30%, 96%, 0.05);
+
+	/* --- Premium --- */
+	--plutonium: var(--brand-primary);
+	--plutonium-hover: var(--brand-secondary);
+	--plutonium-text: var(--text-on-brand-primary);
+	--plutonium-icon: hsl(40, calc(80% * var(--saturation-factor)), 58%);
+	--invite-verified-icon-color: var(--text-on-brand-primary);
+
+	/* --- Legacy aliases --- */
+	--bg-primary: var(--background-primary);
+	--bg-secondary: var(--background-secondary);
+	--bg-tertiary: var(--background-tertiary);
+	--bg-hover: var(--background-modifier-hover);
+	--bg-active: var(--background-modifier-selected);
+}
+
+:root.theme-light {
+
+	/* ===== TIER 1 ===== */
+
+	/* --- Surfaces: glaze white, hue 216 --- */
+	--background-primary: hsl(216, calc(40% * var(--saturation-factor)), 98.6%);
+	--background-secondary: hsl(216, calc(30% * var(--saturation-factor)), 93%);
+	--background-secondary-lighter: hsl(216, calc(34% * var(--saturation-factor)), 95.5%);
+	--background-secondary-alt: hsl(216, calc(28% * var(--saturation-factor)), 91%);
+	--background-tertiary: hsl(216, calc(26% * var(--saturation-factor)), 88.5%);
+	--guild-list-foreground: hsl(216, calc(26% * var(--saturation-factor)), 88%);
+	--background-header-secondary: hsl(216, calc(24% * var(--saturation-factor)), 86.5%);
+	--background-textarea: hsl(216, calc(40% * var(--saturation-factor)), 97%);
+	--background-channel-header: hsl(216, calc(26% * var(--saturation-factor)), 89.5%);
+	--background-header-primary: hsl(216, calc(24% * var(--saturation-factor)), 86.5%);
+	--background-header-primary-hover: hsl(216, calc(22% * var(--saturation-factor)), 84%);
+
+	/* --- Text: cobalt ink --- */
+	--text-primary: hsl(224, calc(50% * var(--saturation-factor)), 13%);
+	--text-chat: hsl(224, calc(38% * var(--saturation-factor)), 18%);
+	--text-secondary: hsl(222, calc(26% * var(--saturation-factor)), 28%);
+	--text-primary-muted: hsl(220, calc(18% * var(--saturation-factor)), 34%);
+	--text-chat-muted: hsl(220, calc(18% * var(--saturation-factor)), 34%);
+	--text-tertiary: hsl(220, calc(14% * var(--saturation-factor)), 34%);
+	--text-tertiary-secondary: hsl(220, calc(13% * var(--saturation-factor)), 34%);
+	--text-tertiary-muted: hsl(220, calc(12% * var(--saturation-factor)), 34%);
+
+	/* --- Brand: cobalt --- */
+	--brand-primary: hsl(224, calc(62% * var(--saturation-factor)), 38%);
+	--brand-secondary: hsl(224, calc(64% * var(--saturation-factor)), 31%);
+	--brand-primary-light: hsl(222, calc(70% * var(--saturation-factor)), 88%);
+	--brand-primary-foreground: hsl(224, calc(62% * var(--saturation-factor)), 36%);
+	--brand-primary-fill: hsl(216, 40%, 98.6%);
+	--brand-primary-light-fill: hsl(224, calc(50% * var(--saturation-factor)), 14%);
+	--brand-primary-shade: hsl(0, 0%, 0%);
+	--text-on-brand-primary: hsl(216, 40%, 98.6%);
+	--text-on-brand-primary-light: hsl(224, calc(50% * var(--saturation-factor)), 14%);
+
+	/* --- Link and accent hues --- */
+	--text-link: hsl(222, calc(70% * var(--saturation-factor)), 37%);
+	--accent-purple: hsl(285, calc(32% * var(--saturation-factor)), 40%);
+
+	/* --- Status --- */
+	--status-online: hsl(156, calc(60% * var(--saturation-factor)), 29%);
+	--status-idle: hsl(36, calc(85% * var(--saturation-factor)), 36%);
+	--status-dnd: hsl(6, calc(62% * var(--saturation-factor)), 45%);
+	--status-offline: hsl(216, calc(8% * var(--saturation-factor)), 46%);
+	--status-danger: hsl(6, calc(62% * var(--saturation-factor)), 38%);
+
+	/* --- Typography --- */
+	--font-sans-primary: 'Atkinson Hyperlegible Next';
+	--font-sans: 'Atkinson Hyperlegible Next', 'Fluxer Sans', 'Fluxer Sans Arabic', 'Fluxer Sans Hebrew', 'Fluxer Sans Devanagari', 'Fluxer Sans Thai Looped', 'Fluxer Sans SC', 'Fluxer Sans TC', 'Fluxer Sans JP', 'Fluxer Sans KR', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', var(--font-fallback-sans), sans-serif;
+	--font-mono: 'Atkinson Hyperlegible Mono', 'Fluxer Mono', 'Menlo', 'Monaco', 'Courier New', var(--font-fallback-mono), monospace;
+
+	/* ===== TIER 2 ===== */
+
+	/* --- Overlays: cobalt ink on glaze --- */
+	--background-modifier-hover: hsla(224, calc(40% * var(--saturation-factor)), 20%, 0.05);
+	--background-modifier-selected: hsla(224, calc(40% * var(--saturation-factor)), 20%, 0.09);
+	--background-modifier-accent: hsla(220, calc(20% * var(--saturation-factor)), 35%, 0.2);
+	--background-modifier-accent-focus: hsla(220, calc(20% * var(--saturation-factor)), 35%, 0.3);
+
+	/* --- Brand, derived --- */
+	--brand-primary-pressed: color-mix(in srgb, var(--brand-primary) 88%, var(--brand-primary-shade));
+	--brand-tint: color-mix(in srgb, var(--brand-primary) 12%, var(--background-primary) 88%);
+	--brand-tint-hover: color-mix(in srgb, var(--brand-primary) 18%, var(--background-primary) 82%);
+	--brand-tint-border: color-mix(in srgb, var(--brand-primary) 45%, transparent 55%);
+	--text-on-brand-tint: var(--brand-primary);
+
+	/* --- Accent aliases --- */
+	--accent-primary: var(--brand-primary);
+	--accent-success: var(--status-online);
+	--accent-warning: var(--status-idle);
+	--accent-danger: var(--status-dnd);
+	--accent-info: var(--text-link);
+
+	/* --- Status and text extras --- */
+	--status-warning: var(--status-idle);
+	--text-warning: hsl(34, calc(90% * var(--saturation-factor)), 25%);
+	--text-on-dark: hsl(216, 40%, 98.6%);
+	--text-selection: hsla(224, calc(70% * var(--saturation-factor)), 50%, 0.2);
+
+	/* --- Borders and focus --- */
+	--border-color: hsla(220, calc(20% * var(--saturation-factor)), 35%, 0.18);
+	--border-color-hover: hsla(220, calc(20% * var(--saturation-factor)), 35%, 0.28);
+	--border-color-focus: hsla(224, calc(62% * var(--saturation-factor)), 38%, 0.85);
+	--focus-primary: hsl(34, calc(90% * var(--saturation-factor)), 32%);
+	--theme-border: transparent;
+	--theme-border-width: 0px;
+
+	/* --- Mentions and highlights --- */
+	--markup-mention-text: hsl(34, calc(90% * var(--saturation-factor)), 24%);
+	--markup-mention-fill: color-mix(in srgb, hsl(40, calc(85% * var(--saturation-factor)), 50%) 20%, transparent);
+	--markup-mention-border: hsla(38, calc(85% * var(--saturation-factor)), 40%, 0.4);
+	--markup-everyone-text: hsl(285, calc(35% * var(--saturation-factor)), 34%);
+	--markup-everyone-fill: color-mix(in srgb, hsl(285, calc(35% * var(--saturation-factor)), 45%) 12%, transparent);
+	--markup-everyone-border: hsla(285, calc(35% * var(--saturation-factor)), 45%, 0.4);
+	--markup-here-text: hsl(156, calc(60% * var(--saturation-factor)), 24%);
+	--markup-here-fill: color-mix(in srgb, hsl(156, calc(60% * var(--saturation-factor)), 35%) 12%, transparent);
+	--markup-here-border: hsla(156, calc(60% * var(--saturation-factor)), 35%, 0.4);
+	--markup-jump-link-text: var(--text-link);
+	--markup-jump-link-fill: color-mix(in srgb, var(--text-link) 8%, transparent);
+	--markup-jump-link-hover-fill: color-mix(in srgb, var(--text-link) 16%, transparent);
+	--markup-interactive-hover-text: var(--text-link);
+	--markup-interactive-hover-fill: color-mix(in srgb, var(--text-link) 16%, transparent);
+	--message-mention-color: hsl(36, calc(85% * var(--saturation-factor)), 36%);
+	--message-mention-bg: hsla(40, calc(85% * var(--saturation-factor)), 50%, 0.12);
+	--message-mention-bg-hover: hsla(40, calc(85% * var(--saturation-factor)), 50%, 0.18);
+	--message-reply-color: hsl(224, calc(62% * var(--saturation-factor)), 38%);
+	--message-reply-bg: hsla(224, calc(62% * var(--saturation-factor)), 50%, 0.08);
+	--message-timestamp-color: var(--text-primary-muted);
+
+	/* --- Alerts --- */
+	--alert-note-color: hsl(224, calc(62% * var(--saturation-factor)), 38%);
+	--alert-tip-color: hsl(156, calc(60% * var(--saturation-factor)), 24%);
+	--alert-important-color: hsl(285, calc(35% * var(--saturation-factor)), 38%);
+	--alert-warning-color: hsl(34, calc(90% * var(--saturation-factor)), 26%);
+	--alert-caution-color: hsl(6, calc(62% * var(--saturation-factor)), 37%);
+
+	/* --- Interactive icons --- */
+	--interactive-muted: hsl(220, calc(12% * var(--saturation-factor)), 42%);
+	--interactive-active: hsl(224, calc(50% * var(--saturation-factor)), 13%);
+
+	/* --- Surface roles --- */
+	--surface-interactive-hover-bg: var(--background-modifier-hover);
+	--surface-interactive-selected-bg: var(--background-modifier-selected);
+	--surface-interactive-selected-color: var(--text-primary);
+	--composer-surface-color: var(--background-secondary-lighter);
+	--form-surface-background: var(--background-primary);
+	--guild-badge-surface: var(--background-secondary);
+	--guilds-layout-item-bg: color-mix(in srgb, var(--guild-list-foreground) 72%, var(--background-primary) 28%);
+	--floating-surface-ring-color: color-mix(in srgb, var(--background-modifier-accent) 30%, transparent);
+	--floating-surface-ring-color-strong: color-mix(in srgb, var(--background-modifier-accent) 55%, transparent);
+	--panel-control-bg: color-mix(in srgb, var(--background-secondary) 65%, hsl(0, 0%, 100%) 35%);
+	--panel-control-border: hsla(220, calc(25% * var(--saturation-factor)), 40%, 0.28);
+	--panel-control-divider: hsla(220, calc(30% * var(--saturation-factor)), 35%, 0.2);
+	--panel-control-highlight: hsla(0, 0%, 100%, 0.65);
+	--user-area-divider-color: hsla(220, calc(20% * var(--saturation-factor)), 35%, 0.2);
+	--message-preview-card-background: hsl(216, 40%, 99.5%);
+	--message-preview-card-border: hsla(224, 40%, 20%, 0.08);
+	--message-preview-card-divider: hsla(224, 40%, 20%, 0.06);
+
+	/* --- Premium --- */
+	--plutonium: var(--brand-primary);
+	--plutonium-hover: var(--brand-secondary);
+	--plutonium-text: var(--text-on-brand-primary);
+	--plutonium-icon: hsl(36, calc(85% * var(--saturation-factor)), 36%);
+	--invite-verified-icon-color: var(--brand-primary);
+
+	/* --- Legacy aliases --- */
+	--bg-primary: var(--background-primary);
+	--bg-secondary: var(--background-secondary);
+	--bg-tertiary: var(--background-tertiary);
+	--bg-hover: var(--background-modifier-hover);
+	--bg-active: var(--background-modifier-selected);
+}
+
+/* ===== TIER 3 extras (outside the manifest) ===== */
+
+/* Voice call view: fired clay instead of neutral near-black, in both bases. (0,2,0) beats the voice chunk. */
+:root:root {
+	--voice-surface-0: hsl(20, 16%, 5%);
+	--voice-surface-1: hsl(20, 14%, 8%);
+	--voice-surface-2: hsl(20, 13%, 11%);
+	--voice-surface-3: hsl(20, 12%, 14%);
+	--voice-surface-4: hsl(20, 11%, 17%);
+	--voice-text-strong: hsl(216, 40%, 98.5%);
+	--voice-text-muted: hsla(216, 40%, 96%, 0.76);
+}
+
+/* High contrast request: the app's own block is overridden by color-system.css (token-schema.md 6). */
+@media (prefers-contrast: more) {
+	:root {
+		--text-secondary: hsl(216, 30%, 94%);
+		--text-primary-muted: hsl(216, 20%, 88%);
+		--text-tertiary: hsl(216, 16%, 84%);
+		--border-color: hsla(25, 15%, 75%, 0.5);
+	}
+	:root.theme-light {
+		--text-secondary: hsl(224, 45%, 16%);
+		--text-primary-muted: hsl(224, 35%, 22%);
+		--text-tertiary: hsl(224, 30%, 25%);
+		--border-color: hsla(224, 30%, 25%, 0.5);
+	}
+}
+
+/* Links in message text are underlined, because cobalt is close to body text in lightness. The
+ * accessibility setting sets the same value inline when on and removes it when off, so this holds either way. */
+:root {
+	--link-decoration: underline;
+}
+
+/* Danger fills with white labels (DANGER nagbar, unread and mention badges, delete/revoke hovers) keep the
+ * deep almagre. Custom properties resolve on the element, so the nagbar's inline var(--status-danger) picks
+ * this up too. Class names are matched as "File.module__class___", which survives rebuilds. */
+:root {
+	--tt-danger-fill: hsl(8, calc(66% * var(--saturation-factor)), 49%);
+}
+:root.theme-light {
+	--tt-danger-fill: hsl(6, calc(62% * var(--saturation-factor)), 38%);
+}
+[data-flx="app.nagbar.nagbar"],
+[data-flx$="-nagbar.nagbar"],
+[class*="MentionBadge.module__badge"],
+[class*="ChannelDivider.module__unreadBadge___"],
+[class*="DirectMessageList.module__mobileAddFriendBadge___"],
+[class*="EmojiListItem.module__deleteButton___"],
+[class*="StickerGridItem.module__deleteButton___"],
+[class*="InviteListItem.module__revokeButton___"],
+[class*="GuildsLayout.module__unavailableBadge___"],
+[class*="AccountSwitcherTile.module__expiredBadge___"],
+[class*="AuthorizeIPPage.module__iconCircleError___"],
+[class*="VerifyEmailPage.module__iconCircleError___"] {
+	--status-danger: var(--tt-danger-fill);
+}

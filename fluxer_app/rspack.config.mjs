@@ -581,7 +581,13 @@ export default () => {
 				},
 				{
 					test: /\.css$/,
+					resourceQuery: /raw/,
+					type: 'asset/source',
+				},
+				{
+					test: /\.css$/,
 					exclude: /\.module\.css$/,
+					resourceQuery: {not: [/raw/]},
 					use: [{loader: 'postcss-loader'}],
 					type: 'css',
 				},
