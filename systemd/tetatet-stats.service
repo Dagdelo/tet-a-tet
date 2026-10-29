@@ -1,0 +1,8 @@
+[Unit]
+Description=tetatet weekly memory snapshot (bin/stats.sh)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/fluxer-tetatet/bin/stats.sh
+TimeoutStartSec=120

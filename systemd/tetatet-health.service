@@ -1,0 +1,8 @@
+[Unit]
+Description=tetatet health checks (bin/health.sh)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/fluxer-tetatet/bin/health.sh
+TimeoutStartSec=120
