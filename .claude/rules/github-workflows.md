@@ -14,3 +14,4 @@ paths:
 - Upstream workflows stay deleted. Don't restore them. They need fluxerapp secrets and spend this private repo's Actions minutes.
 - Images are built only in `release.yaml`, once per release. `deploy.yaml` deploys by digest and must never build.
 - Nothing in CI may hold SSH keys or credentials for the VPS. Deploys go through GitHub deployments that the VPS pulls.
+- GitHub artifact attestations (`actions/attest-build-provenance`) are unavailable for private repos owned by a personal account. The provenance record comes from BuildKit (`provenance: mode=min`) instead.

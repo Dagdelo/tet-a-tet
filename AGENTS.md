@@ -40,7 +40,7 @@ These instructions apply to every agent (Claude Code, Codex, OpenCode, Copilot) 
 Versions are SemVer tags `vX.Y.Z`, computed from first-parent commits on `main` since the last tag: a breaking change bumps major, `feat` and upstream syncs bump minor, `fix`, `perf` and `revert` bump patch. `docs`, `ci`, `chore`, `refactor`, `test` and `build` don't trigger a release.
 
 1. After every merge, `release-prepare.yaml` opens or updates the PR `chore(release): vX.Y.Z` (`tetatet/VERSION` and `CHANGELOG.md`).
-2. The operator merges it. `release.yaml` builds the image once, pushes `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` with provenance, tags `vX.Y.Z`, publishes the GitHub Release and deploys to UAT.
+2. The operator merges it. `release.yaml` builds the image once, pushes `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` with a BuildKit provenance record, tags `vX.Y.Z`, publishes the GitHub Release and deploys to UAT.
 3. The operator checks UAT, then runs `gh workflow run deploy.yaml -f environment=prod -f version=vX.Y.Z`. Rollback is the same command with the previous version.
 4. When prod reports success, `changelog.yaml` publishes the notes to https://tetatet.app.br/changelog.
 

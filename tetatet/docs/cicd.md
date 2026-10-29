@@ -20,7 +20,7 @@ feat/x ──PR──> main ──> release-prepare opens "chore(release): vX.Y.
 |---|---|---|
 | `ci.yaml` | PR to `main` | `pr-title` (conventional commit), `typecheck`, `test`. Docs-only PRs skip the slow two. All three are required checks |
 | `release-prepare.yaml` | Push to `main`, manual | Runs `tetatet/scripts/release.py`, keeps the release PR on `release/next` up to date |
-| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with provenance, creates the tag and GitHub Release, calls `deploy.yaml` for UAT |
+| `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, calls `deploy.yaml` for UAT |
 | `deploy.yaml` | Called by `release.yaml` for UAT; manual for prod and rollbacks | Resolves the release digest and records a GitHub deployment (task `tetatet-vps`) for the VPS to apply |
 | `changelog.yaml` | A successful prod deployment status | Sends the release notes to the site Worker |
 

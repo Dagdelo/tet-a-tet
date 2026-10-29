@@ -19,6 +19,7 @@ concurrency:
 
 jobs:
   meta:
+    if: "startsWith(github.event.head_commit.message, 'chore(release): v')"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -53,8 +54,6 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
-      attestations: write
     outputs:
       digest: ${{ steps.b.outputs.digest }}
     steps:
@@ -107,11 +106,6 @@ jobs:
           DOCKER_BUILD_RECORD_UPLOAD: false
       - if: always()
         run: df -h /
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        with:
-          subject-name: ${{ needs.meta.outputs.image }}
-          subject-digest: ${{ steps.b.outputs.digest }}
-          push-to-registry: true
 
   publish:
     name: tag and publish GitHub release
@@ -136,7 +130,7 @@ jobs:
             echo
             echo "- \`$REF\`"
             echo "- Fluxer build version \`$BUILD_VERSION\`, source \`$GITHUB_SHA\`"
-            echo "- Verify: \`gh attestation verify oci://$REF -R $GITHUB_REPOSITORY\`"
+            echo "- Provenance: BuildKit record attached to the image (\`docker buildx imagetools inspect $REF --format '{{json .Provenance}}'\`)"
           } >> notes.md
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
