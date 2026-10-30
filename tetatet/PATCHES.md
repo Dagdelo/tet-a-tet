@@ -35,3 +35,4 @@ Every upstream file we change, why, and what to do with it on an upstream sync. 
 | `fluxer_app/vitest.config.ts` (new) | Runs `src/**/*.test.ts`; lets the bundled theme CSS through, which vitest otherwise blanks | If upstream adds a vitest config for the app, merge ours into it |
 | `.gitignore` | Upstream ignores `AGENTS.md`, `CLAUDE.md` and `.claude/`; we track them, plus `.claude/rules/` and the `.claude/skills` link, for agents working in this repo | Keep our lines; take any new upstream ignores |
 | `.github/pull_request_template.md` | Replaced with our template (checks, upstream files touched, migrations and config) | Keep ours |
+| `fluxer_desktop/native/webauthn/Cargo.lock` | `libz-sys` 1.1.29 to 1.1.31 for RUSTSEC-2026-0418 (the build script printed the build environment) | Drop ours if upstream already has 1.1.31 or newer; otherwise keep the bump |
