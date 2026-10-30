@@ -15,6 +15,7 @@ import {
 } from '@app/features/i18n/utils/CommonMessageDescriptors';
 import Favorites from '@app/features/messaging/state/Favorites';
 import {goBackOr} from '@app/features/platform/components/router/NavigationAdapter';
+import {WatchPartyPanel} from '@app/features/tetatet/watch_party/WatchPartyPanel';
 import {BottomSheet} from '@app/features/ui/bottom_sheet/BottomSheet';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
@@ -609,6 +610,10 @@ const VoiceCallViewInner = observer(
 						</div>
 					</NativeDragRegion>
 					<div className={mainContentClassName} data-flx="voice.voice-call-view.voice-call-view-inner.div--5">
+						<WatchPartyPanel
+							channel={channel}
+							data-flx="voice.voice-call-view.voice-call-view-inner.watch-party-panel"
+						/>
 						{hasRenderableTiles ? (
 							<VoiceCallLayoutContent
 								channel={channel}

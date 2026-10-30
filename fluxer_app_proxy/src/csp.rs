@@ -98,6 +98,7 @@ pub struct RuntimeCspSources {
 const FRAME_SOURCES: &[&str] = &[
     "https://www.youtube.com/embed/",
     "https://www.youtube.com/s/player/",
+    "https://www.youtube-nocookie.com/embed/",
 ];
 
 const IMAGE_SOURCES: &[&str] = &[
@@ -117,7 +118,11 @@ const MEDIA_SOURCES: &[&str] = &[
     "https://fluxer.media",
 ];
 
-const SCRIPT_SOURCES: &[&str] = &["https://*.fluxer.app"];
+const SCRIPT_SOURCES: &[&str] = &[
+    "https://*.fluxer.app",
+    "https://www.youtube.com/iframe_api",
+    "https://www.youtube.com/s/player/",
+];
 
 const STYLE_SOURCES: &[&str] = &[
     "https://*.fluxer.app",
@@ -521,5 +526,31 @@ mod tests {
                 .unwrap()
                 .contains("example.test")
         );
+    }
+
+    #[test]
+    fn the_spa_policy_allows_the_youtube_iframe_api_and_nothing_wider() {
+        let policy = CompiledCspPolicy::compile(default_csp_config(), &runtime_sources()).unwrap();
+        let headers = policy.spa_headers(&[hash_of("boot()")], &[], &InstanceCspSources::default());
+        let header = headers.enforced.to_str().unwrap();
+        let directive = |name: &str| {
+            header
+                .split("; ")
+                .find(|directive| directive.starts_with(&format!("{name} ")))
+                .unwrap()
+                .split(' ')
+                .collect::<Vec<_>>()
+        };
+        let script = directive("script-src");
+        assert!(script.contains(&"https://www.youtube.com/iframe_api"));
+        assert!(script.contains(&"https://www.youtube.com/s/player/"));
+        assert!(directive("frame-src").contains(&"https://www.youtube-nocookie.com/embed/"));
+        for source in header
+            .split("; ")
+            .flat_map(|directive| directive.split(' '))
+        {
+            assert_ne!(source, "https://www.youtube.com");
+            assert_ne!(source, "https://www.youtube-nocookie.com");
+        }
     }
 }

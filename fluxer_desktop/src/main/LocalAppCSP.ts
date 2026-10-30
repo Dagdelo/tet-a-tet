@@ -7,6 +7,7 @@ const DESKTOP_CEILING_MEDIA_SOURCES: ReadonlyArray<string> = Object.freeze(['htt
 const FRAME_SOURCES: ReadonlyArray<string> = Object.freeze([
 	'https://www.youtube.com/embed/',
 	'https://www.youtube.com/s/player/',
+	'https://www.youtube-nocookie.com/embed/',
 ]);
 
 const IMAGE_SOURCES: ReadonlyArray<string> = Object.freeze([
@@ -24,7 +25,11 @@ const MEDIA_SOURCES: ReadonlyArray<string> = Object.freeze([
 	'https://fluxer.media',
 ]);
 
-const SCRIPT_SOURCES: ReadonlyArray<string> = Object.freeze(['https://*.fluxer.app']);
+const SCRIPT_SOURCES: ReadonlyArray<string> = Object.freeze([
+	'https://*.fluxer.app',
+	'https://www.youtube.com/iframe_api',
+	'https://www.youtube.com/s/player/',
+]);
 
 const STYLE_SOURCES: ReadonlyArray<string> = Object.freeze([
 	'https://*.fluxer.app',

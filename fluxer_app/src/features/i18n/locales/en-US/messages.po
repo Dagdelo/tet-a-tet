@@ -4079,6 +4079,11 @@ msgstr "After date"
 msgid "After your account is deleted, you will not be able to delete the messages you sent"
 msgstr "After your account is deleted, you will not be able to delete the messages you sent"
 
+#. Button that accepts the YouTube terms and loads the player.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Agree and continue"
+msgstr "Agree and continue"
+
 #. US state name, shown next to the country name in the mature content gate.
 #: src/features/user/utils/UserGeo.ts
 msgctxt "us-state"
@@ -7391,8 +7396,10 @@ msgstr "Center"
 msgid "Centered"
 msgstr "Centered"
 
+#. Button that switches the watch party to the pasted video.
 #. Link on the setup wizard review screen that goes back to one answer.
 #: src/features/app/components/setup/SetupReviewStep.tsx
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Change"
 msgstr "Change"
 
@@ -7573,6 +7580,11 @@ msgstr "Change username"
 #: src/features/user/components/modals/FluxerTagChangeModal.tsx
 msgid "Change username form"
 msgstr "Change username form"
+
+#. Host button and modal title for switching the watch party to another video.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Change video"
+msgstr "Change video"
 
 #. Permission description in the role/permission editor for the Set Voice Region permission at community scope. The region is the geographic location of the voice server.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -10710,6 +10722,11 @@ msgstr "Could not download your data export"
 #: src/features/app/components/setup/SelfHostedSetupWizardGate.tsx
 msgid "Could not load the instance configuration. Try reloading the page."
 msgstr "Could not load the instance configuration. Try reloading the page."
+
+#. Shown when the YouTube player script fails to load.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Could not load the YouTube player."
+msgstr "Could not load the YouTube player."
 
 #: src/features/auth/flow/AuthRouteLoadError.tsx
 #: src/features/auth/flow/AuthRuntimeTargetBoundary.tsx
@@ -15155,6 +15172,11 @@ msgstr "Encoder preference for new screen shares."
 msgid "Encryption"
 msgstr "Encryption"
 
+#. Host button that ends the watch party for everyone.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "End"
+msgstr "End"
+
 #: src/features/input/utils/KeybindUtils.ts
 msgctxt "keyboard-key-name"
 msgid "End"
@@ -18093,6 +18115,11 @@ msgstr "Go to third community"
 msgid "Google Lens"
 msgstr "Google Lens"
 
+#. Link to the Google Privacy Policy. Keep the name of the document.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Google Privacy Policy"
+msgstr "Google Privacy Policy"
+
 #. Primary button label after reading that the Privacy policy changed. People never agree to the Privacy policy, they only read it.
 #: src/features/auth/components/modals/TermsAcceptanceModal.tsx
 msgid "Got it"
@@ -18779,6 +18806,11 @@ msgstr "Home screen"
 #: src/features/connection/components/modals/AddConnectionModal.tsx
 msgid "Host"
 msgstr "Host"
+
+#. Shows who controls the watch party. {name} is a display name.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Hosted by {name}"
+msgstr "Hosted by {name}"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/KeybindsIndex.ts
@@ -20271,8 +20303,10 @@ msgid "Jitter:"
 msgstr "Jitter:"
 
 #. Button that joins the community the person is previewing.
+#. Button that starts playback in sync with the watch party host.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/guild/components/visits/GuildPreviewNagbar.tsx
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 #: src/features/user/components/settings_utils/section_registry/AppearanceSections.ts
 msgid "Join"
 msgstr "Join"
@@ -21567,6 +21601,11 @@ msgstr "Low"
 #: src/features/voice/utils/VoiceMessageDescriptors.ts
 msgid "Lower latency."
 msgstr "Lower latency."
+
+#. Toggle that turns the video volume down while someone else in the call speaks.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Lower the video while others talk"
+msgstr "Lower the video while others talk"
 
 #. Country name. EU member state in the illegal-content report country dropdown.
 #: src/features/moderation/components/report/OptionDescriptors.ts
@@ -24787,6 +24826,11 @@ msgstr "Nobody can open or write personal notes."
 msgid "Nobody can sign up on their own. You make registration links in the admin panel and send them to people."
 msgstr "Nobody can sign up on their own. You make registration links in the admin panel and send them to people."
 
+#. Shown in the pass control list when no one else has pressed Join.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Nobody else has joined yet."
+msgstr "Nobody else has joined yet."
+
 #. Empty-state text in the channel and chat message reactions sheet.
 #: src/features/channel/components/MessageReactionsSheet.tsx
 msgid "Nobody has reacted with this yet."
@@ -26017,6 +26061,16 @@ msgstr "Open the account switcher"
 msgid "Open the admin panel"
 msgstr "Open the admin panel"
 
+#. Button in the small call view that opens the full call view, where the watch party player is.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Open the call view to watch"
+msgstr "Open the call view to watch"
+
+#. Toast when a watch party is running but the player is not on screen.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Open the call view to watch."
+msgstr "Open the call view to watch."
+
 #. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
 #: src/features/input/state/input_keybind/shared.ts
 msgid "Open the context menu"
@@ -26354,6 +26408,11 @@ msgstr "OTP"
 msgid "Our <0>privacy policy</0> explains how we handle your data."
 msgstr "Our <0>privacy policy</0> explains how we handle your data."
 
+#. Link to the privacy policy of this chat service.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Our privacy policy"
+msgstr "Our privacy policy"
+
 #. Field label in the voice connection status popout. Shows WebRTC estimated available outgoing bandwidth.
 #: src/features/voice/components/voice_connection_status/shared.ts
 msgid "Outgoing capacity:"
@@ -26542,6 +26601,16 @@ msgstr "Partnered community"
 msgid "Pass canceled. We emailed you a receipt."
 msgstr "Pass canceled. We emailed you a receipt."
 
+#. Host button that hands control of the watch party to someone else.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Pass control"
+msgstr "Pass control"
+
+#. Accessible label for a button that makes {name} the watch party host.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Pass control to {name}"
+msgstr "Pass control to {name}"
+
 #. Toast after declining an Operator Pass someone offered you.
 #: src/features/premium/components/operator_pass/OperatorPassOfferModal.tsx
 msgid "Pass declined."
@@ -26693,6 +26762,11 @@ msgstr "Paste"
 #: src/features/guild/components/modals/add_guild_modal/TemplateImportForm.tsx
 msgid "Paste a {theOtherPlatform} template URL to import its structure into a new community."
 msgstr "Paste a {theOtherPlatform} template URL to import its structure into a new community."
+
+#. Error under the link field when the text is not a YouTube video link.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Paste a link to a YouTube video."
+msgstr "Paste a link to a YouTube video."
 
 #. Native macOS Edit menu item that pastes the clipboard contents using the formatting of the surrounding text. Imperative verb.
 #: src/features/platform/utils/DesktopLocaleBridge.ts
@@ -34016,6 +34090,11 @@ msgstr "Some files you're trying to upload exceed the maximum size limit of {max
 msgid "Some users can't be added"
 msgstr "Some users can't be added"
 
+#. Fallback display name when the watch party host is not a known user.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Someone"
+msgstr "Someone"
+
 #. Plutonium page hero subtitle for gifted members. date is a formatted calendar date.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Someone gifted you {premiumProductName}. Your perks stay active until {date}."
@@ -34538,6 +34617,8 @@ msgstr "Star animation"
 msgid "Starred channels"
 msgstr "Starred channels"
 
+#. Button that starts a watch party with the pasted video.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 #: src/features/user/components/modals/EmailChangeModal.tsx
 #: src/features/user/components/modals/PasswordChangeModal.tsx
 msgid "Start"
@@ -35596,6 +35677,11 @@ msgstr "Sync custom CSS?"
 msgid "Sync motion"
 msgstr "Sync motion"
 
+#. Button that jumps back to the watch party host position after pausing or seeking on your own.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Sync now"
+msgstr "Sync now"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Sync reduced motion"
@@ -36385,6 +36471,11 @@ msgstr "The override allowed {permissions}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogChannelMessages.ts
 msgid "The override denied {permissions}"
 msgstr "The override denied {permissions}"
+
+#. Player error when the video owner disabled embedding.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "The owner does not allow this video to be played here."
+msgstr "The owner does not allow this video to be played here."
 
 #: src/features/app/components/pages/NotFoundPage.tsx
 msgid "The page you're looking for doesn't exist or has been moved."
@@ -37776,6 +37867,16 @@ msgstr "This username is already taken"
 #: src/features/auth/flow/AuthRegisterFormCore.tsx
 msgid "This username is available"
 msgstr "This username is available"
+
+#. Player error for any other playback failure.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "This video cannot play here."
+msgstr "This video cannot play here."
+
+#. Player error for a removed, private or invalid video.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "This video is not available."
+msgstr "This video is not available."
 
 #. Body of the voice-channel-full modal.
 #: src/features/voice/components/alerts/VoiceChannelFullModal.tsx
@@ -41579,10 +41680,40 @@ msgstr "Washington"
 msgid "Watch"
 msgstr "Watch"
 
+#. Tooltip on the disabled watch party button when the call cannot carry watch party data.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch parties are not available in this call."
+msgstr "Watch parties are not available in this call."
+
+#. Tooltip on the disabled watch party button in a peer-to-peer voice call.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch parties need a server call and do not work in peer-to-peer calls."
+msgstr "Watch parties need a server call and do not work in peer-to-peer calls."
+
+#. Consent text shown once before the YouTube player loads for the first time.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch parties use YouTube API Services. By continuing, you agree to the YouTube Terms of Service. When the player loads, Google receives your IP address and information about your device, as described in the Google Privacy Policy and our privacy policy."
+msgstr "Watch parties use YouTube API Services. By continuing, you agree to the YouTube Terms of Service. When the player loads, Google receives your IP address and information about your device, as described in the Google Privacy Policy and our privacy policy."
+
+#. Accessible name of the panel that holds the watch party player and controls.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch party"
+msgstr "Watch party"
+
+#. Notice in the small call view while a watch party runs and its player is not on screen.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch party in progress"
+msgstr "Watch party in progress"
+
 #. Voice action label that starts watching a remote screen share.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "Watch stream"
 msgstr "Watch stream"
+
+#. Voice call button and modal title that starts a YouTube watch party everyone in the call can join.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch together"
+msgstr "Watch together"
 
 #. Short label in the user settings voice activity card. Keep it concise.
 #: src/features/user/components/profile/VoiceActivityCard.tsx
@@ -42614,6 +42745,11 @@ msgstr "You are now a developer!"
 #: src/features/app/components/dialogs/components/plutonium/hooks/useCheckoutActions.tsx
 msgid "You are now navigating to {paymentProviderName} to complete the payment. Return to {productName} once you've completed it."
 msgstr "You are now navigating to {paymentProviderName} to complete the payment. Return to {productName} once you've completed it."
+
+#. Shown to the person who controls the watch party.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "You are the host"
+msgstr "You are the host"
 
 #. Session-dismissible nagbar identifying a non-stable official desktop app build. {releaseChannel} is development, staging, or canary. {productName} is the fixed official desktop product name, not the active instance name.
 #: src/features/app/components/layout/app_layout/nagbars/BuildEnvironmentNagbar.tsx
@@ -44131,10 +44267,30 @@ msgstr "Your video encoder stopped encoding frames, so your screen share was sto
 msgid "YouTube Data API key"
 msgstr "YouTube Data API key"
 
+#. Label for the field where the user pastes a YouTube video link.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "YouTube link"
+msgstr "YouTube link"
+
 #. Review row label for YouTube link previews.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
 msgid "YouTube previews"
 msgstr "YouTube previews"
+
+#. Player error when YouTube rejects the player because of a missing referrer.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "YouTube refused to play this video in this app."
+msgstr "YouTube refused to play this video in this app."
+
+#. Link to the YouTube Terms of Service. Keep the name of the document.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "YouTube Terms of Service"
+msgstr "YouTube Terms of Service"
+
+#. Accessible name of the embedded watch party player.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "YouTube video player"
+msgstr "YouTube video player"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AccountSecuritySections.ts

@@ -9,9 +9,12 @@ const REFERER_REQUEST_HEADER = 'Referer';
 const REFERER_HEADER_NAME_LOWERCASE = 'referer';
 const YOUTUBE_EMBED_FRAME_ORIGIN = 'https://www.youtube.com';
 const YOUTUBE_EMBED_FRAME_PATH_PREFIX = '/embed/';
+const YOUTUBE_NOCOOKIE_EMBED_FRAME_ORIGIN = 'https://www.youtube-nocookie.com';
+const TETATET_EMBED_FRAME_REFERRER = 'https://chat.tetatet.app.br/';
 const DESKTOP_RUNTIME_SECURITY_REQUEST_URL_PATTERNS = [
 	`${DESKTOP_APP_SCHEME}://*/*`,
 	`${YOUTUBE_EMBED_FRAME_ORIGIN}${YOUTUBE_EMBED_FRAME_PATH_PREFIX}*`,
+	`${YOUTUBE_NOCOOKIE_EMBED_FRAME_ORIGIN}${YOUTUBE_EMBED_FRAME_PATH_PREFIX}*`,
 ];
 
 interface DesktopRuntimeSecurityLogger {
@@ -130,17 +133,19 @@ function injectEmbedFrameReferrer(detailsValue: unknown, settlement: Record<stri
 			next[name] = value;
 		}
 	}
-	next[REFERER_REQUEST_HEADER] = embedFrameReferrer();
+	next[REFERER_REQUEST_HEADER] = embedFrameReferrer(details.url);
 	return {...settlement, requestHeaders: next};
 }
 
-function embedFrameReferrer(): string {
+function embedFrameReferrer(frameURL: string): string {
+	if (originOf(frameURL) === YOUTUBE_NOCOOKIE_EMBED_FRAME_ORIGIN) return TETATET_EMBED_FRAME_REFERRER;
 	return STABLE_APP_URL.endsWith('/') ? STABLE_APP_URL : `${STABLE_APP_URL}/`;
 }
 
 function isYouTubeEmbedFrameURL(value: string): boolean {
 	const url = parseURL(value);
-	if (url == null || originOf(value) !== YOUTUBE_EMBED_FRAME_ORIGIN) {
+	const origin = originOf(value);
+	if (url == null || (origin !== YOUTUBE_EMBED_FRAME_ORIGIN && origin !== YOUTUBE_NOCOOKIE_EMBED_FRAME_ORIGIN)) {
 		return false;
 	}
 	return url.pathname.startsWith(YOUTUBE_EMBED_FRAME_PATH_PREFIX);

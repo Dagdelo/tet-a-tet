@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {WatchPartyCompactPrompt} from '@app/features/tetatet/watch_party/WatchPartyCompactPrompt';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import ContextMenu, {isContextMenuNodeTarget} from '@app/features/ui/state/ContextMenu';
 import KeyboardMode from '@app/features/ui/state/KeyboardMode';
@@ -508,6 +509,13 @@ export const CompactVoiceCallViewInner: React.FC<CompactVoiceCallViewProps> = ob
 					{!shouldRenderCallLayout && shouldShowAvatarFallback ? avatarFallbackNode : null}
 				</div>
 				{controlBarNode}
+				{hasControlBar && (
+					<WatchPartyCompactPrompt
+						channelId={channel.id}
+						onOpenCallView={onFullscreenRequest}
+						data-flx="voice.compact-voice-call-view.compact-voice-call-view-inner.watch-party-compact-prompt"
+					/>
+				)}
 				<CompactCallHeightToggleButton
 					heightToggle={heightToggle}
 					callViewId={callViewId}
