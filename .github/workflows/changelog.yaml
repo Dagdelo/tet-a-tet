@@ -28,7 +28,15 @@ jobs:
           TOKEN: ${{ secrets.SITE_CHANGELOG_TOKEN }}
         run: |
           set -euo pipefail
-          notes=$(python3 tetatet/scripts/release.py notes "$VERSION")
+          # Site notes are written in pt-BR in tetatet/release-notes/<version>.md on main, so they can be
+          # added or fixed after the tag. Without that file the CHANGELOG.md section is sent.
+          git fetch -q --depth=1 origin main
+          if notes=$(git show "FETCH_HEAD:tetatet/release-notes/$VERSION.md" 2>/dev/null); then
+            echo "using tetatet/release-notes/$VERSION.md from main"
+          else
+            echo "::warning::no tetatet/release-notes/$VERSION.md on main; sending the CHANGELOG.md section"
+            notes=$(python3 tetatet/scripts/release.py notes "$VERSION")
+          fi
           # The repo is private, so the site renders PR links as plain text.
           jq -nc --arg version "$VERSION" --arg notes "$notes" '{version:$version,notes:$notes}' > body.json
           code=$(curl -sS -o resp.txt -w '%{http_code}' -X POST https://tetatet.app.br/api/changelog \

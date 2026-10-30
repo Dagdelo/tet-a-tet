@@ -23,7 +23,7 @@ feat/x ──PR──> main ──> release-prepare opens "chore(release): vX.Y.
 | `release.yaml` | Push to `main` that changes `tetatet/VERSION` (the merged release PR) | Builds `ghcr.io/dagdelo/tetatet-app-proxy:vX.Y.Z` (amd64) with a BuildKit provenance record, creates the tag and GitHub Release, attaches the source archive, calls `desktop.yaml` and `deploy.yaml` for UAT |
 | `desktop.yaml` | Called by `release.yaml` after the GitHub Release exists; or run by hand against a draft release | Builds the desktop apps (Linux x64 AppImage and deb, Windows x64 unsigned Setup.exe and portable ZIP), checks their architecture and that they boot, and attaches them with `SHA256SUMS` and `desktop.json` to the release |
 | `deploy.yaml` | Called by `release.yaml` for UAT; manual for prod and rollbacks | Resolves the release digest and records a GitHub deployment (task `tetatet-vps`) for the VPS to apply |
-| `changelog.yaml` | A successful prod deployment status | Sends the release notes to the site Worker |
+| `changelog.yaml` | A successful prod deployment status | Sends the release notes to the site Worker: `tetatet/release-notes/<version>.md` from `main` when it exists (pt-BR, for people), otherwise the `CHANGELOG.md` section |
 
 ## CI jobs
 
