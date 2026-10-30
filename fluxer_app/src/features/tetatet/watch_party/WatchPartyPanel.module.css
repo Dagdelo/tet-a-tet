@@ -8,10 +8,133 @@
 	box-sizing: border-box;
 	width: 100%;
 	max-width: 64rem;
-	max-height: 60%;
 	min-height: 0;
+	overflow: hidden;
 	padding: 0.5rem 0;
 	color: var(--text-primary);
+}
+
+.side {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-height: 0;
+}
+
+.body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	gap: 0.5rem;
+	min-height: 4.5rem;
+	overflow-y: auto;
+}
+
+.stage {
+	flex: 0 0 auto;
+}
+
+/*
+ * In the call view the panel's parent (the call's main content) is a size container, so
+ * cqw and cqh measure the space the panel shares with the call tiles. The player is sized
+ * from that space instead of shrinking, so it stays whole and the tiles keep 40% of the height.
+ * The cap grows past 60% only when the 200px player minimum and the controls' 8rem reserve
+ * would not fit in it, so the reserve is never eaten. It never grows past the call's main
+ * content, which clips what overflows; on a call area that short the side part scrolls instead.
+ */
+.panelCall {
+	max-height: max(60cqh, min(100cqh, 200px + 8rem));
+}
+
+.panelCall .stage {
+	width: min(100%, max(200px, 60cqh - 8rem) * 16 / 9);
+	margin-inline: auto;
+}
+
+/* Requests and hold progress scroll on their own, so none is clipped and the controls keep room. */
+.panelCall .statusRegion {
+	flex: 0 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.panelCall .body {
+	min-height: 2.5rem;
+}
+
+.panelCall .stage > .playerBox {
+	width: 100%;
+}
+
+.panelCall .stage > .consent {
+	max-height: calc(60cqh - 1rem);
+	overflow-y: auto;
+}
+
+/*
+ * Wide enough: the player on the left and the controls in a column on the right. The row is
+ * as tall as the taller of the two, and the flexible row stops at the panel's height cap, so
+ * a long column scrolls instead of making the panel taller. Hold progress and requests keep
+ * their height (they shrink only once the part below them has none left); that part scrolls.
+ */
+@container (min-width: 44rem) {
+	.panelCall {
+		display: grid;
+		grid-template-columns: auto 20rem;
+		grid-template-rows: minmax(0, 1fr);
+		gap: 0.5rem 0.75rem;
+		justify-content: center;
+		max-width: 80rem;
+	}
+
+	.panelCall .stage {
+		width: min(100cqw - 20.75rem, 59.25rem, (60cqh - 1rem) * 16 / 9);
+		margin-inline: 0;
+	}
+
+	.panelCall .statusRegion {
+		flex: 0 0.01 auto;
+	}
+
+	.panelCall .body {
+		min-height: 0;
+	}
+}
+
+/*
+ * Wider still (room for the 200px-tall player plus 45rem): a wider controls column, split in
+ * two. The queue goes on the right, wide enough that each row stays on one line; the host
+ * controls and the settings go on the left.
+ */
+@container (min-width: 68rem) {
+	.panelCall {
+		grid-template-columns: auto 45rem;
+		max-width: none;
+	}
+
+	.panelCall .stage {
+		width: min(100cqw - 45.75rem, 80rem, (60cqh - 1rem) * 16 / 9);
+	}
+
+	.panelCall .body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 24rem;
+		grid-auto-flow: row dense;
+		align-content: start;
+		align-items: start;
+		gap: 0 0.75rem;
+	}
+
+	.panelCall .body > * {
+		grid-column: 1;
+		margin-bottom: 0.5rem;
+	}
+
+	.panelCall .body > .queue {
+		grid-column: 2;
+		grid-row: 1 / span 6;
+	}
 }
 
 .playerBox {
@@ -144,7 +267,9 @@
 	bottom: calc(var(--compact-call-control-height, 96px) + 0.5rem);
 	z-index: 14;
 	display: flex;
-	justify-content: center;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.5rem;
 	padding-inline: 0.75rem;
 	pointer-events: none;
 }
@@ -176,4 +301,142 @@
 	min-width: 0;
 	font-size: 0.875rem;
 	font-weight: 600;
+}
+
+/* The sheet scrolls on its own, so the call view's height cap doesn't apply there. */
+.panelSheet {
+	max-height: none;
+	padding: 0.5rem 0 0.75rem;
+}
+
+.panelSheet .queueList {
+	max-height: calc(5 * 2.75rem);
+	overflow-y: auto;
+}
+
+.elsewhere {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.75rem;
+	padding: 1rem;
+	text-align: center;
+	color: #fff;
+}
+
+.statusRegion {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.statusRegion:empty {
+	display: none;
+}
+
+.statusRegion:focus:not(:focus-visible) {
+	outline: none;
+}
+
+.request {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.5rem 0.75rem;
+	border-radius: 0.5rem;
+	background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.requestText {
+	flex: 1 1 10rem;
+	min-width: 0;
+	font-size: 0.875rem;
+}
+
+.visuallyHidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.settings {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.member {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.queue {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.queueHeader {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+
+.queueTitle {
+	margin: 0;
+	font-size: 0.875rem;
+	font-weight: 600;
+}
+
+.queueList {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.queueRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	min-height: 2.5rem;
+}
+
+.queueThumb {
+	flex: 0 0 auto;
+	width: 64px;
+	height: 36px;
+	border-radius: 0.25rem;
+	object-fit: cover;
+	background: #000;
+}
+
+.queueText {
+	display: flex;
+	flex: 1 1 8rem;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.queueLink {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-mono);
+	font-size: 0.875rem;
 }

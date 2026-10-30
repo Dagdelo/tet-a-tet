@@ -9,6 +9,7 @@ import * as VoiceStateCommands from '@app/features/devtools/commands/VoiceStateC
 import {INCOMING_CALL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {navigateToWithMobileHistory} from '@app/features/navigation/utils/MobileNavigation';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {WatchPartyPanel} from '@app/features/tetatet/watch_party/WatchPartyPanel';
 import {DisconnectCallIcon} from '@app/features/ui/action_menu/ContextMenuIcons';
 import {BottomSheet} from '@app/features/ui/bottom_sheet/BottomSheet';
 import {Button} from '@app/features/ui/button/Button';
@@ -298,11 +299,17 @@ export const DirectCallLobbyBottomSheet = observer(function DirectCallLobbyBotto
 						{callStatusLabel}
 					</span>
 				</div>
+				<WatchPartyPanel
+					channel={channel}
+					layout="sheet"
+					data-flx="voice.direct-call-lobby-bottom-sheet.watch-party-panel"
+				/>
 				{callHeaderState.controlsVariant === 'inCall' && callHeaderState.isDeviceInRoomForChannelCall && (
 					<div className={styles.callPreview} data-flx="voice.direct-call-lobby-bottom-sheet.call-preview">
 						<CompactVoiceCallView
 							channel={channel}
 							hideHeader={true}
+							hideControlBar={true}
 							data-flx="voice.direct-call-lobby-bottom-sheet.compact-voice-call-view"
 						/>
 					</div>

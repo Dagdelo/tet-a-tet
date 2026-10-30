@@ -8,9 +8,7 @@ import {
 } from '@app/features/tetatet/watch_party/WatchPartyMessages';
 import styles from '@app/features/tetatet/watch_party/WatchPartyPanel.module.css';
 import WatchPartyRuntime, {ensureWatchPartyRuntime} from '@app/features/tetatet/watch_party/WatchPartyRuntime';
-import {WatchPartyStartModal} from '@app/features/tetatet/watch_party/WatchPartyStartModal';
-import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
-import {modal} from '@app/features/ui/commands/ModalCommands';
+import {openWatchPartyStartModal} from '@app/features/tetatet/watch_party/WatchPartyStartModal';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
@@ -40,11 +38,7 @@ export const WatchPartyButton = observer(({className, iconClassName}: {className
 			}
 			return;
 		}
-		ModalCommands.push(
-			modal(() => (
-				<WatchPartyStartModal data-flx="tetatet.watch-party.watch-party-button.handle-click.watch-party-start-modal" />
-			)),
-		);
+		openWatchPartyStartModal();
 	};
 	return (
 		<Tooltip text={label} data-flx="tetatet.watch-party.watch-party-button.tooltip">

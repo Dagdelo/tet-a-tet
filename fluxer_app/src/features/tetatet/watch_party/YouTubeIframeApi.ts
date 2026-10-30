@@ -24,8 +24,13 @@ export interface YTPlayer {
 	getVolume(): number;
 	setVolume(volume: number): void;
 	getVideoUrl(): string;
+	getVideoLoadedFraction(): number;
 	getIframe(): HTMLIFrameElement;
 	destroy(): void;
+	// Not in the IFrame API reference. The adapter checks for them before each use.
+	loadModule?: (module: string) => void;
+	unloadModule?: (module: string) => void;
+	setOption?: (module: string, option: string, value: unknown) => void;
 }
 
 export interface YTPlayerOptions {
@@ -40,6 +45,7 @@ export interface YTPlayerOptions {
 		onPlaybackRateChange?: (event: YTPlayerEvent<number>) => void;
 		onError?: (event: YTPlayerEvent<number>) => void;
 		onAutoplayBlocked?: (event: YTPlayerEvent) => void;
+		onApiChange?: (event: YTPlayerEvent) => void;
 	};
 }
 

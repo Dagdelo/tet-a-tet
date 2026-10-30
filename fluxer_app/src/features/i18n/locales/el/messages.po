@@ -1820,15 +1820,30 @@ msgstr "{months, plural, one {# μήνας} other {# μήνες}}"
 msgid "{name} ({host})"
 msgstr "{name} ({host})"
 
+#. Shown to the watch party host. {name} is the display name of the person asking.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "{name} asks for control"
+msgstr "{name} asks for control"
+
 #. Default name for a role created by duplicating another role in the community roles settings tab. {name} is the source role name; translate the whole label so "copy" can move or inflect as the language needs.
 #: src/features/guild/components/modals/guild_tabs/GuildRolesTab.tsx
 msgid "{name} copy"
 msgstr "Αντίγραφο του {name}"
 
+#. Shown when the watch party host already has too many open requests for control. {name} is the host.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "{name} has too many requests."
+msgstr "{name} has too many requests."
+
 #. Title of the last setup wizard screen. name is the instance name.
 #: src/features/app/components/setup/SetupWizardSteps.tsx
 msgid "{name} is ready"
 msgstr "Το {name} είναι έτοιμο"
+
+#. Shown after the watch party host declined a request for control. {name} is the host.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "{name} said no."
+msgstr "{name} said no."
 
 #. Time window preset label for a single-hour interval. The number is interpolated.
 #: src/features/app/config/TimeWindowPresets.ts
@@ -2972,8 +2987,10 @@ msgstr "Χρώμα έμφασης"
 
 #. Button or tooltip for accepting an incoming friend request.
 #. Button that accepts an incoming Operator Pass offer.
+#. Host button that hands control of the watch party to the person who asked.
 #: src/features/premium/components/operator_pass/OperatorPassOfferModal.tsx
 #: src/features/relationship/utils/RelationshipMessageDescriptors.ts
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Accept"
 msgstr "Αποδοχή"
 
@@ -2982,6 +2999,11 @@ msgstr "Αποδοχή"
 msgctxt "incoming-call-action"
 msgid "Accept"
 msgstr "Απάντηση"
+
+#. Accessible label of the button that hands control to {name}, a display name.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Accept {name}"
+msgstr "Accept {name}"
 
 #. Relationship action label for accepting an incoming friend request.
 #: src/features/relationship/utils/RelationshipMessageDescriptors.ts
@@ -3871,6 +3893,11 @@ msgstr "Προσθήκη στα αγαπημένα"
 msgid "Add to group"
 msgstr "Προσθήκη σε ομάδα"
 
+#. Button that adds a pasted YouTube link to the end of the watch party queue.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Add to queue"
+msgstr "Add to queue"
+
 #. Action that adds the selected media to saved media.
 #. Action that adds the selected media to saved media.
 #: src/features/expressions/components/modals/AddFavoriteMemeModal.tsx
@@ -3952,6 +3979,11 @@ msgstr "Προστέθηκε εικόνα προφίλ"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogGuildMessages.ts
 msgid "Added an invite background"
 msgstr "Προστέθηκε φόντο πρόσκλησης"
+
+#. Under a video in the watch party queue. {name} is the display name of the person who added it.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Added by {name}"
+msgstr "Added by {name}"
 
 #. Row in the list of Operator Passes for a pass our staff added to the account. {date} is a date without a time.
 #: src/features/premium/components/operator_pass/OperatorPassHoldingsSection.tsx
@@ -5139,6 +5171,11 @@ msgstr "Ισχύει για bots σε κοινότητες που θα εντα�
 msgid "Applies to communities you join from now on. You can also change it for each community."
 msgstr "Ισχύει για κοινότητες που θα συμμετάσχεις από τώρα και στο εξής. Μπορείς επίσης να το αλλάξεις για κάθε κοινότητα."
 
+#. Under the captions toggle when the player cannot change captions while open.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Applies when the player opens again"
+msgstr "Applies when the player opens again"
+
 #: src/features/guild/components/modals/guild_tabs/GuildMembersDateRangeModal.tsx
 #: src/features/theme/components/modals/ThemeAcceptModal.tsx
 msgid "Apply"
@@ -5337,6 +5374,16 @@ msgstr "Να ζητείται κλειδί πρόσβασης μετά τον κ
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 msgid "Ask for a second step after your password when you sign in."
 msgstr "Ζητήστε ένα δεύτερο βήμα μετά τον κωδικό πρόσβασής σας κατά τη σύνδεση."
+
+#. Button that asks the watch party host to hand over control.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Ask for control"
+msgstr "Ask for control"
+
+#. Disabled button text after asking the watch party host for control.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Asked"
+msgstr "Asked"
 
 #. Detail next to an uploaded theme asset in the completion list of the quick CSS editor.
 #: src/features/theme_settings/editor/CssCompletions.ts
@@ -5853,6 +5900,11 @@ msgstr "Αυτόματη αποστολή GIF όταν επιλεγεί"
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Autoplay"
 msgstr "Αυτόματη αναπαραγωγή"
+
+#. Host toggle: when a video ends, the next one in the queue starts for everyone.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Autoplay next"
+msgstr "Autoplay next"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AccessibilitySections.ts
@@ -7278,6 +7330,11 @@ msgstr "Δεν είναι δυνατή η επεξεργασία"
 msgid "Cannot delete account"
 msgstr "Δεν είναι δυνατή η διαγραφή λογαριασμού"
 
+#. Toggle that turns YouTube captions on or off for you only.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Captions"
+msgstr "Captions"
+
 #. Section header in the Linux audio source picker. Lists capture-target options (entire system / specific apps).
 #: src/features/voice/components/AudioSourcePickerLinux.tsx
 msgid "Capture"
@@ -7396,10 +7453,8 @@ msgstr "Κέντρο"
 msgid "Centered"
 msgstr "Στο κέντρο"
 
-#. Button that switches the watch party to the pasted video.
 #. Link on the setup wizard review screen that goes back to one answer.
 #: src/features/app/components/setup/SetupReviewStep.tsx
-#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Change"
 msgstr "Αλλαγή"
 
@@ -10208,6 +10263,16 @@ msgstr "Συνέχεια με SSO"
 msgid "Continue without email"
 msgstr "Συνέχεια χωρίς email"
 
+#. Host button that resumes the watch party without waiting for people who are still loading.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Continue without them"
+msgstr "Continue without them"
+
+#. Shown to someone whose video keeps loading: the others keep watching and they catch up later.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Continuing without you while your video loads"
+msgstr "Continuing without you while your video loads"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AccessibilitySections.ts
 msgid "Contrast"
@@ -12434,9 +12499,16 @@ msgid "Decision ID: {decisionId}"
 msgstr "Αναγνωριστικό απόφασης: {decisionId}"
 
 #. Button that declines an incoming Operator Pass offer.
+#. Host button that turns down a request for control of the watch party.
 #: src/features/premium/components/operator_pass/OperatorPassOfferModal.tsx
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Decline"
 msgstr "Απόρριψη"
+
+#. Accessible label of the button that turns down the request from {name}, a display name.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Decline {name}"
+msgstr "Decline {name}"
 
 #. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
 #: src/features/input/state/input_keybind/shared.ts
@@ -23214,6 +23286,16 @@ msgstr "Κουμπί «Εμπρός» του ποντικιού"
 msgid "Move"
 msgstr "Μετακίνηση"
 
+#. Accessible label of a queue button. {video} is a YouTube video id such as dQw4w9WgXcQ.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Move {video} down"
+msgstr "Move {video} down"
+
+#. Accessible label of a queue button. {video} is a YouTube video id such as dQw4w9WgXcQ.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Move {video} up"
+msgstr "Move {video} up"
+
 #. Submenu label that moves every active device into another voice channel.
 #: src/features/ui/action_menu/VoiceParticipantContextMenu.tsx
 msgid "Move all devices to…"
@@ -23352,6 +23434,11 @@ msgstr "Μετακινήθηκε ο ρόλος υψηλότερα στη λίσ�
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogRoleMessages.ts
 msgid "Moved the role up in the role list"
 msgstr "Μετακινήθηκε ο ρόλος υψηλότερα στη λίστα ρόλων"
+
+#. Announced to screen readers after a video moves in the watch party queue.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Moved to {position} of {count}"
+msgstr "Moved to {position} of {count}"
 
 #. Short muted line under an Operator Pass offer the other account accepted, before the pass moves to them. {name} is a display name, {date} a date without a time.
 #: src/features/premium/components/operator_pass/OperatorPassHoldingsSection.tsx
@@ -24206,6 +24293,11 @@ msgstr "Δεν βρέθηκαν προηγμένες ρυθμίσεις"
 msgid "No AFK channel"
 msgstr "Χωρίς κανάλι AFK"
 
+#. Shown when a request for control of the watch party got no answer. {name} is the host.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "No answer from {name}."
+msgstr "No answer from {name}."
+
 #: src/features/voice/components/modals/ScreenSharePickerModal.tsx
 msgid "No application windows found"
 msgstr "Δεν βρέθηκαν παράθυρα εφαρμογών"
@@ -25057,6 +25149,11 @@ msgstr "Σημείωση από την ομάδα μας: {statement}"
 msgid "Nothing"
 msgstr "Τίποτα"
 
+#. Shown in the watch party queue when it has no videos.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Nothing in the queue yet."
+msgstr "Nothing in the queue yet."
+
 #: src/features/channel/components/bottomsheets/ChannelSearchBottomSheet.tsx
 msgid "Nothing matches"
 msgstr "Δεν βρέθηκε τίποτα"
@@ -25299,6 +25396,11 @@ msgstr "Παλαιότερα μηνύματα είναι ορατά αφού μ�
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Older posts"
 msgstr "Παλαιότερες δημοσιεύσεις"
+
+#. Next to a person in the pass control list whose app does not support the watch party queue.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Older version: the queue will not carry over"
+msgstr "Older version: the queue will not carry over"
 
 #: src/features/channel/components/channel_search_results/ChannelSearchResultsShared.tsx
 msgid "Oldest"
@@ -27440,16 +27542,33 @@ msgid "Platform admin"
 msgstr "Διαχειριστής πλατφόρμας"
 
 #. Generic media-player control: start playback.
+#. Host button shown when the browser blocked the next video from starting on its own.
 #. Play-preview button label in the voice message composer modal.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
 #: src/features/voice/components/VoiceMessageComposerModal.tsx
 msgid "Play"
 msgstr "Αναπαραγωγή"
+
+#. Accessible label of a queue button. {video} is a YouTube video id such as dQw4w9WgXcQ.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Play {video} now"
+msgstr "Play {video} now"
 
 #. Short label in the animation tab. Keep it concise.
 #: src/features/user/components/modals/tabs/accessibility_tab/AnimationTab.tsx
 msgid "Play animated emojis"
 msgstr "Αναπαραγωγή κινούμενων emoji"
+
+#. Host button that starts the first video in the queue after the current one ended.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Play next"
+msgstr "Play next"
+
+#. Host button that switches the watch party to a video right away.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Play now"
+msgstr "Play now"
 
 #. Short label in the accessibility tab. Keep it concise.
 #: src/features/user/components/modals/tabs/AccessibilityTab.tsx
@@ -27501,6 +27620,11 @@ msgstr "Ταχύτητα αναπαραγωγής: {formattedRate}"
 #: src/features/user/components/modals/tabs/accessibility_tab/AnimationTab.tsx
 msgid "Playing despite reduced motion."
 msgstr "Αναπαραγωγή παρά τη μειωμένη κίνηση."
+
+#. Shown in place of the player when the watch party video is playing in another open view.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Playing in another view"
+msgstr "Playing in another view"
 
 #. Body of the error modal shown when an action is rate limited.
 #. Body of the error modal shown when joining a community from Explore is rate limited.
@@ -29180,6 +29304,11 @@ msgstr "Να καταργηθεί ο/η {userName} από την ομάδα;"
 #: src/features/relationship/utils/RelationshipActionUtils.tsx
 msgid "Remove {userName} from your friends?"
 msgstr "Να καταργηθεί ο/η {userName} από τους φίλους σας;"
+
+#. Accessible label of a queue button. {video} is a YouTube video id such as dQw4w9WgXcQ.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Remove {video}"
+msgstr "Remove {video}"
 
 #. Confirm button label on the remove-all-reactions alert. Destructive.
 #: src/features/channel/components/MessageActionUtils.tsx
@@ -36208,6 +36337,11 @@ msgstr "Αυτό το μήνυμα έχει διαγραφεί ή χάσατε �
 msgid "That setup token doesn't match. Check that you copied all of it."
 msgstr "Αυτό το διακριτικό ρύθμισης δεν ταιριάζει. Ελέγξτε ότι το αντιγράψατε ολόκληρο."
 
+#. Error when the same video is added to the watch party queue twice.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "That video is already playing or in the queue."
+msgstr "That video is already playing or in the queue."
+
 #. End-of-list line in the saved messages popout after every bookmark has been shown.
 #. End-of-list line on the saved messages page after every bookmark has been shown.
 #: src/features/messaging/components/pages/SavedMessagesPage.tsx
@@ -36342,6 +36476,11 @@ msgstr "Οι εφαρμογές Fluxer για iOS και Android λαμβάνο�
 #: src/features/channel/components/modals/UnaddableRecipientsConfirmModal.tsx
 msgid "The following people can't be added to this group DM:"
 msgstr "Τα παρακάτω άτομα δεν μπορούν να προστεθούν σε αυτήν την ομαδική συνομιλία:"
+
+#. Shown under the queue link field when control passed to someone else while the video was being added.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "The host changed before your video was added. Add it again?"
+msgstr "The host changed before your video was added. Add it again?"
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
@@ -36510,6 +36649,11 @@ msgstr "Το redirect_uri που δόθηκε δεν είναι καταχωρι
 #: src/features/auth/components/pages/oauth_authorize_page/state/useAuthorizeFlow.ts
 msgid "The provided redirect_uri must use HTTP or HTTPS."
 msgstr "Το redirect_uri που δόθηκε πρέπει να χρησιμοποιεί HTTP ή HTTPS."
+
+#. Error when a video cannot be added because the watch party queue has no room left.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "The queue is full."
+msgstr "The queue is full."
 
 #. Report flow: toast shown when the report questions changed while the reporter was answering them.
 #: src/features/moderation/components/report_flow/ReportFlowCopy.ts
@@ -39810,6 +39954,11 @@ msgstr "Μέχρι να το ενεργοποιήσω ξανά"
 msgid "Unverified email"
 msgstr "Μη επαληθευμένο email"
 
+#. Heading of the watch party queue, the list of videos that play after the current one.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Up next"
+msgstr "Up next"
+
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 msgid "Up to {DISCOVERY_MAX_TAGS} tags help people find your community. They show up when people search in Explore."
 msgstr "Έως {DISCOVERY_MAX_TAGS} ετικέτες βοηθούν τους χρήστες να βρουν την κοινότητά σας. Εμφανίζονται όταν κάποιος κάνει αναζήτηση στην Εξερεύνηση."
@@ -41613,6 +41762,11 @@ msgctxt "keyboard-key-name"
 msgid "Volume up"
 msgstr "Αύξηση έντασης"
 
+#. Error when someone adds videos to the watch party queue too fast.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Wait a moment before adding another video."
+msgstr "Wait a moment before adding another video."
+
 #. Description text in the message delete too quick modal. Keep the tone plain and specific.
 #: src/features/messaging/commands/MessageCommands.tsx
 msgid "Wait a moment before deleting more messages."
@@ -41622,6 +41776,16 @@ msgstr "Περίμενε λίγο πριν διαγράψεις κι άλλα μ
 #: src/features/channel/components/modals/channel_tabs/channel_overview_tab/SlowmodeControl.tsx
 msgid "Wait between messages. Members with \"{bypassSlowmodePermissionLabel}\" can bypass this."
 msgstr "Χρονικό διάστημα μεταξύ των μηνυμάτων. Τα μέλη με το δικαίωμα \"{bypassSlowmodePermissionLabel}\" μπορούν να το παρακάμψουν."
+
+#. Host toggle: pause the watch party for a few seconds while someone loads the video.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Wait for everyone"
+msgstr "Wait for everyone"
+
+#. The watch party is paused until these people catch up. {names} is a list of display names.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Waiting for {names}"
+msgstr "Waiting for {names}"
 
 #. Heading on the SSO callback page when the new account is waiting for an admin to approve it.
 #: src/features/auth/components/pages/SsoCallbackPage.tsx
@@ -41646,6 +41810,11 @@ msgstr "Αναμονή λήξης της αργής λειτουργίας στ�
 #: src/features/messaging/components/modals/ForwardModal.tsx
 msgid "Waiting for slowmode in one or more selected channels to expire."
 msgstr "Αναμονή λήξης της αργής λειτουργίας σε ένα ή περισσότερα επιλεγμένα κανάλια."
+
+#. The watch party is paused while someone loads the video.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Waiting for someone to catch up"
+msgstr "Waiting for someone to catch up"
 
 #. Label in the messages tab.
 #: src/features/user/components/modals/tabs/appearance_tab/MessagesTab.tsx
@@ -41679,6 +41848,11 @@ msgstr "Ουάσιγκτον"
 #: src/features/voice/components/voice_participant_tile/shared.ts
 msgid "Watch"
 msgstr "Παρακολούθηση"
+
+#. Button that moves the watch party player to this view.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "Watch here"
+msgstr "Watch here"
 
 #. Tooltip on the disabled watch party button when the call cannot carry watch party data.
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
@@ -42697,6 +42871,11 @@ msgstr "Χθες στις {timeString}"
 #: src/features/channel/components/direct_message/DMListItem.tsx
 msgid "You"
 msgstr "Εσείς"
+
+#. Error when one person has too many videos in the watch party queue. {count} is a number.
+#: src/features/tetatet/watch_party/WatchPartyMessages.ts
+msgid "You already have {count} videos in the queue."
+msgstr "You already have {count} videos in the queue."
 
 #: src/features/guild/components/modals/DuplicateGroupConfirmModal.tsx
 msgid "You already have a group with these users. Do you really want to create a new one? That's fine too!"

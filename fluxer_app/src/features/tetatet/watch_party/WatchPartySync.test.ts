@@ -22,6 +22,7 @@ class FakePlayer implements WatchPartyPlayer {
 	videoId: string | null = VIDEO;
 	duration = 600;
 	volume = 100;
+	loaded = 0.5;
 	calls: Array<string> = [];
 
 	advance(ms: number): void {
@@ -80,6 +81,13 @@ class FakePlayer implements WatchPartyPlayer {
 	}
 	setVolume(volume: number): void {
 		this.volume = volume;
+	}
+	getVideoLoadedFraction(): number {
+		return this.loaded;
+	}
+	setCaptions(enabled: boolean): boolean {
+		this.calls.push(`captions:${enabled}`);
+		return true;
 	}
 }
 
@@ -186,7 +194,49 @@ describe('HostLoop', () => {
 		player.time = 600;
 		expect(loop.sample(player, timeline(), 0)).toMatchObject({
 			broadcast: true,
+			ended: true,
 			timeline: {playing: false, position: 600},
+		});
+		expect(loop.sample(player, timeline({playing: false, position: 600}), 500)).toMatchObject({
+			broadcast: false,
+			ended: true,
+		});
+	});
+
+	it('does not broadcast the hold pause, and reads a play during a hold as a play', () => {
+		const held = timeline({playing: false, position: 10});
+		player.pause();
+		loop.command(0);
+		expect(loop.sample(player, held, ECHO_SUPPRESS_MS - 1)).toBeNull();
+		expect(loop.sample(player, held, ECHO_SUPPRESS_MS)).toMatchObject({broadcast: false, ended: false});
+		player.state = PlayerState.PLAYING;
+		expect(loop.sample(player, held, ECHO_SUPPRESS_MS + 500)).toMatchObject({
+			broadcast: true,
+			timeline: {playing: true},
+		});
+	});
+
+	describe('syncPlayer', () => {
+		it('seeks and plays a player that attaches while the timeline plays', () => {
+			player.state = PlayerState.CUED;
+			loop.syncPlayer(player, timeline(), 1000, true);
+			expect(player.calls).toEqual(['seek:11.00', 'play']);
+			expect(loop.sample(player, timeline(), 1000 + ECHO_SUPPRESS_MS - 1)).toBeNull();
+		});
+
+		it('does not start a player that is under half visible', () => {
+			loop.syncPlayer(player, timeline(), 1000, false);
+			expect(player.calls).toEqual(['seek:11.00', 'pause']);
+		});
+
+		it('loads the timeline video when the player has another one', () => {
+			player.videoId = OTHER;
+			loop.syncPlayer(player, timeline(), 1000, true);
+			expect(player.calls).toEqual([`load:${VIDEO}@11.00`]);
+			player.videoId = OTHER;
+			player.calls = [];
+			loop.syncPlayer(player, timeline(), 1000, false);
+			expect(player.calls).toEqual([`cue:${VIDEO}@11.00`]);
 		});
 	});
 });
@@ -430,5 +480,88 @@ describe('FollowerLoop', () => {
 		loop.pauseForHidden(player, 0);
 		expect(player.calls).toEqual(['pause']);
 		expect(loop.onPlayerState(PlayerState.PAUSED, 10, timeline(), 100)).toBeNull();
+	});
+
+	describe('during a hold', () => {
+		const held = timeline({playing: false, position: 20});
+
+		it('pauses and seeks to the hold position right away, even while buffering', () => {
+			player.state = PlayerState.BUFFERING;
+			player.time = 21;
+			loop.enterHold(player, 20, 0);
+			expect(player.calls).toEqual(['pause', 'seek:20.00']);
+		});
+
+		it('does not seek when already at the hold position', () => {
+			player.state = PlayerState.PLAYING;
+			player.time = 20.05;
+			loop.enterHold(player, 20, 0);
+			expect(player.calls).toEqual(['pause']);
+		});
+
+		it('pauses again instead of detaching when the stall clears into PLAYING', () => {
+			player.state = PlayerState.BUFFERING;
+			player.time = 20;
+			loop.enterHold(player, 20, 0);
+			loop.onPlayerState(PlayerState.BUFFERING, 20, held, 100);
+			expect(loop.onPlayerState(PlayerState.PLAYING, 20, held, 2000, {hold: true})).toBe('resync');
+			expect(loop.onPlayerState(PlayerState.PLAYING, 20, held, 200, {hold: true})).toBe('resync');
+			player.state = PlayerState.PLAYING;
+			player.calls = [];
+			expect(loop.tick(player, held, 2000, {hold: true})).toBeNull();
+			expect(player.calls).toEqual(['pause']);
+			// Without the hold the same event is a detach, as in the MVP.
+			expect(loop.onPlayerState(PlayerState.PLAYING, 20, held, 5000)).toBe('detached');
+		});
+
+		it('pauses a buffering player in the tick, outside the echo window', () => {
+			player.state = PlayerState.BUFFERING;
+			player.time = 25;
+			loop.tick(player, held, 0, {hold: true});
+			expect(player.calls).toEqual(['pause', 'seek:20.00']);
+			player.state = PlayerState.BUFFERING;
+			player.calls = [];
+			loop.tick(player, held, 100, {hold: true});
+			expect(player.calls).toEqual([]);
+		});
+
+		it('still detaches on a user seek away from the hold position', () => {
+			player.state = PlayerState.PAUSED;
+			player.time = 20;
+			expect(loop.onPlayerState(PlayerState.PAUSED, 45, held, 5000, {hold: true})).toBe('detached');
+		});
+
+		it('catches up instead of detaching when the hold pause lands after the hold ended', () => {
+			player.state = PlayerState.BUFFERING;
+			player.time = 21;
+			loop.enterHold(player, 20, 0);
+			// The hold times out while the slow player is still seeking; the timeline plays on from 20.
+			const resumed = timeline({playing: true, position: 20, anchor: 10000});
+			player.state = PlayerState.BUFFERING;
+			player.calls = [];
+			expect(loop.tick(player, resumed, 11000)).toBeNull();
+			expect(player.calls).toEqual([]);
+			expect(loop.onPlayerState(PlayerState.PAUSED, 20, resumed, 12000)).toBe('resync');
+			player.state = PlayerState.PAUSED;
+			player.time = 20;
+			expect(loop.tick(player, resumed, 12000)).toBeNull();
+			expect(player.calls).toEqual(['seek:22.25', 'play']);
+		});
+
+		it('detaches on a user pause once the player played after the hold', () => {
+			player.state = PlayerState.PAUSED;
+			player.time = 20;
+			loop.enterHold(player, 20, 0);
+			const resumed = timeline({playing: true, position: 20, anchor: 10000});
+			expect(loop.onPlayerState(PlayerState.PLAYING, 21, resumed, 11000)).toBeNull();
+			expect(loop.onPlayerState(PlayerState.PAUSED, 20.2, resumed, 11500)).toBe('detached');
+		});
+
+		it('starts together from the hold position on resume', () => {
+			player.state = PlayerState.PAUSED;
+			player.time = 20;
+			loop.tick(player, timeline({playing: true, position: 20, anchor: 0}), 0);
+			expect(player.calls).toEqual(['play']);
+		});
 	});
 });

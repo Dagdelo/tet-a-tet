@@ -14,6 +14,7 @@ import WatchPartyPrefs from '@app/features/tetatet/watch_party/WatchPartyPrefs';
 import WatchPartyRuntime from '@app/features/tetatet/watch_party/WatchPartyRuntime';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import {modal} from '@app/features/ui/commands/ModalCommands';
 import {Form} from '@app/features/ui/components/form/Form';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {useLingui} from '@lingui/react/macro';
@@ -83,3 +84,11 @@ export const WatchPartyStartModal = observer(() => {
 		</Modal.Root>
 	);
 });
+
+export function openWatchPartyStartModal(): void {
+	ModalCommands.push(
+		modal(() => (
+			<WatchPartyStartModal data-flx="tetatet.watch-party.watch-party-button.handle-click.watch-party-start-modal" />
+		)),
+	);
+}

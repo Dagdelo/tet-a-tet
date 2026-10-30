@@ -17,12 +17,15 @@ export interface YouTubePlayerEvents {
 	onPlaybackRateChange: () => void;
 	onError: (code: number) => void;
 	onAutoplayBlocked: () => void;
+	onApiChange: () => void;
 }
 
 export interface YouTubePlayerOptions {
 	videoId: string;
 	startSeconds: number;
 	ariaLabel: string;
+	// Extra player parameters, such as the captions fallback. Only read at creation.
+	playerVars?: Record<string, string | number>;
 	events: YouTubePlayerEvents;
 }
 
@@ -45,6 +48,7 @@ export class YouTubePlayerAdapter implements WatchPartyPlayer {
 		const YT = await loadYouTubeIframeApi();
 		const origin = window.location.origin;
 		const playerVars: Record<string, string | number> = {
+			...options.playerVars,
 			enablejsapi: 1,
 			playsinline: 1,
 			start: Math.floor(options.startSeconds),
@@ -74,6 +78,9 @@ export class YouTubePlayerAdapter implements WatchPartyPlayer {
 				},
 				onAutoplayBlocked: () => {
 					if (adapter && !adapter.destroyed) options.events.onAutoplayBlocked();
+				},
+				onApiChange: () => {
+					if (adapter && !adapter.destroyed) options.events.onApiChange();
 				},
 			},
 		});
@@ -137,6 +144,28 @@ export class YouTubePlayerAdapter implements WatchPartyPlayer {
 	}
 	setVolume(volume: number): void {
 		this.player.setVolume(volume);
+	}
+	getVideoLoadedFraction(): number {
+		return this.player.getVideoLoadedFraction();
+	}
+	// The captions module calls aren't in the IFrame API reference, so each one is checked
+	// and guarded. False means the player offers no way to do it.
+	setCaptions(enabled: boolean, languageCode: string): boolean {
+		const {loadModule, unloadModule, setOption} = this.player;
+		if (typeof loadModule !== 'function' || typeof unloadModule !== 'function' || typeof setOption !== 'function') {
+			return false;
+		}
+		try {
+			if (enabled) {
+				loadModule.call(this.player, 'captions');
+				setOption.call(this.player, 'captions', 'track', {languageCode});
+			} else {
+				unloadModule.call(this.player, 'captions');
+			}
+			return true;
+		} catch {
+			return false;
+		}
 	}
 
 	private request(videoId: string): void {

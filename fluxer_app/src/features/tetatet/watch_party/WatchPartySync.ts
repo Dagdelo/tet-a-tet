@@ -43,6 +43,8 @@ export interface HostSample {
 	timeline: Timeline;
 	broadcast: boolean;
 	videoChanged: boolean;
+	// The player reported ENDED.
+	ended: boolean;
 }
 
 interface PlayerSample {
@@ -79,6 +81,23 @@ export class HostLoop {
 		this.command(now);
 	}
 
+	// Brings the host's player to the timeline: when it attaches, when the page or the box
+	// comes back into view, after an autoplay advance or a hold. `canStart` is false while
+	// the player is under half visible; then it is only cued and paused.
+	syncPlayer(player: WatchPartyPlayer, timeline: Timeline, now: number, canStart: boolean): void {
+		const expected = expectedPosition(timeline, now);
+		const play = timeline.playing && canStart;
+		if (player.getVideoId() !== timeline.videoId) {
+			if (play) player.loadVideo(timeline.videoId, expected);
+			else player.cueVideo(timeline.videoId, expected);
+		} else {
+			player.seekTo(expected);
+			if (play) player.play();
+			else player.pause();
+		}
+		this.command(now);
+	}
+
 	sample(player: WatchPartyPlayer, timeline: Timeline, now: number): HostSample | null {
 		if (now < this.suppressUntil) return null;
 		const state = player.getPlayerState();
@@ -92,21 +111,30 @@ export class HostLoop {
 		const loadedId = player.getVideoId();
 		const videoId = loadedId && isValidVideoId(loadedId) ? loadedId : timeline.videoId;
 		const playing = state === PlayerState.PLAYING;
+		const ended = state === PlayerState.ENDED;
 		const position = clampPosition(current);
 		const next: Timeline = {videoId, playing, position, rate, anchor: now};
 		const previous = this.previous;
 		this.previous = {position, at: now, rate, playing};
-		if (videoId !== timeline.videoId) return {timeline: next, broadcast: true, videoChanged: true};
+		if (videoId !== timeline.videoId) return {timeline: next, broadcast: true, videoChanged: true, ended};
 		if (playing !== timeline.playing || rate !== timeline.rate) {
-			return {timeline: next, broadcast: true, videoChanged: false};
+			return {timeline: next, broadcast: true, videoChanged: false, ended};
 		}
 		const reference = previous ? extrapolate(previous, now) : expectedPosition(timeline, now);
 		const jumped = Math.abs(position - reference) > HOST_JUMP_THRESHOLD_S;
-		return {timeline: next, broadcast: jumped, videoChanged: false};
+		return {timeline: next, broadcast: jumped, videoChanged: false, ended};
 	}
 }
 
-export type FollowerOutcome = 'detached' | 'pending' | null;
+// resync: run a tick now (a PLAYING event during a hold means pause again).
+export type FollowerOutcome = 'detached' | 'pending' | 'resync' | null;
+
+export interface FollowerTickOptions {
+	// The host holds everyone for buffering. The timeline is paused at the hold position.
+	hold?: boolean;
+}
+
+const HOLD_SEEK_TOLERANCE_S = 0.1;
 
 export class FollowerLoop {
 	private suppressUntil = 0;
@@ -119,6 +147,9 @@ export class FollowerLoop {
 	// in flight. A seek into buffered video may fire no state event, so the next tick compares
 	// against this to tell a user seek from drift.
 	private inSync: (PlayerSample & {state: number}) | null = null;
+	// Where we paused the player for a hold, until it plays again. On a slow network the
+	// pause can land after the hold ended, and that PAUSED is ours, not the user's.
+	private holdPause: number | null = null;
 
 	isSuppressed(now: number): boolean {
 		return now < this.suppressUntil;
@@ -144,11 +175,13 @@ export class FollowerLoop {
 		this.suppressUntil = 0;
 		this.bufferingSince = null;
 		this.inSync = null;
+		this.holdPause = null;
 		this.resetStall();
 	}
 
 	private ensureVideo(player: WatchPartyPlayer, timeline: Timeline, now: number, start: number): boolean {
 		if (player.getVideoId() === timeline.videoId) return false;
+		this.holdPause = null;
 		if (timeline.playing) player.loadVideo(timeline.videoId, start);
 		else player.cueVideo(timeline.videoId, start);
 		this.command(now);
@@ -158,6 +191,7 @@ export class FollowerLoop {
 	// Runs inside the tap handler: nothing here may await, or iOS refuses to play.
 	join(player: WatchPartyPlayer, timeline: Timeline, now: number): void {
 		this.resetStall();
+		this.holdPause = null;
 		const expected = expectedPosition(timeline, now);
 		if (this.ensureVideo(player, timeline, now, expected)) return;
 		player.seekTo(timeline.playing ? expected + SEEK_LEAD_S : expected);
@@ -171,18 +205,35 @@ export class FollowerLoop {
 		this.command(now);
 	}
 
-	tick(player: WatchPartyPlayer, timeline: Timeline, now: number): FollowerOutcome {
+	// A hold starts: pause at its position right away, even while buffering. A paused
+	// player keeps loading, which is the point.
+	enterHold(player: WatchPartyPlayer, position: number, now: number): void {
+		this.resetStall();
+		player.pause();
+		if (Math.abs(player.getCurrentTime() - position) > HOLD_SEEK_TOLERANCE_S) player.seekTo(position);
+		this.holdPause = position;
+		this.command(now);
+	}
+
+	tick(player: WatchPartyPlayer, timeline: Timeline, now: number, options: FollowerTickOptions = {}): FollowerOutcome {
 		const expected = expectedPosition(timeline, now);
 		if (this.ensureVideo(player, timeline, now, expected)) {
 			this.resetStall();
 			return null;
 		}
 		const state = player.getPlayerState();
+		const suppressed = this.isSuppressed(now);
+		if (options.hold && (state === PlayerState.PLAYING || (state === PlayerState.BUFFERING && !suppressed))) {
+			player.pause();
+			if (!suppressed && Math.abs(player.getCurrentTime() - expected) > PAUSED_DRIFT_S) player.seekTo(expected);
+			this.holdPause = expected;
+			this.command(now);
+			return null;
+		}
 		if (state === PlayerState.BUFFERING) {
 			this.inSync = null;
 			return null;
 		}
-		const suppressed = this.isSuppressed(now);
 		if (player.getPlaybackRate() !== timeline.rate && !suppressed) {
 			if (!player.getAvailablePlaybackRates().includes(timeline.rate)) return 'detached';
 			player.setPlaybackRate(timeline.rate);
@@ -246,7 +297,13 @@ export class FollowerLoop {
 	}
 
 	// A state change from the player. Outside the echo window it can only come from the user.
-	onPlayerState(state: number, current: number, timeline: Timeline, now: number): FollowerOutcome {
+	onPlayerState(
+		state: number,
+		current: number,
+		timeline: Timeline,
+		now: number,
+		options: FollowerTickOptions = {},
+	): FollowerOutcome {
 		if (state === PlayerState.BUFFERING) {
 			this.bufferingSince ??= now;
 			this.inSync = null;
@@ -254,8 +311,20 @@ export class FollowerLoop {
 		}
 		const bufferedFor = this.bufferingSince === null ? 0 : (now - this.bufferingSince) / 1000;
 		this.bufferingSince = null;
+		// During a hold a stalled player that starts playing is paused again, not detached.
+		// Only a seek away from the hold position counts as the user's own.
+		if (options.hold && state === PlayerState.PLAYING) return 'resync';
+		if (state === PlayerState.PLAYING) this.holdPause = null;
 		if (this.isSuppressed(now)) return null;
 		const drift = current - expectedPosition(timeline, now);
+		// The hold's own pause, landing late. Nobody pressed anything, so catch up.
+		if (
+			state === PlayerState.PAUSED &&
+			this.holdPause !== null &&
+			Math.abs(current - this.holdPause) <= PAUSED_DRIFT_S
+		) {
+			return timeline.playing ? 'resync' : null;
+		}
 		if (state === PlayerState.PLAYING) {
 			if (!timeline.playing) return 'detached';
 			if (drift > PLAYING_DRIFT_S) return 'detached';

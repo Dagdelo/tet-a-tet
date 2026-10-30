@@ -163,6 +163,7 @@ describe('WatchPartySession', () => {
 			timeline: {videoId: VIDEO, playing: true, position: 30, rate: 2, anchor: clock.value},
 			broadcast: false,
 			videoChanged: false,
+			ended: false,
 		});
 		clock.advance(HEARTBEAT_MS);
 		expect(stateOf(a.tick()).position).toBe(40);
@@ -445,9 +446,9 @@ describe('WatchPartySession', () => {
 	});
 
 	it('announces with hello as follower or idle', () => {
-		expect(only(b.announce()).message).toEqual({type: 'hello'});
+		expect(only(b.announce()).message).toEqual({type: 'hello', caps: ['queue', 'control', 'hold']});
 		const state = startAtA();
-		expect(only(b.announce()).message).toEqual({type: 'hello', sid: state.sid});
+		expect(only(b.announce()).message).toEqual({type: 'hello', sid: state.sid, caps: ['queue', 'control', 'hold']});
 	});
 
 	it('moves between synced, detached and pending', () => {

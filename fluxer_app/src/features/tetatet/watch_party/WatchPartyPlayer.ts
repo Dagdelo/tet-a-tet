@@ -25,4 +25,8 @@ export interface WatchPartyPlayer {
 	setPlaybackRate(rate: number): void;
 	getVolume(): number;
 	setVolume(volume: number): void;
+	// 0 to 1, how much of the video the player has loaded.
+	getVideoLoadedFraction(): number;
+	// Turns captions on or off on the live player. False when the player has no way to.
+	setCaptions(enabled: boolean, languageCode: string): boolean;
 }

@@ -66,7 +66,7 @@ describe('encode and decode', () => {
 		expect(decodeMessage(new Uint8Array([0xff, 0xfe]))).toMatchObject({ok: false, reason: 'json'});
 		expect(decodeWith({v: 2})).toMatchObject({ok: false, reason: 'version'});
 		expect(decodeWith({v: '1'})).toMatchObject({ok: false, reason: 'version'});
-		expect(decodeWith({type: 'queue'})).toMatchObject({ok: false, reason: 'type'});
+		expect(decodeWith({type: 'nope'})).toMatchObject({ok: false, reason: 'type'});
 	});
 
 	it('rejects bad state fields', () => {

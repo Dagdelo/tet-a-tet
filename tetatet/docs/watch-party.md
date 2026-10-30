@@ -2,7 +2,7 @@
 
 Design for issue #197. People in a voice call paste a YouTube link and watch it together. Each person runs their own YouTube player. One person, the host, is the clock, and the others follow it over LiveKit data messages in the voice room. There is no server state, no YouTube API key and no search.
 
-This document covers the MVP. The Full phase adds a queue, asking for control, a buffering hold, a captions toggle and autoplay of the next item. None of that is designed here, but the protocol leaves room for it (see "Versioning").
+Most of this document covers the MVP. The Full phase (a queue with autoplay, asking for control, a buffering hold, a captions toggle and the player in the mobile DM call sheet) is designed in "Full phase" at the end.
 
 Line numbers are from `tet-a-tet/main` at 399c835fb.
 
@@ -298,7 +298,7 @@ Accepted only when `host` equals the sender identity. The host sends it when pla
 
 ### Versioning
 
-A message with `v !== 1` is dropped and logged once per sender. The Full phase adds message types (`queue`, `request-control` and so on). Unknown types are dropped, so an MVP client next to a Full client keeps working for the MVP features. A change that MVP clients would misread bumps `v`.
+A message with `v !== 1` is dropped and logged once per sender. The Full phase adds message types and optional fields and keeps `v: 1` (see "Full phase: protocol"). Unknown types are dropped, so an MVP client next to a Full client keeps working for the MVP features. A change that MVP clients would misread bumps `v`.
 
 ## Session rules
 
@@ -424,3 +424,391 @@ The UI and the YouTube adapter are checked by hand and with Playwright in two br
 - **Catalog drift.** `lingui extract --clean` may touch unrelated entries if the catalogs aren't in sync with the source. Review that diff by hand.
 - **Privacy.** Each viewer's browser contacts YouTube once they agree and the panel mounts, so Google sees their IP. The nocookie host delays cookies until playback, by Google's description, which I haven't verified. The privacy page and terms need their lines before release (see "Consent").
 - **Policy.** Driving play, pause, seek and rate through the official API should be within the YouTube developer policies. The policy page has no rule on syncing playback or on volume, but we change nothing about the player itself, and the hidden-page pause and the stall back-off cover III.I.9 and III.I.5.
+
+# Full phase
+
+Design for the rest of issue #197, built on the MVP above (`feat/watch-party`, PR #217). Line numbers in this part are from `feat/watch-party-full` at e2771310d.
+
+The Full phase adds:
+
+1. A shared queue. Any member adds a YouTube link, the host reorders and removes, and the host's client plays the next item when a video ends, if the host turned autoplay on.
+2. Asking for control. A follower raises a hand, the host gets a prompt that doesn't block anything, and accepting passes control.
+3. A buffering hold. When a member's player stalls, the host pauses everyone for at most 10 s and then resumes everyone together.
+4. A captions toggle, per person, not synced.
+5. The player in the mobile DM and group call sheet, which the MVP can't show (see "Known gap" under "UI entry points").
+
+The YouTube rules don't change: the player stays visible with its own controls and branding, nothing covers it, nothing plays from a player nobody sees, and there is still no search and no API key.
+
+## Full phase: code layout
+
+New pure modules, each with a vitest file next to it and an injected clock:
+
+| File | What it holds |
+|---|---|
+| `WatchPartyQueue.ts` | The queue model: add rules, host edits, autoplay advance, revision counter |
+| `WatchPartyControlRequests.ts` | Open requests on the host side, cooldowns, expiry, and the requester's own state |
+| `WatchPartyHold.ts` | The buffering hold: who is waiting, when a hold starts and ends, the anti-oscillation limits |
+| `WatchPartyCaptions.ts` | When to apply the captions preference to a player |
+
+Also new: `WatchPartyQueueList.tsx` (the queue rows), `WatchPartyProtocolMvp.fixture.ts` (the frozen MVP decoder for the mixed-version tests), and two test files, `WatchPartyProtocolFull.test.ts` and `WatchPartySessionFull.test.ts`, so the MVP tests stay as they were. The player stack and the visibility rule went into `WatchPartyCallView.ts`, next to the other call view decisions.
+
+`WatchPartySession` owns one instance of each and routes messages to them. `WatchPartyProtocol` gets the new message types and fields. The runtime, the adapter and the panel get the wiring and the UI. Nothing in the pure modules imports React, MobX, Lingui or LiveKit, same as the MVP.
+
+## Full phase: protocol
+
+The topic stays `tt-watch-party` and `v` stays `1`. Every addition is either a new message type, which an MVP client drops with reason `type` before it touches the session, or an optional field on `state` (and `caps` on `hello` and `ack`), which the MVP decoder never reads because `readStateFields` builds a new object from the fields it knows (`WatchPartyProtocol.ts:104-128`). Nothing an MVP client still reads changes meaning, so there is no reason to bump `v`. Bumping it would make every MVP client drop every message from a Full host, which is worse.
+
+### New fields on `state`
+
+| Field | Rule | Meaning |
+|---|---|---|
+| `caps` | optional array of at most 8 distinct strings matching `^[a-z-]{1,16}$`. Unknown strings are kept out of the typed result, not rejected | What the sender's client supports. Full sends `["queue","control","hold"]`. Missing means `[]`, an MVP host. Sent on `state`, `hello` and `ack`, never on `host` (see below) |
+| `hold` | optional boolean, default `false` | `true` while the host holds everyone for buffering. `playing` is `false` during a hold |
+| `qrev` | optional integer, `0 <= qrev <= MAX_GEN` | Revision of the host's queue, so a follower can tell its copy is stale |
+
+`hello` and `ack` also get the optional `caps`, so the host knows which members run a Full client (used by "Pass control", see "Mixed versions").
+
+`hold` is part of the host's session state, not of one message. Every `state` the host sends while a hold is on carries `hold: true`: the one that starts it, heartbeats, directed `hello` replies and re-sends after a conflict. A Full follower that gets a `state` without `hold` treats the hold as over, so leaving it out of a heartbeat would resume that follower early. The host sends the field only while it is `true`, to save bytes.
+
+`caps` describes the sender. A `host` message is sent by the old host and names someone else, so it carries no `caps`. After a handoff, Full followers hide the queue, "Ask for control" and hold reporting until the new host's own first `state` says what it supports.
+
+Size, measured with `JSON.stringify` and `TextEncoder` as `encodeMessage` does (`WatchPartyProtocol.ts:167-169`): the MVP's own worst case (64 members, 20-digit user ids, a 30-character connection id, `gen` and `qrev` at `MAX_GEN`, a 17-digit `position`) is 4,023 bytes, and with the Full fields (`caps` and `qrev`, `hold` left out as above) 4,075, only 21 bytes under `MAX_PAYLOAD_BYTES = 4096`. Real connection ids are two words joined by a hyphen (`generateConnectionId`, `fluxer_api/src/api/words/Words.ts:6`), at most 27 characters with the current word lists, which gives 3,828 bytes for MVP and 3,880 for Full. (An earlier count of 3,893 and 4,088 included `"hold":false`, which is never sent.) Two consequences:
+
+- A test encodes the 64-member Full `state` with 27-character connection ids built from the longest words in those lists and asserts it stays under the limit.
+- The host checks the size of each `state` before sending. If it is over `MAX_PAYLOAD_BYTES`, it drops `caps` and `qrev` and tries again, and if it is still over, it logs locally instead of sending a packet every receiver would drop. Followers then treat the host as having no `caps` until a `state` with them fits. A pending add goes back to the form and a pending control request ends, as they would under an MVP host.
+
+### New messages
+
+`queue`, from the host, broadcast:
+
+```json
+{"v":1,"type":"queue","sid":"...","gen":3,"qrev":7,"autoplay":true,"items":[{"videoId":"dQw4w9WgXcQ","by":"123456789012345678","start":90}]}
+```
+
+Accepted only from the current host, for the current `sid` and `gen`. It replaces the follower's copy wholesale. Rules: `qrev` as above, `autoplay` boolean, `items` an array of at most `MAX_QUEUE_ITEMS`. Each item has `videoId` (the MVP regex), `by` (the adder's user id, `^\d{1,20}$`, used only to show a name) and an optional `start` (integer, `0 <= start <= MAX_POSITION_SECONDS`). Duplicate `videoId`s drop the message. The item carries the user id and not the full identity because 50 identities would not fit in 4096 bytes. With user ids, the worst case is 3,709 bytes, and a test pins that.
+
+`queue-add`, from a member, directed to the host: `{"v":1,"type":"queue-add","sid":"...","videoId":"...","start":90}`. No `gen`, so an add survives a video change. The host's rules are in "Queue".
+
+`queue-nack`, from the host, directed to the adder: `{"v":1,"type":"queue-nack","sid":"...","videoId":"...","reason":"full"}`, with `reason` one of `full`, `duplicate`, `limit`, `rate`. Only so the adder's form can say why nothing happened. An add that works shows up in the next `queue`.
+
+`control-request`, from a member, directed to the host: `{"v":1,"type":"control-request","sid":"...","gen":3}`.
+
+`control-reply`, from the host, directed to the requester: `{"v":1,"type":"control-reply","sid":"...","gen":3,"reason":"declined"}`, with `reason` one of `declined`, `expired`, `busy`. An accepted request has no reply: the MVP `host` message is the answer.
+
+`buffering`, from a member, broadcast: `{"v":1,"type":"buffering","sid":"...","gen":3,"waiting":true}`. Broadcast and not directed, so every Full client can show who everyone is waiting for without the host listing names in `state`, which has no room for them.
+
+Directed messages use `destinationIdentities`, as the MVP's `hello` reply does. A destination only routes a packet; it proves nothing about who sent it. So `queue`, `queue-nack` and `control-reply` are dropped unless the sender identity (from LiveKit, `WatchPartyTransport.ts:43-45`) is the current host, and `queue-nack` and `control-reply` also unless we have an add or a request open with that host. All the general MVP rules apply to the new types: the size limit before parsing, the per-sender token bucket, ended `sid`s dropped, a fresh typed object built from validated fields, unknown fields ignored.
+
+### New constants
+
+| Name | Value | Use |
+|---|---|---|
+| `MAX_QUEUE_ITEMS` | `50` | Queue length |
+| `MAX_QUEUE_ITEMS_PER_SENDER` | `10` | Items one user can have in the queue at once. The host has no limit |
+| `QUEUE_ADD_MIN_MS` | `2000` | Accepted adds per user at most this often |
+| `QUEUE_SEND_MIN_MS` | `250` | The host coalesces queue changes into one `queue` per window |
+| `QUEUE_RESYNC_MIN_MS` | `5000` | A follower with a stale `qrev` sends `hello` at most this often |
+| `AUTOPLAY_DELAY_MS` | `1500` | Wait after the end before the next item loads |
+| `CONTROL_REQUEST_TTL_MS` | `30000` | A request expires unanswered |
+| `CONTROL_REQUEST_COOLDOWN_MS` | `30000` | After a request ends (declined, expired, the requester left), the same user's next one is ignored for this long |
+| `MAX_OPEN_CONTROL_REQUESTS` | `4` | More get `busy` |
+| `BUFFER_REPORT_DELAY_MS` | `1000` | A stall must last this long before a follower reports it |
+| `BUFFER_REPORT_MIN_MS` | `1000` | The host accepts `waiting: true` from one sender at most this often. `waiting: false` is always accepted |
+| `HOLD_READY_AHEAD_S` | `3` | A waiting player counts as ready when this much is buffered past the hold position |
+| `HOLD_MIN_MS` | `1000` | Shortest hold |
+| `HOLD_MAX_MS` | `10000` | Longest hold, then everyone continues |
+| `HOLD_COOLDOWN_MS` | `5000` | After a hold ends, no new hold for this long |
+| `MAX_HOLDS_PER_MINUTE` | `3` | Sliding 60 s window, for the whole session |
+| `HOLD_REPEAT_LIMIT` | `2` | Holds one member may cause in 60 s before they're left out |
+| `HOLD_EXCLUDE_MS` | `60000` | How long a member is left out of holds after a timeout or too many holds |
+
+"Per user" and "per sender" in the queue, request and hold limits mean the user id taken from the sender identity (`user_<id>_<connection>`, vouched for by the SFU), not the identity itself. One person in the call from two devices, or reconnecting with a new connection id, shares one set of counters, so five connections can't fill the queue. The host keeps these counters for the whole time it hosts, and a member leaving doesn't reset them, unlike the MVP's token bucket (`WatchPartyRuntime.ts:403`).
+
+### Mixed versions
+
+PR #217 can ship before the Full phase, and people keep tabs open across a deploy, so both versions will meet in one call.
+
+Full host, MVP follower:
+
+- The MVP follower ignores `caps`, `hold` and `qrev`, and drops `queue`, `buffering` and any directed message it never asked for. It never sees `queue-nack` or `control-reply`, since those go only to Full clients that sent a request.
+- A hold looks to it like the host pausing and resuming, which is the right behaviour. It doesn't report buffering, so the host never waits for it.
+- An autoplay advance looks like "Change video": a `state` with a new `videoId` and `gen + 1`.
+- It can't add to the queue or ask for control. Nothing in its UI offers either.
+- If the host passes control to it, or it wins an election, the queue is gone: its `state` has no `caps` and no `qrev`. The host's "Pass control" menu marks members whose `ack`/`hello` carried no `caps` with "Older version: the queue won't carry over". An election can't avoid them, because it has to stay deterministic from identities alone.
+
+MVP host, Full follower:
+
+- No `caps` in the host's `state`, so the Full follower hides the queue, "Add to queue" and "Ask for control", and never sends `buffering`, `queue-add` or `control-request`. Captions still work, since they're local.
+- When the host changes from a Full client to an MVP client (its first `state` has no `caps`), Full followers clear their queue copy. When a Full client takes over by election, it starts from its own last copy, so the queue survives as long as no MVP client hosts in between.
+
+## Queue
+
+### Model
+
+The host owns the queue: an ordered list of items `{videoId, by, start?}` plus `autoplay` (host toggle, off by default) and `qrev`. Followers hold a copy taken from the last accepted `queue`. The currently playing video is not in the queue. Playing an item removes it.
+
+`qrev` goes up by one on every change. A new host, by handoff or election, continues from its copy's `qrev`. If the next `qrev` would pass `MAX_GEN`, it wraps to `1` and the host sends the full queue at once. Followers only compare for equality, so wrapping is harmless. `0` is kept for a queue that never changed: such a queue is empty, the host sends no `queue` for it, and a follower that sees `qrev: 0` takes the queue as empty without asking.
+
+A `qrev` only means something together with the host that wrote it. After a split election, two hosts can each make one edit from the same copy and reach the same `qrev` with different items. So a follower's copy is tied to `(gen, host)` as well: when either changes, the follower marks its copy stale and replaces it with the next `queue` from the new host, whatever its `qrev`. A host sends a full `queue` right after any `state` whose `(gen, host)` differs from the last `queue` it sent: its first `state` as host (handoff, election, winning a conflict) and every video change. Otherwise each video change would leave every copy stale until the next `hello`. A follower waits 1 s after it notices a stale copy before it sends `hello`, since the `queue` normally arrives right behind the `state`.
+
+### Adding
+
+The add field is the MVP's change-video form (`WatchPartyChangeVideoForm.tsx`) with `parseYouTubeLink`. The host gets "Play now" and "Add to queue". A follower gets "Add to queue" only, and only while the host's `caps` include `queue` and the follower is a member (`synced` or `detached`). A `pending` viewer joins first.
+
+The host accepts a `queue-add` when all of these hold, and otherwise sends `queue-nack`:
+
+- the sender is a present `user_` member of this `sid` (silently dropped otherwise, no nack),
+- the `videoId` and `start` pass the field rules (silently dropped otherwise),
+- the queue has fewer than `MAX_QUEUE_ITEMS` items (`full`),
+- the `videoId` isn't already queued or playing (`duplicate`),
+- the sender's user id has fewer than `MAX_QUEUE_ITEMS_PER_SENDER` items queued, counted by `by` (`limit`),
+- the last accepted add from that user id was at least `QUEUE_ADD_MIN_MS` ago (`rate`).
+
+The host's own adds go through the same checks except the per-sender ones.
+
+There is no positive acknowledgement. An add the host accepted but hadn't broadcast yet (the `QUEUE_SEND_MIN_MS` window) is lost if the host drops out in those 250 ms. The adder's form keeps the link until the item shows up in a `queue` or a nack arrives, and offers it again when the host changes, so the person can resend it. The `duplicate` rule makes a resend safe.
+
+### Host edits
+
+Each row has "Play now", "Move up", "Move down" and "Remove" for the host. "Play now" is the MVP's change video (`gen + 1`) plus removing the item. There is no drag and drop: buttons work with a keyboard and on touch without extra code. Followers see the list with no controls. They can't remove their own items in this phase; that needs a second follower-to-host message and a reason to want it.
+
+### Sending
+
+The host broadcasts `queue` after every change, at most once per `QUEUE_SEND_MIN_MS`, and right after its directed `state` in a `hello` reply, directed to the same person. LiveKit orders messages from one sender, so a follower always gets the `state` (with the new `gen`) before the `queue` that needs it. Heartbeats carry only `qrev`. A follower whose `qrev` differs from the host's sends `hello`, at most once per `QUEUE_RESYNC_MIN_MS`, and the host's MVP `hello` limit (`HELLO_REPLY_MIN_MS`) caps the cost on its side.
+
+On a handoff, the old host sends `queue` before `host`, so the new host has the latest copy. A `queue` with the old `gen` that arrives after the `host` message is dropped by the `gen` rule. The new host then sends its own `queue` after its first `state` (see "Model").
+
+### Autoplay
+
+The host's client decides that a video ended when:
+
+- its player reports `ENDED`, or
+- no player is mounted (panel closed, page hidden) and the extrapolated position passes a fixed duration the player reported for this video. "Fixed" means two readings at least `HOST_POLL_MS` apart gave the same value above zero. The IFrame API returns 0 before the metadata loads and, for a live stream, the time since the stream began, which grows, so neither counts and a live stream never ends this way.
+
+If `autoplay` is on and the queue isn't empty, it waits `AUTOPLAY_DELAY_MS`, then advances. "Play now" in the MVP cues the new video paused (`changeVideo`, `WatchPartySync.ts:77-80`), so the advance is a video change with `playing: true` instead: the host loads the item with `loadVideo`, sets the timeline to `{videoId, playing: true, position: start}` and broadcasts. Followers that are `synced` load and play it, as they do for any playing `state` with a new `videoId`.
+
+- The advance is a scripted start, so it only runs while the host's player is at least half visible (see "Mobile DM and group call sheet"). With no player mounted, the host's own client plays nothing, and the timeline still advances, as the MVP host does with no player.
+- If the host's player fires `onAutoplayBlocked` for the advance (ignored for hosts in the MVP, `WatchPartyRuntime.ts:242-246`), the host sets the timeline back to paused at `start`, broadcasts, and the panel shows "Play" for the host to tap. The item is already out of the queue; it is the current video now.
+- When a host's player attaches while the timeline is playing (the panel mounts again), the runtime seeks it to the expected position and plays, the way a follower tick would. The MVP only runs the follower tick on attach (`WatchPartyRuntime.ts:197-208`).
+- If the host pauses, seeks or changes the video during the wait, the advance is cancelled.
+
+With autoplay off, or an empty queue, the session stays paused at the end, as in the MVP, and the host gets a "Play next" button when the queue has items.
+
+Followers whose player reaches `ENDED` near the end already do nothing: the follower loop treats `ENDED` within 1 s of the duration as at the end (`WatchPartySync.ts:202`). The Full phase keeps that.
+
+### Thumbnails
+
+`https://i.ytimg.com` is already in `img-src` for the chat embeds (`fluxer_app_proxy/src/csp.rs:107`, `fluxer_desktop/src/main/LocalAppCSP.ts:15`), so the rows show `https://i.ytimg.com/vi/<id>/mqdefault.jpg` at 64x36 with an empty `alt`. That request goes to Google, so the thumbnails appear only after the local user agreed to the consent step. Before that a row shows the video id. No titles: titles need the Data API (a key) or oEmbed (a new `connect-src` entry), and the issue doesn't need them. Each row links the id to `https://www.youtube.com/watch?v=<id>` through the app's normal external link handling.
+
+## Ask for control
+
+### Requester
+
+A member (`synced` or `detached`) sees "Ask for control" while the host's `caps` include `control`. Pressing it sends `control-request` and turns the button into a disabled "Asked". It goes back when:
+
+- a `control-reply` arrives (`declined`: "<host> said no"; `expired`: "No answer from <host>"; `busy`: "<host> has too many requests"),
+- the host changes (to us: we're host now; to someone else: the request is gone),
+- `CONTROL_REQUEST_TTL_MS + 5000` passes with nothing, which covers a host that left without replying.
+
+After that the button stays disabled for `CONTROL_REQUEST_COOLDOWN_MS`, the same cooldown the host enforces, so the UI doesn't offer a press the host will ignore.
+
+### Host
+
+The host accepts a `control-request` when the sender is a present member, isn't the host, the `sid` and `gen` match, and the sender has no open request and is out of cooldown. Anything else is dropped. When `MAX_OPEN_CONTROL_REQUESTS` are already open, it replies `busy`.
+
+Open requests show as rows below the player, never over it: "<name> asks for control", "Accept", "Decline". Each row expires after `CONTROL_REQUEST_TTL_MS` and replies `expired`. The rows live in the panel's `role="status"` region so a screen reader announces them. A new row never takes focus. If a row's button has focus when the row goes away (expiry, the requester leaving), focus moves to the panel's status region instead of falling to the page.
+
+The 30 s expiry is a time limit, so WCAG 2.2.1 applies. We keep it: nothing the host started is lost when a row expires, the requester can ask again after the cooldown, and a request between two people in a live call is the real-time case the criterion exempts. What we don't do is let it move focus or interrupt the host. When no panel is mounted, `WatchPartyCompactPrompt` shows the newest request with the same two buttons, so a host in the compact view can still answer.
+
+- Accept: the MVP's pass control to that member (`host` message, `gen + 1`). All other open requests are dropped without replies; their requesters see the host change.
+- Decline: `control-reply` with `declined`, and the cooldown starts.
+- The requester leaves: the row goes away, nothing is sent, and the cooldown starts, so a reconnect under a new connection id can't bring a new prompt straight back.
+- The host's own `gen` goes up while it stays host (a video change): open requests stay open, and replies carry the new `gen`.
+
+Requests and cooldowns live only in the host's memory. A new host starts with none.
+
+## Buffering hold
+
+### Follower side
+
+A Full follower reports only while it is `synced`, its page is visible, its player is mounted and the host's `caps` include `hold`.
+
+- `waiting: true` when its player has been `BUFFERING` for `BUFFER_REPORT_DELAY_MS` without a break while the timeline is playing. A one-frame stall never reaches anyone.
+- During a hold the follower pauses its player at the hold position. The MVP follower loop can't do this for the player that caused the hold: its tick returns early while the player is `BUFFERING` (`WatchPartySync.ts:181-184`), and when the stall clears, the player goes to `PLAYING`, which `onPlayerState` reads as a user play against a paused timeline and detaches (`WatchPartySync.ts:259-260`). So a `state` with `hold: true` gets its own path: the follower calls `pause()` and `seekTo(P)` right away, even while `BUFFERING`, inside the echo window. Until the hold ends, a `PLAYING` event is not a detach. The follower pauses again, and only a user pause or seek away from `P` counts as detaching. A paused player keeps buffering.
+- It sends `waiting: false` once the player isn't `BUFFERING` and `getVideoLoadedFraction() * getDuration() - getCurrentTime() >= HOLD_READY_AHEAD_S`, or the fraction is 1. This is a heuristic, not a measurement of 3 s of contiguous buffer: the API reports one fraction, not buffered ranges, so after a seek it can overstate what's ahead. `HOLD_MIN_MS` and the per-member limits cover a follower that stalls again right after. A duration of 0 means the metadata isn't loaded yet, so the follower isn't ready. For a live stream (duration that keeps growing, see "Autoplay") the fraction says nothing, so no longer `BUFFERING` for `BUFFER_REPORT_DELAY_MS` is the check.
+- It sends `waiting: false` when it detaches, goes `pending`, hides the page or unmounts the panel while it reported `true`.
+- One report per transition. It never repeats `true` on its own. The host's state tells it whether a hold is on.
+
+`getVideoLoadedFraction` is in the IFrame API reference. The adapter and the `WatchPartyPlayer` interface get it.
+
+### Host side
+
+The host keeps `waiting: Map<identity, since>` from accepted `buffering` messages, plus itself when its own player has been `BUFFERING` for `BUFFER_REPORT_DELAY_MS`. A report counts when the sender is a present member, not in `excluded`, the `sid` and `gen` match, and `waiting: true` passes `BUFFER_REPORT_MIN_MS`. A `gen` change (a video change) clears `waiting`, because everyone reports again for the new video.
+
+Reports are claims a client can't prove, so the host bounds how long one stays live. When a hold ends for any reason, `waiting` is cleared. After a cancel (the hold ends paused), every reporter, the host's own included, forgets its open report, so a stall that goes on is reported again once the timeline plays. After a resume nobody is still waiting, and after a timeout those left out are in `excluded` and keep their report, which shows them the "left out" notice. An entry that couldn't start a hold (cooldown, the per-minute cap, the toggle off) expires after `HOLD_MAX_MS`. Nobody who sent one `waiting: true` and never `false` can sit in the map and trigger a hold later, when they come out of `excluded` or the cooldown ends.
+
+A hold starts when all of these hold:
+
+- the timeline is playing and no hold is on,
+- `waiting` has at least one entry,
+- the host's "Wait for everyone" toggle is on (on by default),
+- at least `HOLD_COOLDOWN_MS` since the last hold ended,
+- fewer than `MAX_HOLDS_PER_MINUTE` holds started in the last 60 s.
+
+Starting: the hold position `P` is the host player's `getCurrentTime()` when a player is mounted, and the extrapolated timeline otherwise. The host pauses its own player (a runtime command inside the echo window, not a user pause), sets the timeline to `{playing: false, position: P}` with `hold: true`, and broadcasts `state` at once. Each waiting member gets one hold counted against `HOLD_REPEAT_LIMIT`.
+
+The hold ends at the first of:
+
+- `waiting` is empty and the hold has lasted `HOLD_MIN_MS`. Resume.
+- `HOLD_MAX_MS` since the start. Resume. Everyone still in `waiting` goes into `excluded` for `HOLD_EXCLUDE_MS`.
+- The host presses "Continue without them" in the panel. Same as the timeout.
+- The host presses play in the YouTube controls. Same as the timeout.
+- The host pauses, seeks or changes video. The hold ends with the user's action as the new timeline, `paused` or at the new position, and nothing resumes. A seek of less than `HOST_JUMP_THRESHOLD_S` in the YouTube controls isn't seen by the host loop, so the resume goes back to `P`. That is the same threshold as everywhere else in the host loop.
+- The host role moves (handoff, election, takeover). The new host starts with no hold and an empty `waiting`, and in the election case paused, as in the MVP.
+
+A waiting member that leaves the call drops out of `waiting`. If that empties it, the hold ends as above.
+
+Resume: the host seeks its own player to `P`, plays, sets the timeline to `{playing: true, position: P}` anchored now with `hold: false`, and broadcasts. Every follower is paused at `P` and starts from there, so they start together within one delivery delay. A member that reaches `HOLD_REPEAT_LIMIT` holds in 60 s also goes into `excluded`, so one slow connection can't keep pausing the room. Excluded members keep watching and catch up with the normal follower loop.
+
+### Anti-oscillation, in one place
+
+1. Reports wait `BUFFER_REPORT_DELAY_MS`, so short stalls never cause a hold.
+2. A follower counts as ready only with `HOLD_READY_AHEAD_S` buffered, so it doesn't stall again the moment play resumes.
+3. A hold lasts at least `HOLD_MIN_MS`, so a flapping report can't produce a pause-play blip.
+4. `HOLD_COOLDOWN_MS` between holds and `MAX_HOLDS_PER_MINUTE` overall bound pauses to at most 3 in a minute and 30 s of holding.
+5. Per member, `HOLD_REPEAT_LIMIT` and timeouts lead to `HOLD_EXCLUDE_MS` out.
+6. The host can always end a hold by hand and can turn holds off.
+
+### Host loop changes
+
+The host loop's intended state becomes `hold ? paused : timeline.playing`. During a hold, a paused sample matches the intent and is neither broadcast nor treated as a user pause. A `PLAYING` sample outside the echo window is the host pressing play: end the hold. MVP step 3 (`BUFFERING` freezes the sample) stays. The host's own stall now feeds `waiting` as well.
+
+### UI
+
+While `hold` is true, every Full client shows "Waiting for <names>" in the panel's status region, with names from the `buffering` messages it saw, or "Waiting for someone to catch up" if it saw none. The host also gets "Continue without them". Excluded members see "Continuing without you while your video loads".
+
+## Captions
+
+A "Captions" toggle next to the ducking toggle, per person, persisted in `WatchPartyPrefs` (off by default). Nothing is sent.
+
+The IFrame API reference documents only the `cc_load_policy` and `cc_lang_pref` player parameters, which apply when the player is created. Turning captions on and off on a live player needs the module calls the player object exposes without documenting them:
+
+- on: `player.loadModule('captions')`, then `player.setOption('captions', 'track', {languageCode})`, with `languageCode` the primary subtag of the app locale (`pt` for `pt-BR`). If the video has no track in that language, YouTube keeps its default.
+- off: `player.unloadModule('captions')`.
+
+The adapter checks `typeof player.loadModule === 'function'` and friends, and wraps each call in `try`. When the calls are missing, the toggle still sets `cc_load_policy: 1` and `cc_lang_pref` for the next player the panel creates, and says "Applies when the player opens again". Player parameters only apply in `YouTubePlayerAdapter.create` (`YouTubePlayerAdapter.ts:47-60`). A video change reuses the player through `loadVideoById`/`cueVideoById` (`:124-130`), which takes no parameters, so "the next video" would be wrong. We don't recreate the player to apply them, since that drops the user's place and volume. The adapter also forwards `onApiChange`, which fires when the captions module loads for a new video. `WatchPartyCaptions` decides to re-apply the preference on that event and after each load or cue, and never on a timer. So if someone uses the CC button in the YouTube controls, we don't fight them until the next video.
+
+This doesn't touch the player's UI or its CC button. It's a YouTube feature turned on through the player.
+
+## Mobile DM and group call sheet
+
+The MVP gap: on mobile, a DM or group call shows `DirectCallLobbyBottomSheet` with a `CompactVoiceCallView` that gets no `onFullscreenRequest` (`fluxer_app/src/features/voice/components/bottomsheets/DirectCallLobbyBottomSheet.tsx:301-308`). Nobody on that layout can see the player.
+
+Options:
+
+1. Pass `handleOpenVoiceCallFullscreenView` into the sheet. `DMChannelView.tsx` has it (`:155`), but `MobileBottomNav.tsx` renders the same sheet (`:162-168`) on screens that have no DM view and no fullscreen view state, so it would also need to navigate to the DM first. That's three upstream files (the two callers and the sheet, to pass the prop through) and new navigation logic in one of them.
+2. Render the panel inside the sheet. One upstream file, one import and one element.
+
+I picked 2. Both callers render the same sheet component, so one edit covers both. The change, in `DirectCallLobbyBottomSheet.tsx`:
+
+- the import with the other `@app/features` imports (Biome sorts `@app/features/tetatet/...` before `@app/features/ui/bottom_sheet/BottomSheet` at `:13`),
+- `<WatchPartyPanel channel={channel} layout="sheet" />` just before the in-call preview block at `:301`.
+
+Why it holds up:
+
+- The panel renders nothing unless the runtime's session belongs to this device's room for `channel`, so it needs no condition at the call site.
+- `Sheet.Root` unmounts its content when it closes (`fluxer_app/src/features/ui/sheet/Sheet.tsx:293`). The panel unmounts, the runtime destroys the player and keeps the session, as for any panel unmount. So a closed sheet never holds a hidden player.
+- The sheet content scrolls (`.contentInner`, `fluxer_app/src/features/ui/sheet/Sheet.module.css:207-213`), and the lowest snap point is 35% of the screen, so the player can be scrolled out of view inside an open sheet. The panel gets an `IntersectionObserver` on the player box. Below half visible for 2 s counts as a hidden page (see "Hidden page"): the local player pauses, and resyncs when it's back. This applies to every layout, including the call view, which can also scroll the panel away. The 2 s grace is only for a player that is already playing, so a quick scroll doesn't pause it. Starting playback is stricter: YouTube's Required Minimum Functionality allows automatic playback only once the player is more than half visible. So no scripted start (the follower loop's `play()` or `loadVideo`, an autoplay advance, a hold resume) runs while the box is below half visible. The follower catches up when it's back in view. A "Join" or "Play" tap is the user's own start.
+- `layout="sheet"` drops the 60%-of-main-content cap and the side-by-side arrangement (see "Call view layout" under "Full phase: where the build differs") that only makes sense in `VoiceCallView`, keeps the 200x200 minimum and caps the queue list at five rows with its own scroll.
+- With the panel mounted, the compact prompt in the sheet's own compact view hides itself, as it already does when a panel is mounted (`resolveCompactPromptState`, `WatchPartyCallView.ts:30`).
+
+One player at a time: the runtime keeps a stack of mounted panels, and only the newest owns the player. Ownership is decided before any iframe exists: a panel asks the runtime for the player when it mounts, and only the owner runs the effect that calls `YouTubePlayerAdapter.create` (`WatchPartyPanel.tsx:61-95`, which today runs in every mounted panel). An older one shows "Playing in another view" and a "Watch here" button that moves the player to it (destroy, then create in the new box). When the owner unmounts, the next panel down the stack becomes the owner and creates its player. In today's layouts two panels shouldn't mount together (`DMChannelView.tsx:293` returns the call view without the sheet). Today's `registerPanel` (`WatchPartyRuntime.ts:248-269`) only remembers the last element and a count, so the stack is new code in the runtime.
+
+The sheet stays mounted for its close animation (`Sheet.tsx:666-676`, `SHEET_ANIMATION_MS + 80`, 300 ms) and the player with it. It is still on screen and moving away, which is not a hidden player.
+
+The guild voice sheet on mobile (`VoiceLobbyBottomSheet`) isn't touched. Its compact view gets the fullscreen callback, so the MVP's prompt already works there.
+
+## Full phase: UI summary
+
+All in our files unless noted:
+
+- `WatchPartyPanel`: queue section under the controls, "Ask for control", request rows (host), hold status and "Continue without them" (host), "Wait for everyone" toggle (host), "Autoplay next" toggle (host), "Captions" toggle, `layout` prop, the intersection check, the player stack.
+- `WatchPartyChangeVideoForm`: "Play now" and "Add to queue" for the host, "Add to queue" for followers, nack messages.
+- `WatchPartyCompactPrompt`: the newest control request when no panel is mounted.
+- `WatchPartyPrefs`: `captions`.
+- `YouTubePlayerAdapter`, `WatchPartyPlayer`: `getVideoLoadedFraction`, captions calls, `onApiChange`, `cc_load_policy`/`cc_lang_pref` at creation.
+- Upstream: `DirectCallLobbyBottomSheet.tsx` (above) and the 34 catalogs.
+
+Every element gets `data-flx` with the writer run on our folder, as in the MVP. No native `title` attributes.
+
+Queue rows: "Move up" and "Move down" keep focus on the same button of the moved row, and the status region announces the new place ("Moved to 3 of 7"). At the top or bottom, the button that can't act is disabled rather than removed, so focus doesn't jump. Removing a row moves focus to the next row, or to the add field when the list is empty. Scrolling the panel into view (`WatchPartyRuntime.ts:297`) uses `behavior: 'auto'` under `prefers-reduced-motion: reduce`.
+
+### Strings
+
+About 30 new msgids (queue rows and buttons, the four nack reasons, the request rows and the three reply texts, the hold texts, the three toggles, "Playing in another view", "Watch here", the older-version note, "Applies when the player opens again", the host's "Play" after blocked autoplay, "Moved to {position} of {count}"). Portuguese in `pt-BR`, the English source in the other 33 catalogs, `lingui compile --strict` must pass, the same steps as "Strings". The catalog row in `tetatet/PATCHES.md` already covers the files.
+
+## Full phase: tests
+
+Vitest, `node` environment, fake clock and fake player as in the MVP.
+
+- `WatchPartyProtocol.test.ts`: round trips for `queue`, `queue-add`, `queue-nack`, `control-request`, `control-reply`, `buffering`, and the new `state`/`hello`/`ack` fields. Rejection: queue over 50, duplicate ids, bad `by`, fractional or negative `start`, unknown `reason`, `caps` over 8 or with a bad string, non-boolean `hold`. Unknown `caps` strings are dropped from the result, not the message. Size: the worst-case `queue` (3,709 bytes) and the 64-member `state` with Full fields and 27-character connection ids (3,880 bytes) encode under `MAX_PAYLOAD_BYTES`; an oversized `state` drops `caps` and `qrev` before sending, then isn't sent. `hold` absent unless `true`. `queue`, `queue-nack` and `control-reply` from a non-host sender are dropped.
+- Mixed versions: a frozen copy of the MVP decoder from e2771310d in a test fixture. Every Full message either decodes there to the same MVP meaning (`state`, `host`, `hello`, `ack` with extra fields) or is rejected with `type`. A Full session fed MVP-shaped `state` (no `caps`) hides the queue, sends no `buffering`, `queue-add` or `control-request`, and clears its queue copy on an MVP host.
+- `WatchPartyQueue.test.ts`: each add rule and its nack, the host bypass, move, remove, play now, `qrev` steps and wrap, coalescing within `QUEUE_SEND_MIN_MS`, stale `qrev` sends a rate-limited `hello`, handoff sends `queue` before `host`, an election keeps the copy, a new host sends `queue` after its first `state`, a follower replaces a copy with equal `qrev` from a different `(gen, host)` (the split-election case), per-user limits shared by two identities of one user and kept across a reconnect, autoplay on `ENDED` after `AUTOPLAY_DELAY_MS` as a playing `state`, autoplay with no player via a fixed duration, duration 0 and a growing (live) duration never end, the advance waits while the player is under half visible, blocked autoplay for the host goes back to paused, the advance cancelled by a pause or seek, autoplay off stays paused.
+- `WatchPartyControlRequests.test.ts`: eligibility (non-member, pending, host, absent), one open per sender, `busy` past 4, expiry at 30 s with `expired`, decline and cooldown, accept produces a `host` message and drops the rest, requester leaves, host `gen` bump keeps requests, requester-side timeout and cooldown, host change clears the requester state.
+- `WatchPartyHold.test.ts`: report delay, ready check with loaded fraction and the live case, start conditions one by one, `P` from the player and from the timeline, `HOLD_MIN_MS`, timeout at 10 s and exclusion for 60 s, "Continue without them", host play, pause, seek and video change during a hold, a waiter leaving, election and handoff clear the hold, the cooldown, the per-minute cap, `HOLD_REPEAT_LIMIT`, the host's own stall, toggle off, `gen` change clears `waiting`, hold end clears `waiting`, an unused report expires after `HOLD_MAX_MS`, a single `waiting: true` with no `false` can't start a hold after exclusion ends, every heartbeat and `hello` reply during a hold carries `hold: true`, a follower that is `BUFFERING` when the hold arrives pauses and doesn't detach when its player goes to `PLAYING`, duration 0 isn't ready. Plus an oscillation test: a player that stalls every 2 s for two minutes produces at most 3 holds a minute and never two within 5 s.
+- `WatchPartySync.test.ts`: the host loop doesn't broadcast the hold pause, treats `PLAYING` during a hold as continue, and follower reports stop on detach, hide and unmount.
+- `WatchPartyCaptions.test.ts`: apply on toggle, on `onApiChange` and after load or cue, not on ticks; missing module API falls back to player parameters at the next player creation, not at a video change.
+- `WatchPartyCallView.test.ts`: the player stack (ownership before creation, newest owns, "Watch here" moves it, unmount hands it back) and the intersection rule: pause after 2 s under half visible, no scripted start while under half visible.
+
+Browser checks with the external Playwright script, on UAT, two users (three for the queue):
+
+- Queue: a follower adds two links, the host reorders and removes one, autoplay advances on both clients; a follower's 11th add shows the limit text; thumbnails load after consent and not before.
+- Ask for control: request, decline, cooldown, request again, accept; let one expire.
+- Hold: throttle one context with CDP `Network.emulateNetworkConditions` and confirm everyone pauses, resumes together, and that the hold ends at 10 s when throttling stays on. "Together" is the skew between the two players' `getCurrentTime()` read 2 s after the resume `state`, under 0.35 s with throttling turned off before the resume. That measures the resume, not a promise of the controller, which only corrects playing drift above `PLAYING_DRIFT_S`.
+- Captions: on and off on a video that has a track, then a new video.
+- Mobile: an iPhone viewport in a DM call, open the sheet, start a session, the player shows in the sheet, closing the sheet destroys the player, scrolling it away pauses it.
+- Mixed versions: open a tab on UAT before the Full deploy and keep it through the deploy, then run start, play, pause and pass control between the old tab and a new one in both host directions.
+- Network capture and console: no new CSP violations, no request to hosts outside the MVP list plus `i.ytimg.com`.
+
+## Full phase: upstream files touched
+
+| File | Change |
+|---|---|
+| `fluxer_app/src/features/voice/components/bottomsheets/DirectCallLobbyBottomSheet.tsx` | Import and render `WatchPartyPanel` before the in-call preview (`:301`) |
+| `fluxer_app/src/features/i18n/locales/*/messages.po` (34 files) | The new msgids, already listed |
+| `tetatet/PATCHES.md` | One new row for the sheet |
+
+No CSP change: `i.ytimg.com` is already allowed. `DMChannelView.tsx` and `MobileBottomNav.tsx` are not touched.
+
+## Full phase: risks
+
+- **Undocumented captions calls.** `loadModule`, `unloadModule` and `setOption` aren't in the IFrame API reference and could go away. The adapter feature-checks them and falls back to the documented player parameters on the next video. Policy-wise this only turns on YouTube's own captions.
+- **Ads and holds.** The API doesn't say what state the player reports during an ad. If an ad reads as `BUFFERING`, a follower in an ad holds everyone for up to 10 s and is then left out for 60 s. Check it in the browser test. If ads do look like buffering, a possible follow-up is to require the stall to start while `getCurrentTime()` is moving. The documented player states don't identify ads, so whether that tells them apart is something the browser test has to show.
+- **Trust.** Any member can fill their 10 queue slots, request control every 30 s, or report buffering falsely. The bounds keep that to 10 items, one prompt per 30 s per person, and about 10 s of holding per member per 70 s, with the session-wide cap of 3 holds a minute and the host's toggle as the way out. Same trust model as the MVP, where any member can take over.
+- **Payload headroom.** With real connection ids a Full `state` peaks at 3,880 bytes. With the 30-character ids the MVP's validation allows it is 4,075, 21 bytes under the limit, and the send-side check drops `caps` and `qrev` first. If the identity format grows, `members` will need a smaller wire form (user id plus connection index) before anything else is added to `state`.
+- **Queue loss.** An MVP host, by handoff or election, drops the queue. Fine while both versions are around for a short time after the deploy; the "Older version" note in "Pass control" is the only warning.
+- **Sheet height.** On a small phone at the 35% snap point, the sheet shows the top of the panel and the user has to drag it up to see the player. The intersection pause keeps us within III.I.9, but the first impression is a paused player. If testing shows it confuses people, open the sheet at a higher snap when a session starts, which would mean a second change to the sheet.
+- **Hold precision.** Followers resume on receipt of the `state`, so they start within one delivery delay of each other, as everywhere else in the design. A slow follower may still need one corrective seek after the resume.
+
+## Full phase: where the build differs
+
+What the code does where this design was silent or said something else:
+
+- **Size figures.** The measured Full `state` is 3,880 bytes with real connection ids and 4,075 with 30-character ones. The earlier 3,893 and 4,088 counted `"hold":false`. A test pins 3,880.
+- **`qrev` 0.** The wrap goes to `1`, so `0` always means a queue that never changed. A host with `qrev: 0` sends no `queue` at all, which keeps a session that never uses the queue at the MVP's message count, and a follower that sees `qrev: 0` clears its copy without asking.
+- **Queue after every `(gen, host)` change.** Since a copy is tied to `(gen, host)`, the host sends `queue` after every video change too, not only after its first `state` as host. A follower that sees a stale copy waits 1 s before its `hello`. The queue in a `hello` reply is directed, like the `state` before it.
+- **`host` carries nothing new.** The decoder reads `caps`, `hold` and `qrev` only on `state`. A handoff ends any hold, and the new host sends its own `state` and `queue` right away.
+- **The host's own stall** is broadcast as a `buffering` message too, so followers can name the host in "Waiting for ...".
+- **`busy`** also starts that user's cooldown on the host, so a flood past four open requests stays bounded.
+- **A late hold pause.** On a slow network the follower's own hold pause can land after the hold ended, when the timeline plays again. The follower loop remembers where it paused for the hold until the player plays, and a `PAUSED` at that spot is taken as its own pause and starts a catch-up, not a detach. Found on UAT with a throttled follower that hit the 10 s limit.
+- **Excluded notice.** Nothing tells a follower it was left out. It shows "Continuing without you while your video loads" when its own `waiting: true` is more than 2 s old, the timeline plays and no hold is on.
+- **Captions.** The player parameters (`cc_load_policy: 1`, `cc_lang_pref`) go on every new player while captions are on, not only when the module calls are missing. Turning captions off calls `unloadModule` only at the toggle; on a new video with captions off we leave YouTube's own default alone. "Applies when the player opens again" shows when `setCaptions` reports that the module calls are missing.
+- **"Wait for everyone"** is a per-person setting in `WatchPartyPrefs`, so a host's choice sticks between sessions. "Autoplay next" is queue state and travels in `queue`, off for every new session.
+- **Blocked host start outside an advance.** When the host's panel opens while the timeline plays, the runtime seeks and plays its player. If the browser blocks that, the timeline keeps playing for everyone, the host gets the "Play" button, and the host loop doesn't sample until the player plays, so the stopped player isn't broadcast as a pause.
+- **Under half visible.** While the host's player is below half visible it counts as no player at once (no sampling, the timeline is the clock), and it pauses after the 2 s grace. Followers skip their ticks while below half visible, so nothing scripted starts.
+- **The sheet and `openCallView`.** The panel in the sheet registers the channel's call view like `VoiceCallView` does, so starting a session from a DM call on mobile waits for the panel in the sheet instead of showing the "Open the call view to watch." toast.
+- **Queue rows.** "Move up" and "Move down" at the ends use `aria-disabled` instead of `disabled`, since a focused button that becomes disabled loses focus. After a move, focus is put back on the same button of the moved row, because React may move that row's DOM node. Removing a row focuses the next row, or the "Change video"/"Add to queue" button when the list is empty, since the link field may be closed. Thumbnails load with `referrerPolicy="no-referrer"`.
+- **The form.** The host's "Change video" opens the field with "Add to queue" and "Play now". A follower's "Add to queue" opens the same field with that one button.
+- **Call view layout.** The Full controls didn't fit under the player: at 1280x720 the player shrank to its 200px minimum and the controls got about 60px. The call view's main content is a size container (`container-type: size`, `VoiceCallView.module.css:1265`), so the panel sizes itself from that space with `cqw` and `cqh`, with no upstream change. The cap stays at 60% of the main content (now `60cqh`), and the tiles keep the rest. When the main content is at least 44rem wide, the player sits on the left (16:9, at most `100cqw - 20.75rem` wide and the cap high) and the controls take a 20rem column on the right. The grid row is as tall as the taller of the two, and as a flexible row (`minmax(0, 1fr)`) it stops at the panel's height cap, so a column longer than that scrolls on its own instead of making the panel taller, and a column taller than a narrow player still gets the room up to the cap. The column used to have size containment, which tied it to the player's height. From 68rem (room for the 200px-tall player beside 45rem), the column is 45rem wide and split in two: the queue on the right in 24rem, where each row (thumbnail, link, four buttons) stays on one line, and the host controls and settings on the left. A UAT run at 1280x720 (full call view) showed the 20rem column cut off the request row, two of three queue rows and a toggle; with the split column the player, hold notice, request row, three queue rows and every toggle fit together without scrolling, at 1280x720 and 1920x1080. Below 44rem the panel stacks as before, with the player held to `max(200px, 60cqh - 8rem) * 16 / 9` wide so the controls keep about 7rem. When the 200px player minimum and that reserve don't fit in 60% (a short window), the cap grows to `200px + 8rem` (never past the whole main content) and the tiles give up the difference, so the player minimum never eats the controls' room. On a call area under about 328px the panel takes all of it and the part beside or under the player scrolls; YouTube's 200px minimum takes priority over the tiles there. In both arrangements the status region (hold progress, "Continue without them", requests for control and the replies) sits outside the scrolling part, so a host sees it without scrolling. It scrolls on its own only when it has more rows than the whole column holds (up to four requests plus a hold notice): in the wide layouts it keeps its full height and the part below it gives way first (a flex-shrink of 0.01 against 1), and in the stacked one it gets whatever is left after 2.5rem for the controls. The player never scrolls, so the half-visible rule can't pause it. The sheet layout is unchanged.
+- **Starting from the sheet.** In `DirectCallLobbyBottomSheet` the in-call preview is a `CompactVoiceCallView` with no height: its root has `container-type: size` (`CompactVoiceCallView.module.css:57`), so its content doesn't size it, and on mobile it gets neither `fillHeight` nor a resizable height (`CompactVoiceCallViewInner.tsx:95`). `.callPreview` has no height and hides overflow (`DirectCallLobbyBottomSheet.module.css:31-35`), so the preview is 0px tall and the absolutely placed control bar, with the "Watch together" button, can't be reached. That is upstream's own layout; the sheet's mute, deafen and camera buttons live elsewhere, so upstream loses nothing visible. Rather than give the preview a height (another upstream edit that changes upstream's sheet), the panel with `layout="sheet"` shows its own "Watch together" button when this device is in that call, the room supports it and no session runs (`resolveSheetStartVisible`). It opens the same start modal as the bar button. Once the session starts, the button gives way to the panel. On a phone the "View call" pill can't be hit with a pointer either: the app's native drag region (`app.native-drag-region`) lies over it. That is upstream's layout, present before the sheet opens and in files we don't touch.
+- **Checked on UAT.** A two-user Playwright run on UAT (image `preview-watch-party-full-d86b101`) covered the queue and autoplay, captions, the buffering hold and its cap, ask for control, the MVP steps, the phone DM sheet (watching, and starting from the sheet with a real tap) and the layout at 1280x720 and 1920x1080: with three queued videos, a pending request, a hold line and every toggle on screen, all of them and the whole player were visible at once and nothing scrolled. With the "Autoplay next" switch right above the first row's Remove button, that button's tooltip can cover the switch until the pointer moves away.

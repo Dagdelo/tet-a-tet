@@ -7,10 +7,19 @@ import {makeAutoObservable} from 'mobx';
 class WatchPartyPrefs {
 	duckingEnabled = true;
 	youtubeConsent = false;
+	captionsEnabled = false;
+	waitForEveryone = true;
 
 	constructor() {
 		makeAutoObservable(this, {}, {autoBind: true});
-		initializeStore(this, () => makePersistent(this, 'TetatetWatchParty', ['duckingEnabled', 'youtubeConsent']));
+		initializeStore(this, () =>
+			makePersistent(this, 'TetatetWatchParty', [
+				'duckingEnabled',
+				'youtubeConsent',
+				'captionsEnabled',
+				'waitForEveryone',
+			]),
+		);
 	}
 
 	setDuckingEnabled(enabled: boolean): void {
@@ -19,6 +28,14 @@ class WatchPartyPrefs {
 
 	agreeToYouTube(): void {
 		this.youtubeConsent = true;
+	}
+
+	setCaptionsEnabled(enabled: boolean): void {
+		this.captionsEnabled = enabled;
+	}
+
+	setWaitForEveryone(enabled: boolean): void {
+		this.waitForEveryone = enabled;
 	}
 }
 
