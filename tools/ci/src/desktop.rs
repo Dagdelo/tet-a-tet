@@ -471,15 +471,61 @@ fn desktop_dist_dir() -> PathBuf {
     workdir().join("fluxer_desktop").join("dist-electron")
 }
 
+/// A self-hosted Windows runner keeps the machine between jobs, so the paths step must not rename files in
+/// Program Files or install LLVM there. Such a runner brings its own Git (without coreutils' link.exe) and
+/// LLVM, and says so by setting TETATET_LLVM_BIN.
+fn self_hosted_llvm_bin(llvm_bin: Option<String>) -> Option<PathBuf> {
+    llvm_bin.map(PathBuf::from)
+}
+
+/// True when `subst` lists W: as a mapping into `workspace`, which only an earlier job on this runner made.
+fn subst_w_is_ours(subst_output: &str, workspace: &str) -> bool {
+    let workspace = workspace.replace('/', "\\").to_ascii_lowercase();
+    subst_output.lines().any(|line| {
+        line.trim().strip_prefix(r"W:\: => ").is_some_and(|target| {
+            target
+                .replace('/', "\\")
+                .to_ascii_lowercase()
+                .starts_with(&workspace)
+        })
+    })
+}
+
 async fn windows_paths_step() -> Result<()> {
     let github_workspace = require_env("GITHUB_WORKSPACE")?;
     let target = env::var("SUBST_TARGET").unwrap_or(github_workspace.clone());
+    let self_hosted_llvm = self_hosted_llvm_bin(env_string("TETATET_LLVM_BIN"));
+    let self_hosted = self_hosted_llvm.is_some();
+    if self_hosted {
+        let mapped = output_text(CommandSpec::new("subst"))?;
+        if subst_w_is_ours(&mapped, &github_workspace) {
+            ensure!(
+                command_succeeds(CommandSpec::new("subst").args(["W:", "/D"])),
+                "Could not remove the W: mapping an earlier job left: {mapped}"
+            );
+        } else {
+            ensure!(
+                !mapped.lines().any(|line| line.trim().starts_with(r"W:\:")),
+                "W: is mapped outside this runner's workspace, leaving it alone: {mapped}"
+            );
+        }
+    }
     run_command(CommandSpec::new("subst").args(["W:", target.as_str()]))?;
 
-    let temp = Path::new(r"C:\t");
-    let eb_cache = Path::new(r"C:\ebcache");
-    fs::create_dir_all(temp).context("Failed to create C:\\t")?;
-    fs::create_dir_all(eb_cache).context("Failed to create C:\\ebcache")?;
+    // GitHub's runners are thrown away after the job, so short root folders are fine there. A self-hosted
+    // runner keeps them under its own folders.
+    let (temp, eb_cache) = if self_hosted {
+        let temp = runner_temp().join("t");
+        let tool_cache = env_string("RUNNER_TOOL_CACHE")
+            .map(PathBuf::from)
+            .unwrap_or_else(runner_temp);
+        (temp, tool_cache.join("ebcache"))
+    } else {
+        (PathBuf::from(r"C:\t"), PathBuf::from(r"C:\ebcache"))
+    };
+    fs::create_dir_all(&temp).with_context(|| format!("Failed to create {}", temp.display()))?;
+    fs::create_dir_all(&eb_cache)
+        .with_context(|| format!("Failed to create {}", eb_cache.display()))?;
 
     let arch = require_env("ARCH")?;
     let store_dir = PathBuf::from(&github_workspace).join(format!("pnpm-store-{arch}"));
@@ -488,9 +534,12 @@ async fn windows_paths_step() -> Result<()> {
 
     append_github_env(&[
         ("WORKDIR", "W:"),
-        ("TEMP", r"C:\t"),
-        ("TMP", r"C:\t"),
-        ("ELECTRON_BUILDER_CACHE", r"C:\ebcache"),
+        ("TEMP", temp.to_string_lossy().as_ref()),
+        ("TMP", temp.to_string_lossy().as_ref()),
+        (
+            "ELECTRON_BUILDER_CACHE",
+            eb_cache.to_string_lossy().as_ref(),
+        ),
         (
             "PNPM_CONFIG_STORE_DIR",
             store_dir.to_string_lossy().as_ref(),
@@ -504,16 +553,17 @@ async fn windows_paths_step() -> Result<()> {
     run_command(CommandSpec::new("git").args(["config", "--global", "core.longpaths", "true"]))?;
 
     let git_link = Path::new(r"C:\Program Files\Git\usr\bin\link.exe");
-    if git_link.exists() {
+    if !self_hosted && git_link.exists() {
         let disabled = git_link.with_file_name("link.exe.disabled");
         remove_file_if_exists(&disabled)?;
         fs::rename(git_link, &disabled)
             .with_context(|| format!("Failed to rename {}", git_link.display()))?;
     }
 
-    let llvm_bin = Path::new(r"C:\Program Files\LLVM\bin");
+    let llvm_bin = self_hosted_llvm.unwrap_or_else(|| PathBuf::from(r"C:\Program Files\LLVM\bin"));
+    let llvm_bin = llvm_bin.as_path();
     let clang = llvm_bin.join("clang.exe");
-    if !clang.exists() {
+    if !self_hosted && !clang.exists() {
         println!("Installing LLVM...");
         let installer = runner_temp().join("LLVM-win64.exe");
         download_file(
@@ -6983,6 +7033,30 @@ fn print_tree(root: &Path, max_depth: usize) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn self_hosted_needs_a_non_empty_llvm_bin() {
+        assert_eq!(self_hosted_llvm_bin(None), None);
+        assert_eq!(
+            self_hosted_llvm_bin(Some(r"C:\art\tools\llvm\bin".into())),
+            Some(PathBuf::from(r"C:\art\tools\llvm\bin"))
+        );
+    }
+
+    #[test]
+    fn subst_w_is_ours_only_inside_the_workspace() {
+        let ws = r"C:\art\_work\tet-a-tet\tet-a-tet";
+        assert!(subst_w_is_ours(
+            r"W:\: => C:\art\_work\tet-a-tet\tet-a-tet\source",
+            ws
+        ));
+        assert!(subst_w_is_ours(
+            "X:\\: => D:\\x\r\nW:\\: => c:\\ART\\_work\\tet-a-tet\\tet-a-tet/source\r\n",
+            ws
+        ));
+        assert!(!subst_w_is_ours(r"W:\: => D:\work", ws));
+        assert!(!subst_w_is_ours("", ws));
+    }
 
     fn live_manifest(platform: &str, arch: &str, shell: &str) -> Value {
         json!({
