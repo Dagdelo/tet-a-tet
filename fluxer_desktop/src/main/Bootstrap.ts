@@ -46,6 +46,8 @@ if (process.platform === 'win32') {
 		.onRestarted(() => {
 			repairWindowsShortcuts();
 		})
+		// tetatet: a downloaded update installs only when the user says so (tetatet/docs/updater.md 4.4).
+		.setAutoApplyOnStartup(false)
 		.run();
 	repairWindowsShortcuts();
 	electronApp.setToastActivatorCLSID(WINDOWS_TOAST_ACTIVATOR_CLSID);
@@ -847,6 +849,10 @@ switch (MODULE_SYSTEM_LAUNCH.kind) {
 	case ModuleSystemLaunchDecision.DISABLED_BY_REQUEST:
 		if (HAS_OFFLINE_RENDERER) {
 			await import(MAIN_PROCESS_ENTRY_URL);
+			// tetatet: with modules compiled out, ShellUpdater checks, asks and installs (tetatet/docs/updater.md 4.4).
+			void import('@electron/main/tetatet/ShellUpdaterRuntime')
+				.then(({startShellUpdater}) => startShellUpdater())
+				.catch((error: unknown) => process.stderr.write(`ShellUpdater failed: ${String(error)}\n`));
 		} else {
 			void refuseUnsupportedBuild('the module system is turned off and this build carries no offline renderer').catch(
 				(error: unknown) => {

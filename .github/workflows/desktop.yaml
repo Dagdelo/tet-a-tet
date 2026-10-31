@@ -351,7 +351,7 @@ jobs:
         working-directory: ${{ env.WORKDIR }}/fluxer_desktop
         run: >-
           xvfb-run -a node scripts/release-check.mjs --app dist-electron/linux-unpacked --channel stable
-          --expect-renderer "$BUILD_VERSION" --expect-source none --package-origin http://127.0.0.1:9
+          --expect-renderer "$BUILD_VERSION" --expect-source none
           --app-arg=--no-sandbox --app-arg=--disable-gpu --timeout-seconds 180
 
       - name: Set up .NET SDK (Windows)
@@ -384,7 +384,7 @@ jobs:
         shell: bash
         run: >-
           node scripts/release-check.mjs --app dist-electron/win-unpacked --channel stable
-          --expect-renderer "$BUILD_VERSION" --expect-source none --package-origin http://127.0.0.1:9
+          --expect-renderer "$BUILD_VERSION" --expect-source none
           --app-arg=--disable-gpu --timeout-seconds 240
 
       - name: Create portable ZIP (Windows)

@@ -29,7 +29,6 @@ it serves, and the renderer that reports back from the window, are both the expe
   --expect-source <name>     bundled or module, when the source also has to match; none for a shell
                              built without the module system, which logs no served renderer
   --seed-profile <dir>       A portable profile to start from, for example the previous release's
-  --package-origin <url>     The package feed to use instead of the one the shell was built for
   --update                   Ask the running shell to update through its own command line path
   --update-from-renderer     Start the update the way the in app update button does instead
   --expect-initial <ver>     With --update, the renderer version before the update
@@ -71,7 +70,6 @@ function readOptions() {
 			'expect-initial': {type: 'string'},
 			'before-update': {type: 'string'},
 			'seed-profile': {type: 'string'},
-			'package-origin': {type: 'string'},
 			update: {type: 'boolean', default: false},
 			'update-from-renderer': {type: 'boolean', default: false},
 			'app-arg': {type: 'string', multiple: true, default: []},
@@ -107,7 +105,6 @@ function readOptions() {
 		expectInitial: values['expect-initial'] ?? null,
 		beforeUpdate: values['before-update'] ?? null,
 		seedProfile: values['seed-profile'] == null ? null : path.resolve(values['seed-profile']),
-		packageOrigin: values['package-origin'] ?? null,
 		update: values.update || values['update-from-renderer'],
 		updateFromRenderer: values['update-from-renderer'],
 		appArgs: values['app-arg'],
@@ -372,11 +369,14 @@ async function run() {
 	fs.mkdirSync(profile, {recursive: true});
 	const logPath = path.join(profile, 'logs', 'main.log');
 	const debugPort = await freePort();
-	const launchArguments = ['--fluxer-portable', `--remote-debugging-port=${debugPort}`, ...options.appArgs];
+	// A boot check must never reach the real feed; --update runs are the ones that want it.
+	const launchArguments = [
+		'--fluxer-portable',
+		`--remote-debugging-port=${debugPort}`,
+		...(options.update ? [] : ['--disable-module-updates']),
+		...options.appArgs,
+	];
 	const environment = {...process.env};
-	if (options.packageOrigin != null) {
-		environment.FLUXER_DESKTOP_PACKAGE_ORIGIN = options.packageOrigin;
-	}
 	const child = spawn(executable, launchArguments, {env: environment, stdio: 'ignore'});
 	const result = {
 		sandbox,

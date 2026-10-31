@@ -71,7 +71,7 @@ function resolveRunningAppImage(): AppImageTarget | null {
 }
 
 export function resolveShellUpdatePlan(): ShellUpdatePlan {
-	const plan = decideShellUpdatePlan({
+	return decideShellUpdatePlan({
 		channel: BUILD_CHANNEL,
 		packaged: app.isPackaged,
 		portable: isPortableMode(),
@@ -80,8 +80,4 @@ export function resolveShellUpdatePlan(): ShellUpdatePlan {
 		appImage: resolveRunningAppImage(),
 		platform: process.platform,
 	});
-	// tetatet: unsigned builds never update themselves. Packaged builds check the feed and send the user to the download page.
-	return plan.capability === ShellUpdateCapability.MANUAL_DOWNLOAD
-		? plan
-		: {capability: ShellUpdateCapability.MANUAL_DOWNLOAD, reason: 'platform'};
 }

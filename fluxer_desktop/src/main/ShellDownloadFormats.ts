@@ -9,19 +9,14 @@ function getDesktopDownloadArch(arch: NodeJS.Architecture): DesktopDownloadArch 
 }
 
 const DESKTOP_DOWNLOAD_ARCH = getDesktopDownloadArch(process.arch);
-const PACKAGE_ORIGIN_ENV = 'FLUXER_DESKTOP_PACKAGE_ORIGIN';
 const CHANNEL_PACKAGE_ORIGINS: Record<BuildChannel, string> = {
 	stable: 'https://pkgs.tetatet.app.br',
-	canary: 'https://pkgs.fluxer.com',
+	canary: 'https://pkgs.tetatet.app.br',
 	development: 'http://localhost:48780',
 };
 
 export function resolveDesktopPackageOrigin(): string {
-	const override = process.env?.[PACKAGE_ORIGIN_ENV];
-	if (override == null || override.trim().length === 0) {
-		return CHANNEL_PACKAGE_ORIGINS[BUILD_CHANNEL];
-	}
-	return override.trim().replace(/\/+$/u, '');
+	return CHANNEL_PACKAGE_ORIGINS[BUILD_CHANNEL];
 }
 
 export function getUpdateBaseUrl(platform: NodeJS.Platform = process.platform): string {

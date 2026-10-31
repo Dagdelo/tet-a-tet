@@ -12,6 +12,7 @@
 		"build": "node scripts/build.mjs",
 		"generate:windows-badges": "electron scripts/generate-windows-badges.mjs",
 		"set-channel": "../tools/ci/run.sh build-desktop --step set_build_channel",
+		"test": "vitest run",
 		"typecheck": "pnpm set-channel && tsc --noEmit"
 	},
 	"dependencies": {
@@ -25,14 +26,15 @@
 		"franc-min": "6.2.0",
 		"hunspell-asm": "4.0.2",
 		"undici": "catalog:",
-		"velopack": "1.2.0"
+		"velopack": "1.2.161"
 	},
 	"devDependencies": {
 		"@types/node": "24.13.5",
 		"electron": "44.9.1",
 		"electron-builder": "27.0.0-alpha.8",
 		"esbuild": "catalog:",
-		"typescript": "catalog:ts7"
+		"typescript": "catalog:ts7",
+		"vitest": "catalog:"
 	},
 	"knip": {
 		"ignoreDependencies": [

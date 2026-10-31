@@ -3,12 +3,7 @@
 import {DESKTOP_APP_NAME} from '@electron/common/DesktopIdentity';
 import {errorMessage as describeError} from '@electron/common/ErrorMessage';
 import {createChildLogger} from '@electron/common/Logger';
-import {
-	checkDesktopUpdateNow,
-	desktopUpdateReplacesShell,
-	getDesktopUpdateState,
-	startDesktopUpdate,
-} from '@electron/main/DesktopUpdateGate';
+import {checkDesktopUpdateNow, getDesktopUpdateState, startDesktopUpdate} from '@electron/main/DesktopUpdateGate';
 import {getFlatpakAppId, isFlatpakRuntime} from '@electron/main/LinuxSandbox';
 import {t} from '@electron/main/MainI18n';
 import {openExternalDeduped} from '@electron/main/OpenExternal';
@@ -120,17 +115,8 @@ async function offerManualUpdate(version: string): Promise<void> {
 }
 
 async function offerDesktopUpdate(): Promise<void> {
-	const install = await ask({
-		type: 'info',
-		message: t('desktop.update.availableMessage'),
-		detail: t(desktopUpdateReplacesShell() ? 'desktop.update.availableDetail' : 'desktop.update.reloadDetail'),
-		buttons: [t('desktop.update.install'), t('desktop.update.later')],
-		defaultId: UpdatePromptChoice.PRIMARY,
-		cancelId: UpdatePromptChoice.SECONDARY,
-	});
-	if (install === UpdatePromptChoice.PRIMARY) {
-		startDesktopUpdateFromShell();
-	}
+	// tetatet: ShellUpdater asks its own download and install prompts (tetatet/docs/updater.md 4.4).
+	startDesktopUpdateFromShell();
 }
 
 export function checkForUpdatesFromShell(): Promise<void> {
