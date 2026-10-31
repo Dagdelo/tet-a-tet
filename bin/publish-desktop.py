@@ -26,7 +26,8 @@ Layout (tet-a-tet tetatet/docs/updater.md 4.1). <platform> is Node's process.pla
   desktop/<ch>/win32/x64/tetatet_desktop-<build>-full.nupkg and -delta.nupkg   immutable, flat
   desktop/<ch>/<platform>/x64/<vX.Y.Z>/<file>             Setup.exe, the stub copy, AppImage, deb (stable only),
                                                           immutable, cached a year
-The portable zip is not published here; it stays on the GitHub Release. latest carries version (the app's CalVer
+  desktop/stable/win32/x64/<vX.Y.Z>/<portable zip>        the current release only; --prune removes older ones
+The test channel publishes no portable zip. latest carries version (the app's CalVer
 build version, which the app compares), release, pub_date, files.<format>.{url,sha256,size,name} and
 source.{url,sha,archive}.
 Every feed file F gets F.sig: {"v":1,"key_id","payload","sig"}, an Ed25519 signature over the payload
@@ -74,10 +75,11 @@ NO_STORE = "no-store"
 STUB_CACHE = "public, max-age=300"
 JSON_TYPE = "application/json"
 TYPES = {".AppImage": "application/octet-stream", ".deb": "application/vnd.debian.binary-package",
-         ".exe": "application/vnd.microsoft.portable-executable", ".nupkg": "application/octet-stream"}
+         ".exe": "application/vnd.microsoft.portable-executable", ".nupkg": "application/octet-stream", ".zip": "application/zip"}
 VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
-# The tetatet buckets share R2's 10 GB of free storage; a release is about 1.3 GB.
-BUCKET_LIMIT = 4_000_000_000
+# The tetatet buckets share R2's 10 GB of free storage; a release is about 1.3 GB. The owner raised this from
+# 4 GB on 2026-10-31 to publish the W4 test builds next to v1.0.0 and v1.1.0.
+BUCKET_LIMIT = 6_000_000_000
 # updater.md 4.7: releases under v<X.Y.Z>/ kept (current and previous), delta nupkgs kept. One full nupkg: current.
 RETENTION = {"stable": {"releases": 2, "deltas": 10}, "test": {"releases": 2, "deltas": 2}}
 WIN = "win32/x64"
@@ -476,8 +478,8 @@ def classify(f: dict, build: str) -> tuple[str | None, str]:
         if name.startswith("tetatet-") and name.endswith(suffix):
             if target != f"{platform}/{arch}":
                 die(f"{name} is listed for {target}, not {platform}/{arch}")
-            if fmt == "zip":
-                return None, "the portable zip stays on the GitHub Release"
+            if fmt == "zip" and CHANNEL == "test":
+                return None, "the test channel publishes no portable zip"
             if fmt == "deb" and CHANNEL == "test":
                 return None, "the test channel publishes no deb"
             return "release", fmt
@@ -498,7 +500,7 @@ def download(version: str) -> tuple[pathlib.Path, dict]:
         sums[name.lstrip("*")] = digest
     if sorted(sums) != sorted(f["name"] for f in manifest["files"]):
         die("SHA256SUMS and desktop.json list different files")
-    # Only what this channel publishes: the portable zip (about 365 MB) is never fetched.
+    # Only what this channel publishes: the test channel's portable zip is never fetched.
     wanted = [f for f in manifest["files"] if classify(f, manifest["build_version"])[0] is not None]
     patterns = [a for f in wanted for a in ("-p", f["name"])]
     subprocess.run(["gh", "release", "download", version, "-R", REPO, "-D", str(d), "--clobber", *patterns], check=True)
@@ -928,7 +930,7 @@ def publish(version: str, force: bool = False) -> None:
 
 
 def without_zip(selector: dict) -> dict:
-    """A selector as it may be served now: the portable zip is no longer on R2."""
+    """A selector as it may be served once it is not the latest: --prune removes its portable zip."""
     return {**selector, "files": {k: v for k, v in selector["files"].items() if k != "zip"}}
 
 
@@ -1051,7 +1053,8 @@ def prune(apply: bool) -> None:
             doomed.append(v)
             why = f"remove ({e['bytes']} bytes)"
         print(f"  {v}: {why}")
-    # The portable zip is no longer on R2 (owner decision 3); a kept release loses it once latest stops naming it.
+    # Only the latest release keeps its portable zip on R2 (owner, 2026-10-31); a kept release loses it once
+    # latest stops naming it.
     zips = []
     for v in sorted(set(vers) - set(doomed)):
         for target, sel in vers[v]["selectors"].items():
@@ -1059,7 +1062,7 @@ def prune(apply: bool) -> None:
             live_sel = live.get(target)
             if f and not (live_sel and live_sel.get("release") == v and "zip" in live_sel.get("files", {})):
                 zips.append((v, target, f))
-                print(f"  {v}: remove {f['name']} ({f['size']} bytes), the portable zip stays on the GitHub Release")
+                print(f"  {v}: remove {f['name']} ({f['size']} bytes), only the latest release keeps its portable zip")
     win = live.get(WIN)
     nupkgs = nupkgs_in_bucket()
     if win is None:

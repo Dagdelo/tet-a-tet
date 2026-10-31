@@ -4,7 +4,7 @@ bucket, and the signing keys are throwaway keys made here, so it needs no secret
 the source-offer and older-release refusals, the inventory being saved only after the selectors, withdraw, the
 source archives, and the updater feed (tet-a-tet tetatet/docs/updater.md 4.1, 4.2, 4.7): nupkg and stub uploads,
 --channel, releases.win.json, Ed25519 signing and verification with the exact payload, upload order, bare
-FileNames, no portable zip on R2, releases.win.json built from the inventory along the delta lineage and refused
+FileNames, the latest stable portable zip on R2, releases.win.json built from the inventory along the delta lineage and refused
 when the bucket's packages differ, the release label and desktop.json channel checks, retention in --prune,
 --wipe-test, and the cross-language vector tests/feed-sig-vector.json.
 Usage: python3 -I scripts/publish-desktop-selftest.py [--write-vector]"""
@@ -507,7 +507,7 @@ class FeedTests(Base):
                                       "build": "2026.1105.120000", "ts": win_fields["ts"],
                                       "sha256": hashlib.sha256(feed("win32/x64", "latest")[0]).hexdigest()})
         self.assertEqual(json.loads(feed("win32/x64", "latest")[1])["key_id"], "tk1")
-        self.assertEqual(sorted(win["files"]), ["setup", "stub"])
+        self.assertEqual(sorted(win["files"]), ["setup", "stub", "zip"])
         self.assertEqual(win["files"]["stub"]["url"], f"{pd.BASE}/desktop/stable/win32/x64/v1.2.0/tetatet-setup.exe")
         linux_fields, linux = self.verified("linux/x64", "latest")
         self.assertEqual(sorted(linux["files"]), ["appimage", "deb"])
@@ -526,8 +526,9 @@ class FeedTests(Base):
             self.assertEqual(META[f"desktop/stable/win32/x64/{name}"]["cache-control"], pd.IMMUTABLE)
         self.assertEqual({a["Type"] for a in rel["Assets"]}, {"Full", "Delta"})
         self.assertEqual(inventory_nupkgs()["2026.1105.120000"]["delta"]["base"], "2026.1101.1")
-        # no portable zip on R2, cache classes as in updater.md 4.1
-        self.assertEqual([k for k in BUCKET if k.endswith(".zip")], [])
+        # the stable portable zip sits next to Setup.exe; cache classes as in updater.md 4.1
+        self.assertIn("desktop/stable/win32/x64/v1.2.0/tetatet-1.2.0-win-x64-portable.zip", BUCKET)
+        self.assertEqual(META["desktop/stable/win32/x64/v1.2.0/tetatet-1.2.0-win-x64-portable.zip"]["cache-control"], pd.IMMUTABLE)
         self.assertEqual(META["desktop/stable/win32/x64/tetatet-setup.exe"]["cache-control"], pd.STUB_CACHE)
         self.assertEqual(META["desktop/stable/win32/x64/v1.2.0/tetatet-setup.exe"]["cache-control"], pd.IMMUTABLE)
         for k in [k for k in BUCKET if k.endswith(("/latest", ".json", ".sig")) and k.startswith("desktop/")]:
@@ -601,7 +602,7 @@ class FeedTests(Base):
     def test_stub_is_optional(self):
         self.pub("v1.0.0", "2026.1101.1", stub=False)
         _, win = self.verified("win32/x64", "latest")
-        self.assertEqual(sorted(win["files"]), ["setup"])
+        self.assertEqual(sorted(win["files"]), ["setup", "zip"])
 
     def test_signing_key_checks(self):
         use_key(seed=raw_seed(Ed25519PrivateKey.generate()))
