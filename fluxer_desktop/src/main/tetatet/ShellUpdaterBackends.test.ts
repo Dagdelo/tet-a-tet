@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {encode, makeTestKey, type SignOptions, signFeed} from '@electron/main/tetatet/FeedTestSigner';
 import {FEED_ORIGIN, type FeedTarget} from '@electron/main/tetatet/FeedVerifier';
+import {nupkgContentDigest} from '@electron/main/tetatet/NupkgDigest';
 import {UpdateHashMismatchError, type UpdateOffer} from '@electron/main/tetatet/ShellUpdater';
 import {
 	AppImageBackend,
@@ -14,18 +15,29 @@ import {
 	VelopackBackend,
 	type VelopackManagerLike,
 } from '@electron/main/tetatet/ShellUpdaterBackends';
+import {buildZip, type TestEntry} from '@electron/main/tetatet/TestZip';
 import type {UpdateInfo, VelopackAsset} from 'velopack';
-import {afterEach, beforeEach, describe, expect, it} from 'vitest';
+import {afterEach, beforeAll, beforeEach, describe, expect, it} from 'vitest';
 
 const key = makeTestKey('tk1');
 const keys = {tk1: key.publicKey};
 const logger = {info: () => {}, warn: () => {}, error: () => {}};
 const OLD = '2026.1030.191651';
 const NEW = '2026.1105.120000';
-const PACKAGE = Buffer.from('the rebuilt full package');
+const ENTRIES: ReadonlyArray<TestEntry> = [
+	{name: 'tetatet_desktop.nuspec', data: Buffer.from('<package/>')},
+	{name: 'lib/app/tetatet.exe', data: Buffer.from('MZ'.repeat(2000))},
+	{name: 'lib/app/resources/app.asar', data: Buffer.from('asar'.repeat(500))},
+];
+// The full package as vpk packs it, and the same entries in another container, as Velopack rebuilds it.
+const PACKAGE = buildZip(ENTRIES);
+const REBUILT = buildZip(
+	[...ENTRIES].reverse().map((entry) => ({...entry, method: 0 as const})),
+	{zip64: true},
+);
 const DELTA = Buffer.from('a delta');
 
-function sha256(bytes: Uint8Array): string {
+function sha256(bytes: Uint8Array | string): string {
 	return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -46,7 +58,21 @@ function asset(type: 'Full' | 'Delta', bytes: Uint8Array): VelopackAsset {
 const FULL_ASSET = asset('Full', PACKAGE);
 const DELTA_ASSET = asset('Delta', DELTA);
 const INFO: UpdateInfo = {TargetFullRelease: FULL_ASSET, DeltasToTarget: [DELTA_ASSET], IsDowngrade: false};
-const RELEASES = {Assets: [FULL_ASSET, DELTA_ASSET]};
+const FULL_INFO: UpdateInfo = {...INFO, DeltasToTarget: []};
+const RELEASES_WITHOUT_DIGEST = {Assets: [FULL_ASSET, DELTA_ASSET]};
+let RELEASES: typeof RELEASES_WITHOUT_DIGEST & {TetatetContentSha256: Record<string, string>};
+
+beforeAll(async () => {
+	const directory = mkdtempSync(path.join(os.tmpdir(), 'shell-updater-digest-'));
+	try {
+		const file = path.join(directory, FULL_ASSET.FileName);
+		writeFileSync(file, PACKAGE);
+		const digest = await nupkgContentDigest(file);
+		RELEASES = {...RELEASES_WITHOUT_DIGEST, TetatetContentSha256: {[FULL_ASSET.FileName]: digest}};
+	} finally {
+		rmSync(directory, {recursive: true, force: true});
+	}
+});
 
 class FeedServer {
 	readonly files = new Map<string, Uint8Array>();
@@ -68,12 +94,14 @@ class FakeManager implements VelopackManagerLike {
 	info: UpdateInfo | null = INFO;
 	pending: VelopackAsset | null = null;
 	applied: Array<VelopackAsset> = [];
+	downloads: Array<UpdateInfo> = [];
 	download: (info: UpdateInfo, progress?: (percent: number) => void) => Promise<void> = async () => {};
 
 	async checkForUpdatesAsync(): Promise<UpdateInfo | null> {
 		return this.info;
 	}
 	downloadUpdateAsync(info: UpdateInfo, progress?: (percent: number) => void): Promise<void> {
+		this.downloads.push(info);
 		return this.download(info, progress);
 	}
 	getUpdatePendingRestart(): VelopackAsset | null {
@@ -138,10 +166,12 @@ describe('UpdateStateFile', () => {
 		first.setFeed('latest', {ts: 1762344000, build: NEW});
 		first.setDecline({prompt: 'download', at: 42});
 		first.setFailures({version: NEW, count: 1});
+		first.setDeltaRejected(NEW);
 		const second = new UpdateStateFile(file, logger);
 		expect(second.getFeed('latest')).toEqual({ts: 1762344000, build: NEW});
 		expect(second.getDecline()).toEqual({prompt: 'download', at: 42});
 		expect(second.getFailures()).toEqual({version: NEW, count: 1});
+		expect(second.getDeltaRejected()).toBe(NEW);
 	});
 
 	it('starts empty on a missing or unknown file', () => {
@@ -199,14 +229,15 @@ describe('VelopackBackend', () => {
 		expect(check.kind).toBe('rejected');
 	});
 
-	it('stages a rebuilt package that matches the signed sha256 and restores it at the next launch', async () => {
+	it('stages a delta rebuild that matches the signed content digest and restores it at the next launch', async () => {
 		const first = velopack();
 		first.manager.download = async () => {
-			writeFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), PACKAGE);
+			writeFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), REBUILT);
 		};
 		const offer = await offerFrom(first.backend);
 		await first.backend.download(offer, () => {});
-		expect(first.store.getStaged()).toMatchObject({kind: 'velopack', version: NEW, sha256: sha256(PACKAGE)});
+		// The record keeps the byte sha256 of the file on disk, which the next launch re-hashes.
+		expect(first.store.getStaged()).toMatchObject({kind: 'velopack', version: NEW, sha256: sha256(REBUILT)});
 
 		const manager = new FakeManager();
 		manager.pending = FULL_ASSET;
@@ -223,6 +254,7 @@ describe('VelopackBackend', () => {
 			writeFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), PACKAGE);
 		};
 		await first.backend.download(await offerFrom(first.backend), () => {});
+		expect(first.store.getStaged()).not.toBeNull();
 		appendFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), 'tampered');
 
 		const manager = new FakeManager();
@@ -233,27 +265,121 @@ describe('VelopackBackend', () => {
 		expect(new UpdateStateFile(path.join(work, 'tetatet-update.json'), logger).getStaged()).toBeNull();
 	});
 
-	it('deletes a rebuilt package that does not match the signed sha256', async () => {
-		const {backend, manager, packagesDir, store} = velopack();
+	it('stages a full download by its file sha256', async () => {
+		const manager = new FakeManager();
+		manager.info = FULL_INFO;
+		const {backend, packagesDir, store} = velopack({manager});
 		manager.download = async () => {
-			writeFileSync(path.join(packagesDir, FULL_ASSET.FileName), 'not the signed package');
+			writeFileSync(path.join(packagesDir, FULL_ASSET.FileName), PACKAGE);
 		};
 		const offer = await offerFrom(backend);
-		await expect(backend.download(offer, () => {})).rejects.toBeInstanceOf(UpdateHashMismatchError);
+		expect(offer.downloadBytes).toBe(PACKAGE.byteLength);
+		await backend.download(offer, () => {});
+		expect(store.getStaged()).toMatchObject({kind: 'velopack', version: NEW, sha256: sha256(PACKAGE)});
+	});
+
+	it('does not accept the content digest for a download with no deltas', async () => {
+		const manager = new FakeManager();
+		manager.info = FULL_INFO;
+		const {backend, packagesDir, store} = velopack({manager});
+		manager.download = async () => {
+			writeFileSync(path.join(packagesDir, FULL_ASSET.FileName), REBUILT);
+		};
+		await expect(backend.download(await offerFrom(backend), () => {})).rejects.toBeInstanceOf(UpdateHashMismatchError);
 		expect(existsSync(path.join(packagesDir, FULL_ASSET.FileName))).toBe(false);
 		expect(store.getStaged()).toBeNull();
 	});
 
-	it("treats Velopack's own checksum error as a bad hash and removes the partial files", async () => {
-		const {backend, manager, packagesDir} = velopack();
+	it.each([
+		['different contents', buildZip([...ENTRIES, {name: 'lib/app/extra.dll', data: Buffer.from('extra')}])],
+		['a file that is not a zip', Buffer.from('not the signed package')],
+	])('deletes a delta rebuild with %s and fetches the full package next time', async (_label, rebuilt) => {
+		const {backend, manager, packagesDir, store} = velopack();
+		manager.download = async () => {
+			writeFileSync(path.join(packagesDir, FULL_ASSET.FileName), rebuilt);
+		};
+		const offer = await offerFrom(backend);
+		const error = await backend.download(offer, () => {}).catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(UpdateHashMismatchError);
+		// The retry offer carries the full size, for a tray "Update now" before the next check.
+		expect((error as UpdateHashMismatchError).retryOffer).toEqual({...offer, downloadBytes: FULL_ASSET.Size});
+		expect(existsSync(path.join(packagesDir, FULL_ASSET.FileName))).toBe(false);
+		expect(store.getStaged()).toBeNull();
+		expect(store.getDeltaRejected()).toBe(NEW);
+	});
+
+	it('keeps the file and the delta path when the rebuilt package cannot be read', async () => {
+		const {backend, manager, packagesDir, store} = velopack();
+		const file = path.join(packagesDir, FULL_ASSET.FileName);
+		// A directory where the package should be makes every read fail with EISDIR.
+		manager.download = async () => {
+			mkdirSync(file);
+		};
+		const error = await backend.download(await offerFrom(backend), () => {}).catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(Error);
+		expect(error).not.toBeInstanceOf(UpdateHashMismatchError);
+		expect(existsSync(file)).toBe(true);
+		expect(store.getDeltaRejected()).toBeNull();
+		expect(store.getStaged()).toBeNull();
+	});
+
+	it('keeps BaseRelease when it strips the deltas', async () => {
+		const manager = new FakeManager();
+		const base = {...FULL_ASSET, Version: OLD, FileName: `tetatet_desktop-${OLD}-full.nupkg`};
+		manager.info = {...INFO, BaseRelease: base};
+		const {backend, packagesDir, store} = velopack({manager});
+		store.setDeltaRejected(NEW);
+		manager.download = async () => {
+			writeFileSync(path.join(packagesDir, FULL_ASSET.FileName), PACKAGE);
+		};
+		await backend.download(await offerFrom(backend), () => {});
+		expect(manager.downloads).toEqual([{...INFO, BaseRelease: base, DeltasToTarget: []}]);
+	});
+
+	it('treats a missing content digest as a failed delta and retries with the full package', async () => {
+		const server = new FeedServer();
+		server.put('win32/x64', 'releases.win.json', RELEASES_WITHOUT_DIGEST, {build: NEW});
+		const first = velopack({server});
+		first.manager.download = async () => {
+			writeFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), REBUILT);
+		};
+		await expect(first.backend.download(await offerFrom(first.backend), () => {})).rejects.toBeInstanceOf(
+			UpdateHashMismatchError,
+		);
+		expect(existsSync(path.join(first.packagesDir, FULL_ASSET.FileName))).toBe(false);
+
+		// The mark survives a relaunch, and the next offer and download skip the deltas.
+		const manager = new FakeManager();
+		manager.download = async (info) => {
+			const bytes = info.DeltasToTarget.length === 0 ? PACKAGE : REBUILT;
+			writeFileSync(path.join(first.packagesDir, FULL_ASSET.FileName), bytes);
+		};
+		const store = new UpdateStateFile(path.join(work, 'tetatet-update.json'), logger);
+		const second = velopack({manager, server, store});
+		const offer = await offerFrom(second.backend);
+		expect(offer.downloadBytes).toBe(FULL_ASSET.Size);
+		await second.backend.download(offer, () => {});
+		expect(manager.downloads.map((info) => info.DeltasToTarget.length)).toEqual([0]);
+		expect(manager.downloads[0].TargetFullRelease).toEqual(FULL_ASSET);
+		expect(store.getStaged()).toMatchObject({kind: 'velopack', version: NEW, sha256: sha256(PACKAGE)});
+		expect(store.getDeltaRejected()).toBeNull();
+	});
+
+	it("treats Velopack's own checksum error as a bad hash, removes the partial files and retries in full", async () => {
+		const {backend, manager, packagesDir, store} = velopack();
 		const partial = path.join(packagesDir, `tetatet_desktop-${NEW}-delta.partial`);
+		const fullPartial = path.join(packagesDir, `tetatet_desktop-${NEW}-full.partial`);
 		manager.download = async () => {
 			writeFileSync(partial, 'half a delta');
+			writeFileSync(fullPartial, 'half a full package');
 			throw new Error(`Checksum did not match for ${partial} (expected AB, actual CD)`);
 		};
 		const offer = await offerFrom(backend);
-		await expect(backend.download(offer, () => {})).rejects.toBeInstanceOf(UpdateHashMismatchError);
+		const error = await backend.download(offer, () => {}).catch((caught: unknown) => caught);
+		expect(error).toBeInstanceOf(UpdateHashMismatchError);
+		expect((error as UpdateHashMismatchError).retryOffer?.downloadBytes).toBe(FULL_ASSET.Size);
 		expect(readdirSync(packagesDir)).toEqual([]);
+		expect(store.getDeltaRejected()).toBe(NEW);
 	});
 
 	it('keeps other download errors as they are', async () => {

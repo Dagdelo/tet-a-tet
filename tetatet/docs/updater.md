@@ -49,7 +49,7 @@ Why not C. C has the best update sizes (14.6 MB Windows, 12.5 MB AppImage, measu
 
 Ideas taken from A and C:
 
-- From A: hash the package Velopack rebuilds from deltas before prompt 2. Velopack does not do it (see corrections below).
+- From A: hash the package Velopack rebuilds from deltas before prompt 2. Velopack does not do it (see corrections below). W3-3 showed the rebuild never matches the full package byte for byte, so the check uses a content digest (section 4.2).
 - From A: the AppImage URL and sha256 come from `files.appimage` in the signed `latest`, not from upstream's `${base}/${version}/appimage` path (ShellSelfUpdate.ts:216). Our host does not serve that path.
 - From A: the signed payload names the channel, target, file, build and timestamp. `releases.win.json` must use bare file names. A signature then cannot be replayed onto another channel or file, and asset URLs cannot leave the host.
 - From A: stall detection (120 s without progress) instead of a fixed deadline. A staged v1 is dropped when v2 appears.
@@ -63,7 +63,7 @@ Ideas taken from A and C:
 
 Claims from the proposals that this doc drops or corrects:
 
-- B said Velopack checks size and SHA256 of the full package it rebuilds from deltas. It does not. In velopack 1.2.0 and 1.2.161, `verify_package_checksum(TargetFullRelease)` runs only on a full download and on the fallback after a failed delta. The delta path checks each delta file and then runs `Update.exe patch` with no hash of its output. We add that check (work item S2).
+- B said Velopack checks size and SHA256 of the full package it rebuilds from deltas. It does not. In velopack 1.2.0 and 1.2.161, `verify_package_checksum(TargetFullRelease)` runs only on a full download and on the fallback after a failed delta. The delta path checks each delta file and then runs `Update.exe patch` with no hash of its output. We add that check (work item S2). It cannot compare the signed SHA256 of the full package, because W3-3 found the rebuild has the same entries in different zip bytes. S2 compares a content digest instead.
 - B placed the Bootstrap hook at Bootstrap.ts:70. The `DISABLED_BY_BUILD` branch is at Bootstrap.ts:846-849. Line 70 is the `MODULE_SYSTEM_LAUNCH` declaration.
 - B's AppImage flow used `${base}/${v}/appimage`. The live feed names `.../v1.1.0/tetatet-1.1.0-linux-x64.AppImage` in `files.appimage.url`.
 - A judge could not confirm that velopack 1.2.161 exists. The npm registry lists it, published 2026-09-29T11:41Z (checked 2026-10-31). The registry's `latest` tag is 1.3.39-g8d2844f, a prerelease we do not use.
@@ -169,9 +169,9 @@ For comparison, A's trimmed tree measured 183.2 MB as a deflate-9 zip, and C's n
 |---|---|
 | Module feed or shell-only rewire? | Shell-only (this decision). |
 | Can vpk build Setup.exe without the embedded package? | No. Release Setup reads only the embedded bundle (setup.rs@1.2.161:104-112,148-181). Hence the stub. |
-| Do installs keep the full nupkg that deltas need? | Yes, install.rs@1.2.161:200-217 copies it to `packages`. Not yet seen on a real install (spike W3-3). |
+| Do installs keep the full nupkg that deltas need? | Yes, install.rs@1.2.161:200-217 copies it to `packages`. W3-3 saw it on a real install in W4 (2026-10-31). |
 | `checkForUpdatesAsync` on a 404 feed? | Unknown. Spike W3-4. We treat 404 as "no update" either way. |
-| Does Velopack verify hashes? Does it sign feeds? | It checks size and SHA256 of each downloaded file. It does not hash the package it rebuilds from deltas. It signs nothing. We add both. |
+| Does Velopack verify hashes? Does it sign feeds? | It checks size and SHA256 of each downloaded file. It does not hash the package it rebuilds from deltas. It signs nothing. We add both: a signed feed, and a content digest of the rebuilt package (the rebuild is not byte-identical, W3-3). |
 | Unsigned app and Update.exe under SmartScreen? | Unknown. Spike W3-12. |
 | Real nupkg size, real delta size? | Estimated about 351 MB and measured-by-proxy about 9-10 MB. Spike W3-1 confirms. |
 | Electron upgrade delta size? | Unknown, 70-350 MB. Measured at the next Electron bump. |
@@ -238,8 +238,11 @@ Linux `latest` keeps today's shape (`files.appimage`, `files.deb`). Test builds 
   {"PackageId": "tetatet_desktop", "Version": "2026.1105.120000", "Type": "Delta",
    "FileName": "tetatet_desktop-2026.1105.120000-delta.nupkg", "SHA1": "<hex>", "SHA256": "<hex>", "Size": 9800000,
    "NotesMarkdown": "", "NotesHtml": ""}
-]}
+],
+ "TetatetContentSha256": {"tetatet_desktop-2026.1105.120000-full.nupkg": "<64 lowercase hex>"}}
 ```
+
+`TetatetContentSha256` is ours; Velopack does not use it. It has one entry per Full asset in `Assets`, keyed by FileName, holding the content digest of that nupkg (section 4.2). `Assets` stays exactly as Velopack expects.
 
 `FileName` must be a bare name. Velopack joins it to the base URL (sources/http.rs), so an absolute URL would leave our host. Both publish-desktop and the app reject any FileName containing `/`, `\` or `:`.
 
@@ -271,7 +274,22 @@ This is plain Ed25519, not minisign. Node's `crypto.verify(null, payload, public
 
 A failure means "no update". The client logs it, retries once after 60 s (to ride out the window where publish has uploaded the new `F` but not yet the new `F.sig`), and then waits for the next tick. The user sees nothing.
 
-**Velopack cross-check.** Velopack fetches `releases.win.json` itself and we cannot hand it our verified copy. So ShellUpdater verifies its own copy first, then calls `checkForUpdatesAsync()`, then requires every asset in the returned `UpdateInfo` (`TargetFullRelease` and each of `DeltasToTarget`) to match an entry in the verified copy on FileName, Version, Size and a non-empty SHA256. Any mismatch stops the update. After `downloadUpdateAsync`, ShellUpdater hashes `<velopack root>/packages/<TargetFullRelease.FileName>` and compares it with the signed SHA256 before prompt 2, because Velopack does not hash the package it rebuilds from deltas.
+**Velopack cross-check.** Velopack fetches `releases.win.json` itself and we cannot hand it our verified copy. So ShellUpdater verifies its own copy first, then calls `checkForUpdatesAsync()`, then requires every asset in the returned `UpdateInfo` (`TargetFullRelease` and each of `DeltasToTarget`) to match an entry in the verified copy on FileName, Version, Size and a non-empty SHA256. Any mismatch stops the update.
+
+**Rebuilt-package check (S2).** Velopack does not hash the package it rebuilds from deltas, so after `downloadUpdateAsync` ShellUpdater checks `<velopack root>/packages/<TargetFullRelease.FileName>` before prompt 2:
+
+- No deltas (a full download): the file's sha256 must equal the signed `SHA256`.
+- Deltas: if the file's sha256 equals the signed `SHA256` (Velopack fell back to the full package), that passes. Otherwise its content digest must equal `TetatetContentSha256[TargetFullRelease.FileName]` from the verified `releases.win.json`. A missing entry counts as a failed check. The two hashes run at the same time.
+
+The content digest of a nupkg is the lowercase hex sha256 of the UTF-8 text made of one line `<name>\t<sha256 hex of the entry's uncompressed bytes>\n` per non-directory zip entry, sorted by the bytes of the UTF-8 name. The name goes in as its raw bytes from the zip. A zip has no digest, and fails the check, if it has a duplicate name (directories too), an empty name, a name starting with `/` or a drive letter, a backslash, a `..` segment, a control character (below 0x20, or 0x7f), a non-ASCII name without the UTF-8 flag, invalid UTF-8, an encrypted entry, or a file entry compressed with anything but stored or deflate. `fluxer_desktop/src/main/tetatet/nupkg-content-digest-vector.json` is a copy of tetatet-deploy's `tests/nupkg-content-digest-vector.json`, and the app tests check every case in it, so the publisher and the app follow the same rules. NupkgDigest.ts reads the central directory and streams each entry, stored or deflate, with ZIP64 support. The 264 MB package took about 2.5 s in WSL.
+
+We need the digest because the rebuild is not the vpk-packed file. W3-3 measured this in W4 on 2026-10-31 with velopack 1.2.161 and `Update.exe patch`. The rebuild is deterministic and has the same 648 entries with the same names, contents, compression and dates, but the zip container bytes differ. With a file sha256 check, every delta update failed and fell back to the 264 MB full download. The owner chose the content digest on 2026-10-31.
+
+A failed check deletes the file and throws `UpdateHashMismatchError`, and so does a Velopack checksum error during a delta download. The backend also records the version in `deltaRejected` in `userData/tetatet-update.json`. The error carries the retry offer with the full size, and ShellUpdater shows that one, so a tray "Update now" before the next check already asks for the full download. The next check offers the full size too, and the next download passes Velopack an `UpdateInfo` with no deltas, so it fetches the full package and checks it by file sha256. The mark survives a relaunch and is cleared after a verified download. Without it, Velopack would pick the same deltas again, fail again, and the second failure would stop the version for good (4.4, "Bad hash").
+
+A file the app cannot read (EBUSY, EPERM, EIO) is not a failed check. The error goes up as an ordinary download failure, the file stays, and the version is not marked. Velopack skips the download when the target file already exists, so the next attempt checks the same file again.
+
+The staged record keeps the byte sha256 of the file on disk, whichever check passed, because `restoreStaged` re-hashes the file at the next launch to make sure it has not changed.
 
 **AppImage.** The URL, size and sha256 come from `files.appimage` in the verified `latest`. `stageAppImageUpdate` checks the sha256 of the download (AppImageUpdate.ts:275).
 
@@ -345,7 +363,7 @@ APPLYING --> Velopack waitExitThenApplyUpdate(staged, false, true) and app.quit(
 - **Decline prompt 1.** Nothing downloads. The prompt comes back 24 h later, at the first tick or launch after that. The decline time is stored in `tetatet-update.json`. The tray and update icon can reopen it sooner.
 - **Decline prompt 2.** The staged package stays on disk. Nothing applies on quit or on the next launch, because Bootstrap sets `setAutoApplyOnStartup(false)` (work item X3). Prompt 2 comes back 24 h later, at the first tick or launch after that (`getUpdatePendingRestart()` returns the staged package, spike W3-2). For the AppImage, ShellUpdater stores the staged path, version and sha256 in `tetatet-update.json`, re-hashes the file at the next launch and asks again. If the file is gone or wrong it calls `sweepAbandonedAppImageUpdates`, which today runs only from the module bootstrap (Bootstrap.ts:255).
 - **Offline at start.** The check fails quietly and backs off. The app works as usual. No notification.
-- **Bad hash.** Velopack's own check (it rejects with "Checksum did not match" and leaves the `.partial`) or our rebuilt-package check fails. ShellUpdater deletes the file or the `.partial` files, logs it, and shows a notification: "A atualização não passou na verificação e foi descartada." It offers v again once at the next tick, then stops offering v.
+- **Bad hash.** Velopack's own check (it rejects with "Checksum did not match" and leaves the `.partial`) or our rebuilt-package check fails. ShellUpdater deletes the file or the `.partial` files, logs it, and shows a notification: "A atualização não passou na verificação e foi descartada." It offers v again once at the next tick, then stops offering v. When the failed check was on a package rebuilt from deltas, that second offer is the full package (4.2, rebuilt-package check).
 - **Interrupted download.** Network drop or 120 s without progress marks the download FAILED. velopack has no cancel, so the call may still finish. If it later finishes and verifies, the state moves to READY anyway. If the user quits mid-download, Velopack leaves a `.partial` file and removes it on the next download. At the next launch the state is AVAILABLE again and prompt 1 asks again. An earlier "Baixar" does not carry over across launches.
 - **Bad signature or 404.** Treated as no update (4.2).
 
@@ -419,7 +437,7 @@ W3-1 result (2026-10-31, measured, test channel, fonts and 53 locales dropped, v
 
 | # | Item | Files | Upstream | Effort | Depends on |
 |---|---|---|---|---|---|
-| U1 | publish-desktop: accept `.nupkg` and the stub; `--channel test` switches the prefix; write `releases.win.json` from the inventory; sign `latest` (win32 and linux) and `releases.win.json`; reject non-bare FileNames; upload order immutable files, then `.sig`, then the feed file; read back and verify | tetatet-deploy/bin/publish-desktop.py:18-23,42-50,187-260 | no | 2.5 | S5 |
+| U1 | publish-desktop: accept `.nupkg` and the stub; `--channel test` switches the prefix; write `releases.win.json` from the inventory; write `TetatetContentSha256` (content digest of each Full package, 4.2); sign `latest` (win32 and linux) and `releases.win.json`; reject non-bare FileNames; upload order immutable files, then `.sig`, then the feed file; read back and verify | tetatet-deploy/bin/publish-desktop.py:18-23,42-50,187-260 | no | 2.5 | S5 |
 | U2 | Retention rules of 4.7 in `--prune`; self-test | publish-desktop.py:14-15,50-51,271-279; scripts/publish-desktop-selftest.py | no | 1 | U1 |
 | U3 | Prune v1.0.0 before W4; wipe `desktop/test/` before v1.2.0; apply the portable-zip decision | operation, logged in tetatet-deploy/log/ | no | 0.25 | U2 |
 | U4 | Download page links the stub, shows the sha256 from the signed `latest`, explains the one-time reinstall from v1.1.0, and keeps a direct Setup.exe link as fallback | site repo, tetatet.app.br/download | no | 0.5 | P3 |
@@ -441,7 +459,7 @@ W3-1 result (2026-10-31, measured, test channel, fonts and 53 locales dropped, v
 | # | Item | Files | Upstream | Effort | Depends on |
 |---|---|---|---|---|---|
 | S1 | FeedVerifier: Ed25519 check against two baked keys, payload binding, host and https pin, rollback store, UpdateInfo cross-check | fluxer_desktop/src/main/tetatet/FeedVerifier.ts, FeedKeys.ts (new) | no | 1.5 | S5, W3-9 |
-| S2 | Hash the delta-rebuilt full nupkg in `packages/` against the signed SHA256 before prompt 2 | ShellUpdater.ts | no | 0.5 | X1, W3-3 |
+| S2 | Check the delta-rebuilt full nupkg in `packages/` against the signed `TetatetContentSha256` before prompt 2; a full download still matches the signed SHA256 (4.2) | ShellUpdaterBackends.ts, NupkgDigest.ts, FeedVerifier.ts | no | 0.5 | X1, W3-3 |
 | S3 | Remove `FLUXER_DESKTOP_PACKAGE_ORIGIN`; canary origin becomes https://pkgs.tetatet.app.br | fluxer_desktop/src/main/ShellDownloadFormats.ts:12-25 | yes, existing row | 0.25 | P6 in the same commit |
 | S4 | User-Agent `Fluxer/` to `tetatet/` | fluxer_desktop/src/main/ShellSelfUpdate.ts:54-56 | yes, new row (1 line) | 0.1 | none |
 | S5 | Generate `tk1` and `tk2` offline; `tk1` private key in the deploy env via with-secret; offline backup; rotation runbook | tetatet-deploy/bin/publish-desktop (wrapper); runbook in tetatet-deploy | no | 0.5 | owner decision on backup |
@@ -484,7 +502,7 @@ Run these before writing X1. Each has a pass and a fail.
 |---|---|---|---|---|
 | W3-1 | Real nupkg and delta sizes | Two CI builds from consecutive commits, vpk 1.2.161 BestSpeed | Full nupkg under 370 MB, app-only delta under 20 MB | Delta over 50 MB: inspect, try BestSize, re-weigh C's blockmap approach |
 | W3-2 | velopack 1.2.161 in Electron main | Packaged build against a local feed | `HttpSource` sends our User-Agent (seen in server log); main-loop lag stays under 200 ms during download; with auto-apply off, a relaunch does not apply and `getUpdatePendingRestart()` still returns the staged package | Stay on 1.2.0 without the User-Agent, or move the download to a worker |
-| W3-3 | `packages/` path and rebuilt-package hash | After a delta update on a VM | `<root>/packages/<TargetFullRelease.FileName>` exists and its sha256 matches the feed | Find the real path; if no rebuilt file is kept, hash the applied tree another way or disable deltas |
+| W3-3 | `packages/` path and rebuilt-package hash | After a delta update on a VM | `<root>/packages/<TargetFullRelease.FileName>` exists and its sha256 matches the feed | Find the real path; if no rebuilt file is kept, hash the applied tree another way or disable deltas. Result (W4, 2026-10-31): the file exists, but the rebuild is not byte-identical (same 648 entries, names, contents, compression and dates; different zip container). The owner chose a content digest (4.2). |
 | W3-4 | Feed edge cases | `checkForUpdatesAsync` against a 404 and an empty `releases.win.json`; curl with Velopack's query string through Cloudflare | 404 gives null or a catchable error; the response has no-store and no `cf-cache-status: HIT` | Handle the error shape; add a Cloudflare cache rule bypassing the feed files |
 | W3-5 | Stub build and reputation | Build on windows-latest; run on a clean Windows 11 VM; upload to VirusTotal | Stub under 3 MB; Defender does not quarantine; 2 or fewer VirusTotal detections; SmartScreen and Smart App Control behaviour written down | Ship the direct trimmed Setup.exe link as the main path (requirement 1 fallback) |
 | W3-6 | Setup.exe over an existing v1.1.0 install | Install v1.1.0, then run a test Setup.exe of the same packId | Upgrades in place; login, settings and shortcuts survive | Write the reinstall note to tell users to uninstall v1.1.0 first |
@@ -504,11 +522,11 @@ Windows:
 1. **Fresh install.** Download `desktop/test/win32/x64/tetatet-setup.exe`. Run it. It verifies `latest`, downloads Setup.exe, checks the hash and installs test.1. The app starts and signs in.
 2. **Wrong hash rejected.** In a fresh Windows Sandbox, serve a test `latest` with a changed `files.setup.sha256` and a valid signature (local signing key, local feed). The stub must refuse and run nothing. Then change one byte of `latest` without re-signing. The stub must refuse on the signature.
 3. **Offline start.** With test.1 installed, cut the network and start the app. It works, shows no error and no prompt. Restore the network. A check runs within a minute.
-4. **Update through both prompts.** Publish test.2. Within one tick (or after a manual check) a Notification and prompt 1 appear, showing the delta size. Accept. Use the app during the download. Prompt 2 appears. Accept. The app restarts on test.2 and the log shows a delta download and our rebuilt-package hash check.
+4. **Update through both prompts.** Publish test.2. Within one tick (or after a manual check) a Notification and prompt 1 appear, showing the delta size. Accept. Use the app during the download. Prompt 2 appears. Accept. The app restarts on test.2 and the log shows a delta download and "The rebuilt package matches the signed content digest" with the number of deltas.
 5. **Decline prompt 1.** Restore to test.1. Decline. Confirm nothing was downloaded (no `.partial`, nothing new in `packages/`). Confirm the prompt returns on next launch and after the next tick (shorten the interval with a test-only setting).
 6. **Decline prompt 2.** Accept prompt 1, decline prompt 2. Quit and start again. The app is still test.1, nothing applied, and prompt 2 asks again.
 7. **Kill the download halfway.** Accept prompt 1, then cut the network mid-download. After 120 s the state is FAILED and the app still works. Restore the network; the next tick asks prompt 1 again and the download completes. Repeat by quitting the app mid-download.
-8. **Wrong hash on update.** Point the client at a local feed whose signed `releases.win.json` lists a wrong SHA256 for the delta. The update must fail before prompt 2 and the file must be gone.
+8. **Wrong hash on update.** Point the client at a local feed whose signed `releases.win.json` lists a wrong SHA256 for the delta. The update must fail before prompt 2 and the file must be gone. Then sign a `releases.win.json` with no `TetatetContentSha256`: the delta rebuild must be discarded, and the next offer must show the full size and download the full package.
 9. **Startup never downloads.** Over all runs, the network log shows only `latest`, `releases.win.json` and `.sig` requests before the user accepts prompt 1.
 
 AppImage (WSL Ubuntu-26.04):

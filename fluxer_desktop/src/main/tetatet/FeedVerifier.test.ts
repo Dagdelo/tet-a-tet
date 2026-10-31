@@ -204,6 +204,31 @@ describe('verifyFeedFile', () => {
 		}
 	});
 
+	it('reads TetatetContentSha256 and treats a missing one as empty', () => {
+		const fileName = releases.Assets[1].FileName;
+		const bytes = encode({...releases, TetatetContentSha256: {[fileName]: SHA_C}});
+		const result = verifyFeedFile(releasesInput({bytes, signature: signFeed(key, bytes, {build: '2026.1105.120000'})}));
+		expect(result.ok && [...result.document.contentSha256]).toEqual([[fileName, SHA_C]]);
+		const plain = verifyFeedFile(releasesInput());
+		expect(plain.ok && plain.document.contentSha256.size).toBe(0);
+	});
+
+	it('rejects a malformed TetatetContentSha256', () => {
+		const fileName = releases.Assets[1].FileName;
+		for (const digests of [
+			[SHA_C],
+			'nope',
+			{[fileName]: SHA_C.toUpperCase()},
+			{[fileName]: 'c'.repeat(63)},
+			{[fileName]: 42},
+			{'../evil.nupkg': SHA_C},
+		]) {
+			const bytes = encode({...releases, TetatetContentSha256: digests});
+			const signature = signFeed(key, bytes, {build: '2026.1105.120000'});
+			expect(reason(releasesInput({bytes, signature})), JSON.stringify(digests)).toBe('malformed-feed');
+		}
+	});
+
 	it('rejects a releases.win.json with no Full package', () => {
 		const document = {Assets: [releases.Assets[2]]};
 		const bytes = encode(document);
@@ -232,6 +257,7 @@ describe('parseFeedPayload', () => {
 describe('crossCheckUpdateInfo', () => {
 	const verified = {
 		assets: releases.Assets.map(({SHA1: _sha1, ...asset}) => asset),
+		contentSha256: new Map<string, string>(),
 	};
 	const target = releases.Assets[1];
 	const delta = releases.Assets[2];

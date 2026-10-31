@@ -367,6 +367,24 @@ describe('ShellUpdater', () => {
 		expect(backend.applied).toEqual([]);
 	});
 
+	it('offers the full package right away after a failed delta rebuild', async () => {
+		const {backend, prompts, updater, gate} = setup();
+		const full = {...V1, downloadBytes: 264_000_000};
+		backend.defaultCheck = {kind: 'offer', offer: V1};
+		prompts.downloadAnswers = [true];
+		await updater.tick();
+		await flush();
+		backend.downloads[0].run.reject(new UpdateHashMismatchError('content digest differs', full));
+		await flush();
+		expect(updater.state).toBe('available');
+		expect(updater.offer).toEqual(full);
+		// The tray "Update now" before the next tick asks with the full size and downloads that offer.
+		prompts.downloadAnswers = [true];
+		expect(gate.start()).toBe(true);
+		await flush();
+		expect(backend.downloads[1].offer).toEqual(full);
+	});
+
 	it('drops a staged v1 when the feed shows v2', async () => {
 		const backend = new FakeBackend();
 		backend.staged = V1;

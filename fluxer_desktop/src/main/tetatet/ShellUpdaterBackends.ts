@@ -36,6 +36,7 @@ import {
 	type LatestFile,
 	verifyFeedFile,
 } from '@electron/main/tetatet/FeedVerifier';
+import {InvalidNupkgError, nupkgContentDigest} from '@electron/main/tetatet/NupkgDigest';
 import {
 	type BackendCheck,
 	type FailureCount,
@@ -84,6 +85,8 @@ interface PersistedState {
 	decline: PromptDecline | null;
 	failures: FailureCount | null;
 	staged: StagedRecord | null;
+	// The version whose delta rebuild failed our check; its next download skips the deltas.
+	deltaRejected: string | null;
 }
 
 export class UpdateStateFile implements UpdateMemory {
@@ -98,7 +101,7 @@ export class UpdateStateFile implements UpdateMemory {
 	}
 
 	private static load(file: string): PersistedState {
-		const empty: PersistedState = {feeds: {}, decline: null, failures: null, staged: null};
+		const empty: PersistedState = {feeds: {}, decline: null, failures: null, staged: null, deltaRejected: null};
 		try {
 			const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<PersistedState> & {v?: unknown};
 			if (parsed.v !== 1) return empty;
@@ -107,6 +110,7 @@ export class UpdateStateFile implements UpdateMemory {
 				decline: parsed.decline ?? null,
 				failures: parsed.failures ?? null,
 				staged: parsed.staged ?? null,
+				deltaRejected: typeof parsed.deltaRejected === 'string' ? parsed.deltaRejected : null,
 			};
 		} catch {
 			return empty;
@@ -150,6 +154,14 @@ export class UpdateStateFile implements UpdateMemory {
 	}
 	setStaged(staged: StagedRecord | null): void {
 		this.state.staged = staged;
+		this.save();
+	}
+	getDeltaRejected(): string | null {
+		return this.state.deltaRejected;
+	}
+	setDeltaRejected(version: string | null): void {
+		if (this.state.deltaRejected === version) return;
+		this.state.deltaRejected = version;
 		this.save();
 	}
 }
@@ -259,9 +271,20 @@ function isVelopackChecksumError(error: unknown): boolean {
 	return /checksum/i.test(error instanceof Error ? error.message : String(error));
 }
 
+// The same update with no deltas: Velopack then downloads the full package.
+function withoutDeltas(info: UpdateInfo): UpdateInfo {
+	return {...info, DeltasToTarget: []};
+}
+
+interface PendingUpdate {
+	readonly info: UpdateInfo;
+	// TetatetContentSha256 from the verified releases.win.json.
+	readonly contentSha256: ReadonlyMap<string, string>;
+}
+
 export class VelopackBackend implements UpdateBackend {
 	private readonly options: VelopackBackendOptions;
-	private pending: UpdateInfo | null = null;
+	private pending: PendingUpdate | null = null;
 	private stagedAsset: VelopackAsset | null = null;
 
 	public constructor(options: VelopackBackendOptions) {
@@ -292,12 +315,17 @@ export class VelopackBackend implements UpdateBackend {
 		if (info == null) return {kind: 'none'};
 		const cross = crossCheckUpdateInfo(info, releases.result.document, releases.result.payload.build);
 		if (!cross.ok) return {kind: 'rejected', detail: `Velopack update info: ${cross.detail}`};
-		this.pending = info;
-		const deltas = info.DeltasToTarget ?? [];
+		this.pending = {info, contentSha256: releases.result.document.contentSha256};
+		const deltas = this.deltaRejected(info) ? [] : (info.DeltasToTarget ?? []);
 		const downloadBytes =
 			deltas.length > 0 ? deltas.reduce((sum, asset) => sum + asset.Size, 0) : info.TargetFullRelease.Size;
 		const version = info.TargetFullRelease.Version;
 		return {kind: 'offer', offer: {version, label: await this.releaseLabel(version), downloadBytes}};
+	}
+
+	// A delta rebuild of this version already failed our check, so it is fetched as a full package.
+	private deltaRejected(info: UpdateInfo): boolean {
+		return this.options.store.getDeltaRejected() === info.TargetFullRelease.Version;
 	}
 
 	// A signature of what is in packages/, names and sizes.
@@ -336,10 +364,12 @@ export class VelopackBackend implements UpdateBackend {
 	}
 
 	public async download(offer: UpdateOffer, onProgress: (percent: number) => void): Promise<void> {
-		const info = this.pending;
-		if (info == null || info.TargetFullRelease.Version !== offer.version) {
+		const pending = this.pending;
+		if (pending == null || pending.info.TargetFullRelease.Version !== offer.version) {
 			throw new Error(`no checked update for ${offer.version}`);
 		}
+		const info = this.deltaRejected(pending.info) ? withoutDeltas(pending.info) : pending.info;
+		const deltas = info.DeltasToTarget?.length ?? 0;
 		let percent = 0;
 		const stopWatching = this.watchActivity(() => onProgress(percent));
 		try {
@@ -349,8 +379,11 @@ export class VelopackBackend implements UpdateBackend {
 			});
 		} catch (error) {
 			if (isVelopackChecksumError(error)) {
-				this.discardPartials(info);
-				throw new UpdateHashMismatchError(error instanceof Error ? error.message : String(error));
+				this.discardPartials(pending.info);
+				this.discardPartials(withoutDeltas(pending.info));
+				const message = error instanceof Error ? error.message : String(error);
+				if (deltas > 0) this.rejectDelta(null, offer, info, message);
+				throw new UpdateHashMismatchError(message);
 			}
 			throw error;
 		} finally {
@@ -362,23 +395,74 @@ export class VelopackBackend implements UpdateBackend {
 		if (!existsSync(file)) {
 			throw new Error(`the downloaded package is not at ${file}`);
 		}
-		const digest = await hashFile(file);
-		if (digest !== target.SHA256.toLowerCase()) {
-			rmSync(file, {force: true});
-			throw new UpdateHashMismatchError(`${target.FileName} sha256 ${digest}, signed ${target.SHA256}`);
+		const signed = target.SHA256.toLowerCase();
+		// The staged record keeps the byte sha256 whichever check passes: restoreStaged re-hashes the file.
+		let sha256: string;
+		if (deltas === 0) {
+			sha256 = await hashFile(file);
+			if (sha256 !== signed) {
+				rmSync(file, {force: true});
+				throw new UpdateHashMismatchError(`${target.FileName} sha256 ${sha256}, signed ${target.SHA256}`);
+			}
+			this.options.logger.info('The package matches the signed file sha256', {file: target.FileName, deltas});
+		} else {
+			sha256 = await this.checkRebuilt(file, offer, info, pending.contentSha256);
 		}
-		this.options.logger.info('The rebuilt package matches the signed sha256', {
-			file: target.FileName,
-			deltas: info.DeltasToTarget?.length ?? 0,
-		});
+		this.options.store.setDeltaRejected(null);
 		this.stagedAsset = target;
 		this.options.store.setStaged({
 			kind: 'velopack',
 			version: target.Version,
 			label: offer.label,
 			fileName: target.FileName,
-			sha256: digest,
+			sha256,
 		});
+	}
+
+	// A package rebuilt from deltas has the full package's entries in a different zip container, so it is
+	// checked by content digest (W3-3). If Velopack fell back to the full package on its own, the file sha256
+	// matches and that is enough. Returns the file sha256. I/O errors are thrown as they are, so they count
+	// as an ordinary failed download and the file stays.
+	private async checkRebuilt(
+		file: string,
+		offer: UpdateOffer,
+		info: UpdateInfo,
+		contentSha256: ReadonlyMap<string, string>,
+	): Promise<string> {
+		const target = info.TargetFullRelease;
+		const deltas = info.DeltasToTarget.length;
+		const [sha256, content] = await Promise.all([
+			hashFile(file),
+			nupkgContentDigest(file).then(
+				(digest) => ({digest, invalid: null}),
+				(error: unknown) => {
+					if (error instanceof InvalidNupkgError) return {digest: null, invalid: error.message};
+					throw error;
+				},
+			),
+		]);
+		if (sha256 === target.SHA256.toLowerCase()) {
+			this.options.logger.info('The package matches the signed file sha256', {file: target.FileName, deltas});
+			return sha256;
+		}
+		const label = `${target.FileName} rebuilt from ${deltas} deltas`;
+		const expected = contentSha256.get(target.FileName);
+		if (expected == null)
+			this.rejectDelta(file, offer, info, `${label}: the signed feed has no TetatetContentSha256 for it`);
+		if (content.digest == null) this.rejectDelta(file, offer, info, `${label}: no content digest: ${content.invalid}`);
+		if (content.digest !== expected) {
+			this.rejectDelta(file, offer, info, `${label}: content digest ${content.digest}, signed ${expected}`);
+		}
+		this.options.logger.info('The rebuilt package matches the signed content digest', {file: target.FileName, deltas});
+		return sha256;
+	}
+
+	// Deletes a failed delta rebuild and marks the version, so the retry downloads the full package. The error
+	// carries the retry offer with the full size, for ShellUpdater to show before its next check.
+	private rejectDelta(file: string | null, offer: UpdateOffer, info: UpdateInfo, detail: string): never {
+		if (file != null) rmSync(file, {force: true});
+		this.options.store.setDeltaRejected(info.TargetFullRelease.Version);
+		throw new UpdateHashMismatchError(detail, {...offer, downloadBytes: info.TargetFullRelease.Size});
 	}
 
 	public async restoreStaged(): Promise<UpdateOffer | null> {

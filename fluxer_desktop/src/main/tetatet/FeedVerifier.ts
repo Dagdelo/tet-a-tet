@@ -64,6 +64,9 @@ export interface ReleaseAsset {
 
 export interface ReleasesDocument {
 	readonly assets: ReadonlyArray<ReleaseAsset>;
+	// TetatetContentSha256: full package FileName to its content digest (NupkgDigest.ts). A package that
+	// Velopack rebuilds from deltas is checked against it, since the rebuild never matches byte for byte.
+	readonly contentSha256: ReadonlyMap<string, string>;
 }
 
 interface FeedDocuments {
@@ -291,7 +294,22 @@ function parseReleasesDocument(json: unknown): DocumentResult<ReleasesDocument> 
 	if (highestFull == null) {
 		return {ok: false, reason: 'malformed-feed', detail: 'releases.win.json lists no Full package'};
 	}
-	return {ok: true, document: {assets}, build: highestFull};
+	const rawDigests = json.TetatetContentSha256 ?? {};
+	if (!isRecord(rawDigests)) {
+		return {ok: false, reason: 'malformed-feed', detail: 'TetatetContentSha256 is not an object'};
+	}
+	const contentSha256 = new Map<string, string>();
+	for (const [fileName, digest] of Object.entries(rawDigests)) {
+		if (!isBareFileName(fileName) || typeof digest !== 'string' || !SHA256_PATTERN.test(digest)) {
+			return {
+				ok: false,
+				reason: 'malformed-feed',
+				detail: `TetatetContentSha256 entry ${JSON.stringify(fileName)} is malformed`,
+			};
+		}
+		contentSha256.set(fileName, digest);
+	}
+	return {ok: true, document: {assets, contentSha256}, build: highestFull};
 }
 
 function reject<N extends FeedName>(reason: FeedRejection, detail: string): FeedVerification<N> {

@@ -19,9 +19,14 @@ export type BackendCheck =
 	| {readonly kind: 'offer'; readonly offer: UpdateOffer};
 
 export class UpdateHashMismatchError extends Error {
-	public constructor(message: string) {
+	// What the next attempt will download, when it differs from the failed offer (a delta rebuild that
+	// failed is retried as the full package, so the prompt must show the full size).
+	public readonly retryOffer: UpdateOffer | null;
+
+	public constructor(message: string, retryOffer: UpdateOffer | null = null) {
 		super(message);
 		this.name = 'UpdateHashMismatchError';
+		this.retryOffer = retryOffer;
 	}
 }
 
@@ -490,13 +495,15 @@ export class ShellUpdater {
 			this.deps.prompts.offerDownloadPage(offer);
 			return;
 		}
+		let retry = offer;
 		if (error instanceof UpdateHashMismatchError) {
 			this.deps.logger.error('The downloaded update failed verification and was discarded', error);
 			this.deps.prompts.notifyDiscarded();
+			if (error.retryOffer?.version === offer.version) retry = error.retryOffer;
 		} else {
 			this.deps.logger.warn('The update download failed', {version: offer.version, error});
 		}
-		this.setPhase({name: 'available', offer});
+		this.setPhase({name: 'available', offer: retry});
 	}
 
 	private async promptInstall(manual: boolean): Promise<void> {
