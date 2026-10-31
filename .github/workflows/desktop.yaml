@@ -205,6 +205,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          rm -rf previous  # self-hosted runners keep the workspace between runs
           gh release download "$PREVIOUS_RELEASE" -R "$GITHUB_REPOSITORY" --pattern 'tetatet_desktop-*-full.nupkg' --dir previous
           ls -la previous
           [ "$(ls previous | wc -l)" = 1 ] || { echo "::error::expected one full nupkg on $PREVIOUS_RELEASE"; exit 1; }
@@ -540,6 +541,8 @@ jobs:
         run: |
           set -euo pipefail
           out="${GITHUB_WORKSPACE//\\//}/stage"
+          # Self-hosted runners keep the workspace, and the checkouts are in subfolders, so nothing else clears it.
+          rm -rf "$out"
           mkdir -p "$out"
           name="tetatet-${VERSION#v}"
           if [ "$PLATFORM" = linux ]; then
