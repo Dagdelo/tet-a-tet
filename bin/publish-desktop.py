@@ -43,10 +43,20 @@ releases.win.json lists only nupkgs the inventory recorded at publish time (name
 its base build: the Full the live feed named, which is what desktop.yaml built the delta against). It holds the
 target build's full nupkg and the deltas along that build's lineage, stopping at a withdrawn or unknown base. Every
 listed object must be in the bucket with the recorded size and hashes; --withdraw also fetches and hashes them.
+releases.win.json also carries "TetatetContentSha256": {<full nupkg FileName>: <hex>} for its Full asset (D31). The
+app rebuilds the full nupkg from deltas, and Velopack's rebuild has the same entries and contents in a different zip
+container, so the app checks this digest instead of SHA256. The digest is the sha256 of the lines
+"<entry name>\\t<sha256 of the entry's uncompressed bytes>\\n" for every file entry, sorted by the UTF-8 bytes of the
+name; tests/nupkg-content-digest-vector.json is the shared test vector. publish computes it from the verified download
+and records it as content_sha256 in the inventory. A record from before D31 gets it on the next feed write, from
+the cached download or the bucket, hashed against the recorded sha256 first. When neither can be read, the feed
+leaves that file out of the map and a warning says so; the app then installs the full nupkg instead of the deltas.
 """
 import base64
 import datetime as dt
 import hashlib
+import http.client
+import io
 import json
 import os
 import pathlib
@@ -58,6 +68,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
+import zlib
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
@@ -186,6 +198,51 @@ def file_digest(path: pathlib.Path, algo: str) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def content_digest(source) -> str:
+    """The content digest of a nupkg (a path or a binary file object), as the app computes it (D31): sha256 over
+    "<name>\\t<sha256 of the uncompressed entry>\\n" for every file entry, sorted by the UTF-8 bytes of the name.
+    Names are the raw bytes of the zip, read as UTF-8, and the refusals are the app's (NupkgDigest.ts)."""
+    lines, seen = {}, set()
+    try:
+        with zipfile.ZipFile(source) as z:
+            for info in z.infolist():
+                # orig_filename is the name before zipfile cuts it at a NUL or rewrites os.sep
+                name = info.orig_filename
+                if not info.flag_bits & 0x800:
+                    # zipfile read the bytes as cp437; a name with a byte >= 0x80 needs the UTF-8 flag
+                    if any(b >= 0x80 for b in name.encode("cp437")):
+                        die(f"nupkg entry {name!r} is not marked UTF-8")
+                if name == "":
+                    die("nupkg has an entry with an empty name")
+                if any(ord(c) < 0x20 or ord(c) == 0x7f for c in name):
+                    die(f"nupkg entry {name!r} has a control character")
+                if "\\" in name:
+                    die(f"nupkg entry {name!r} has a backslash")
+                if name.startswith("/") or re.match(r"[A-Za-z]:", name):
+                    die(f"nupkg entry {name!r} is absolute")
+                if ".." in name.split("/"):
+                    die(f"nupkg entry {name!r} has a .. segment")
+                if name in seen:
+                    die(f"nupkg entry {name!r} appears twice")
+                seen.add(name)
+                if info.flag_bits & 0x41 or info.compress_type == 99:
+                    die(f"nupkg entry {name!r} is encrypted")
+                if name.endswith("/"):
+                    continue
+                if info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+                    die(f"nupkg entry {name!r} uses compression method {info.compress_type}")
+                h = hashlib.sha256()
+                with z.open(info) as f:
+                    for chunk in iter(lambda: f.read(1 << 20), b""):
+                        h.update(chunk)
+                lines[name] = h.hexdigest()
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, UnicodeError, zlib.error, EOFError,
+            OSError) as e:
+        die(f"nupkg is not a readable zip: {e}")
+    text = "".join(f"{n}\t{lines[n]}\n" for n in sorted(lines, key=lambda n: n.encode("utf-8")))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def fetch(url: str) -> tuple[int, dict, bytes]:
@@ -530,8 +587,9 @@ def plan_files(d: pathlib.Path, manifest: dict, version: str) -> list[dict]:
         entry = {"name": f["name"], "sha256": f["sha256"], "size": f["size"],
                  "ctype": TYPES[pathlib.Path(f["name"]).suffix], "cache": IMMUTABLE}
         if kind == "nupkg":
+            extra = {"content_sha256": content_digest(d / f["name"])} if fmt == "full" else {}
             plan.append({**entry, "key": f"{PREFIX}/{WIN}/{f['name']}", "nupkg": fmt,
-                         "sha1": file_digest(d / f["name"], "sha1")})
+                         "sha1": file_digest(d / f["name"], "sha1"), **extra})
         elif kind == "stub":
             plan.append({**entry, "key": f"{PREFIX}/{WIN}/{version}/{f['name']}", "target": WIN, "format": "stub"})
             plan.append({**entry, "key": f"{PREFIX}/{WIN}/{f['name']}", "cache": STUB_CACHE, "mutable": True})
@@ -641,8 +699,11 @@ def feed_assets(inv: dict, build: str) -> list[dict] | None:
         return True
 
     def asset(version: str, kind: str, n: dict) -> dict:
-        return {"name": n["name"], "version": version, "type": kind, "size": n["size"], "sha256": n["sha256"],
-                "sha1": n["sha1"]}
+        a = {"name": n["name"], "version": version, "type": kind, "size": n["size"], "sha256": n["sha256"],
+             "sha1": n["sha1"]}
+        if kind == "full" and n.get("content_sha256"):
+            a["content_sha256"] = n["content_sha256"]
+        return a
 
     full = (records.get(build) or {}).get("full")
     if not full or not in_bucket(full):
@@ -667,13 +728,47 @@ def releases_doc(assets: list[dict]) -> bytes:
 
 
 def releases_json(assets: list[dict]) -> bytes:
-    entries = []
+    entries, digests = [], {}
     for a in sorted(assets, key=lambda a: (build_key(a["version"]), a["type"] == "full")):
         # vpk writes the hashes as upper-case hex
         entries.append({"PackageId": PACK_ID, "Version": a["version"], "Type": a["type"].capitalize(),
                         "FileName": a["name"], "SHA1": a["sha1"].upper(), "SHA256": a["sha256"].upper(),
                         "Size": a["size"], "NotesMarkdown": "", "NotesHtml": ""})
-    return (json.dumps({"Assets": entries}, indent=2) + "\n").encode()
+        if a["type"] == "full" and "content_sha256" in a:
+            if not re.fullmatch(r"[0-9a-f]{64}", a["content_sha256"]):
+                die(f"content_sha256 of {a['name']} is not 64 lower-case hex digits")
+            digests[a["name"]] = a["content_sha256"]
+    return (json.dumps({"Assets": entries, "TetatetContentSha256": digests}, indent=2) + "\n").encode()
+
+
+def backfill_content_digest(inv: dict, build: str) -> str | None:
+    """content_sha256 for a full nupkg recorded before D31: from the publish cache, else from pkgs, in both cases only
+    after the bytes match the recorded size and sha256. Saved into the inventory. None (with a warning) when neither
+    has the file."""
+    rec = nupkg_records(inv)[build]
+    full = rec["full"]
+    path = CACHE / str(rec.get("release")) / full["name"]
+    if path.is_file() and path.stat().st_size == full["size"] and sha256_file(path) == full["sha256"]:
+        digest, origin = content_digest(path), str(path)
+    else:
+        url = f"{BASE}/{PREFIX}/{WIN}/{full['name']}"
+        try:
+            status, _, body = fetch(url)
+            why = f"gives HTTP {status}"
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as e:
+            status, why = None, f"failed ({type(e).__name__})"
+        if status != 200:
+            print(f"warning {full['name']}: no content digest recorded, not in {path.parent} and {url} {why}; "
+                  f"{RELEASES_WIN} leaves it out of TetatetContentSha256, so the app will not use deltas to reach it",
+                  file=sys.stderr)
+            return None
+        if len(body) != full["size"] or hashlib.sha256(body).hexdigest() != full["sha256"]:
+            die(f"{url}: served bytes do not match the size and sha256 in {INVENTORY.name}")
+        digest, origin = content_digest(io.BytesIO(body)), url
+    full["content_sha256"] = digest
+    save_inventory(inv)
+    print(f"content digest of {full['name']} from {origin}: {digest}")
+    return digest
 
 
 def win_feed(inv: dict, build: str | None, fetch_all: bool = False) -> bytes | None:
@@ -685,6 +780,11 @@ def win_feed(inv: dict, build: str | None, fetch_all: bool = False) -> bytes | N
     if fetch_all:
         for a in assets:
             verify_served(f"{BASE}/{PREFIX}/{WIN}/{a['name']}", a["sha256"], a["size"])
+    for a in assets:
+        if a["type"] == "full" and "content_sha256" not in a:
+            digest = backfill_content_digest(inv, a["version"])
+            if digest is not None:
+                a["content_sha256"] = digest
     return releases_doc(assets)
 
 
@@ -878,13 +978,15 @@ def publish(version: str, force: bool = False) -> None:
     targets = {p["target"] for p in plan if "target" in p}
     check_not_older(targets, manifest, version, force)
     build = manifest["build_version"]
-    packages = {p["nupkg"]: {"name": p["name"], "size": p["size"], "sha256": p["sha256"], "sha1": p["sha1"]}
+    packages = {p["nupkg"]: {k: p[k] for k in ("name", "size", "sha256", "sha1", "content_sha256") if k in p}
                 for p in plan if "nupkg" in p}
     old_pk = nupkg_records(inv).get(build) or {}
     if old_pk.get("withdrawn"):
         die(f"build {build} was withdrawn on {old_pk['withdrawn']} (as {old_pk.get('release')})")
     for kind, n in packages.items():
-        if old_pk.get(kind) and {k: old_pk[kind][k] for k in n} != n:
+        # records from before D31 have no content_sha256; this run adds it. Every other field must match.
+        old_n = old_pk.get(kind)
+        if old_n and any(old_n.get(k) != v for k, v in n.items() if k != "content_sha256" or k in old_n):
             die(f"{n['name']} is recorded in {INVENTORY.name} with another size or hash")
     if "delta" in packages:
         # read before any feed is written: the live feed is what the delta was built against

@@ -6,7 +6,8 @@ source archives, and the updater feed (tet-a-tet tetatet/docs/updater.md 4.1, 4.
 --channel, releases.win.json, Ed25519 signing and verification with the exact payload, upload order, bare
 FileNames, the latest stable portable zip on R2, releases.win.json built from the inventory along the delta lineage and refused
 when the bucket's packages differ, the release label and desktop.json channel checks, retention in --prune,
---wipe-test, and the cross-language vector tests/feed-sig-vector.json.
+--wipe-test, the content digest of full nupkgs (D31), and the cross-language vectors tests/feed-sig-vector.json and
+tests/nupkg-content-digest-vector.json. --write-vector rewrites both.
 Usage: python3 -I scripts/publish-desktop-selftest.py [--write-vector]"""
 import base64
 import contextlib
@@ -19,6 +20,10 @@ import pathlib
 import sys
 import tempfile
 import unittest
+import urllib.error
+import warnings
+import zipfile
+import zlib
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -26,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "bin" / "publish-desktop.py"
 VECTOR = ROOT / "tests" / "feed-sig-vector.json"
+DIGEST_VECTOR = ROOT / "tests" / "nupkg-content-digest-vector.json"
 DEPLOY = pathlib.Path(tempfile.mkdtemp())
 (DEPLOY / "release" / "x").mkdir(parents=True)
 (DEPLOY / "release" / "x" / "images.lock").write_text("aux:rclone\trclone@sha256:test\n")
@@ -124,6 +130,34 @@ def head(url):
     return (200, len(body)) if body is not None else (404, None)
 
 
+def make_zip(entries, compression=zipfile.ZIP_DEFLATED, flags=0, clear=0, replace=()) -> bytes:
+    """A zip with a fixed timestamp, so the same entries give the same bytes. entries: [(name, bytes)]; a name ending
+    in / is a directory. flags are set and clear cleared in every local and central header (zipfile itself sets
+    them), and each (old, new) in replace swaps bytes of the same length, for names zipfile will not write."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in entries:
+            info = zipfile.ZipInfo(name, date_time=(2026, 10, 31, 12, 0, 0))
+            info.compress_type = compression
+            z.writestr(info, data)
+    out = bytearray(buf.getvalue())
+    for sig, at in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        i = out.find(sig) if flags or clear else -1
+        while i >= 0:
+            bits = (int.from_bytes(out[i + at:i + at + 2], "little") | flags) & ~clear
+            out[i + at:i + at + 2] = bits.to_bytes(2, "little")
+            i = out.find(sig, i + 4)
+    for old, new in replace:
+        assert len(old) == len(new)
+        out = out.replace(old, new)
+    return bytes(out)
+
+
+def nupkg_entries(text: str) -> list[tuple[str, bytes]]:
+    return [("[Content_Types].xml", b"<Types/>"), ("lib/", b""), ("lib/app/tetatet.exe", text.encode() * 20),
+            ("tetatet_desktop.nuspec", b"<package/>")]
+
+
 def make_download(build, size=1000, channel="stable", delta=True, stub=True, extra=()):
     def download(version):
         d = pd.CACHE / version
@@ -140,9 +174,12 @@ def make_download(build, size=1000, channel="stable", delta=True, stub=True, ext
         names += list(extra)
         files = []
         for platform, fname in names:
-            data = (version + build + fname).encode().ljust(size, b".")
+            if fname.endswith("-full.nupkg"):
+                data = make_zip(nupkg_entries(version + build + fname))
+            else:
+                data = (version + build + fname).encode().ljust(size, b".")
             (d / fname).write_bytes(data)
-            files.append({"name": fname, "platform": platform, "arch": "x64", "size": size,
+            files.append({"name": fname, "platform": platform, "arch": "x64", "size": len(data),
                           "sha256": hashlib.sha256(data).hexdigest()})
         return d, {"release": version, "build_version": build, "source_sha": "abc", "channel": channel,
                    "files": files}
@@ -226,7 +263,8 @@ def build_vector() -> dict:
 
     def releases(name="tetatet_desktop-2026.1105.120000-full.nupkg"):
         return pd.releases_json([{"name": name, "version": "2026.1105.120000", "type": "full",
-                                           "size": 351000000, "sha1": "cd" * 20, "sha256": "ef" * 32}])
+                                  "size": 351000000, "sha1": "cd" * 20, "sha256": "ef" * 32,
+                                  "content_sha256": "12" * 32}])
 
     def sign(body, ch="test", target="win32/x64", name="latest", build="2026.1105.120000", key_id=kid):
         return pd.sign_feed(key, key_id, ch, target, name, body, build, VECTOR_TS)
@@ -275,6 +313,75 @@ def build_vector() -> dict:
             case("key_id not baked", "key_id", good, (json.dumps(unknown, indent=2) + "\n").encode()),
         ],
     }
+
+
+def reference_lines(data: bytes) -> str:
+    """The digest input written out plainly, as a check on pd.content_digest (which streams and refuses)."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        entries = {i.filename: hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist() if not i.is_dir()}
+    return "".join(f"{n}\t{entries[n]}\n" for n in sorted(entries, key=lambda n: n.encode("utf-8")))
+
+
+def build_digest_vector() -> dict:
+    """Stored (uncompressed) zips except one, so the bytes do not depend on the zlib version that made them."""
+    files = [("lib/app/tetatet.exe", b"MZ fake exe\n"), ("[Content_Types].xml", b"<Types/>"),
+             ("Beta.txt", b"upper case sorts before lower case"), ("alpha.txt", b""),
+             ("lib/app/ａ.txt", b"U+FF41, three UTF-8 bytes"), ("lib/app/\U0001f600.txt", b"U+1F600, four bytes"),
+             ("tetatet_desktop.nuspec", b"<package/>")]
+    stored = make_zip([("lib/", b""), ("lib/app/", b"")] + files, zipfile.ZIP_STORED)
+    deflated = make_zip(list(reversed(files)), zipfile.ZIP_DEFLATED)
+
+    def ok(desc, data):
+        return {"desc": desc, "expect": "ok", "zip_b64": base64.b64encode(data).decode(),
+                "lines": reference_lines(data), "content_sha256": hashlib.sha256(reference_lines(data).encode()).hexdigest()}
+
+    def refuse(desc, entries, compression=zipfile.ZIP_STORED, **kw):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns about the duplicate name
+            data = make_zip(entries, compression, **kw)
+        return {"desc": desc, "expect": "refuse", "zip_b64": base64.b64encode(data).decode()}
+
+    return {
+        "comment": "Content digest of a nupkg (tetatet-deploy decisions.md D31). For every entry whose name does not end "
+                   "in /, a line <name> TAB <lower-case hex sha256 of the uncompressed content> LF; lines sorted by "
+                   "the UTF-8 bytes of the name (ordinal, not UTF-16 and not case-insensitive); the digest is the "
+                   "lower-case hex sha256 of the UTF-8 bytes of all lines joined. Names are the raw bytes: UTF-8 "
+                   "when flag bit 11 is set, otherwise ASCII only. Refuse a duplicate name (directories too), an "
+                   "empty name, a name starting with / or a drive letter, a backslash, a .. segment, a control "
+                   "character (below 0x20, or 0x7f), a non-ASCII name without the UTF-8 flag, invalid UTF-8, an "
+                   "encrypted entry (flag bit 0 or 6, or method 99) and a file entry compressed with anything but "
+                   "stored or deflate. "
+                   "The two ok cases hold the same files, in another order and compression, and so have one digest. "
+                   "lines is the digest input, for debugging. Generated by scripts/publish-desktop-selftest.py "
+                   "--write-vector in tetatet-deploy.",
+        "cases": [
+            ok("stored, with directory entries", stored),
+            ok("same files deflated, reverse order, no directory entries", deflated),
+            refuse("duplicate entry name", [("a.txt", b"1"), ("a.txt", b"2")]),
+            refuse("duplicate directory name", [("lib/", b""), ("lib/", b"")]),
+            refuse("absolute name", [("/etc/a.txt", b"1")]),
+            refuse("drive letter", [("C:/a.txt", b"1")]),
+            refuse("dot-dot segment", [("lib/../a.txt", b"1")]),
+            refuse("backslash in name", [("lib\\a.txt", b"1")]),
+            refuse("encrypted entry", [("a.txt", b"1")], flags=0x1),
+            refuse("strong encryption flag", [("a.txt", b"1")], flags=0x40),
+            refuse("control character in name", [("a\x01.txt", b"1")]),
+            refuse("NUL in name", [("a\x01.txt", b"1")], replace=[(b"a\x01.txt", b"a\x00.txt")]),
+            refuse("DEL in name", [("a\x7f.txt", b"1")]),
+            refuse("non-ASCII name without the UTF-8 flag", [("\u00e9.txt", b"1")], clear=0x800),
+            refuse("invalid UTF-8 with the UTF-8 flag", [("\u00e9.txt", b"1")],
+                   replace=[(b"\xc3\xa9.txt", b"\xc3\x28.txt")]),
+            refuse("empty name", [("", b"1")]),
+            refuse("compression method other than stored or deflate", [("a.txt", b"1")], zipfile.ZIP_BZIP2),
+        ],
+    }
+
+
+def run_digest_case(c: dict) -> str:
+    try:
+        return pd.content_digest(io.BytesIO(base64.b64decode(c["zip_b64"])))
+    except Died:
+        return "refuse"
 
 
 def run_vector_case(vector: dict, c: dict) -> str:
@@ -667,7 +774,8 @@ class LineageTests(Base):
     def test_withdraw_refuses_swapped_bytes_with_old_metadata(self):
         self.pub("v1.0.0", "2026.1101.1", delta=False)
         self.pub("v1.1.0", "2026.1102.1")
-        plant(f"{self.WIN}/tetatet_desktop-2026.1101.1-full.nupkg", meta=False)
+        key = f"{self.WIN}/tetatet_desktop-2026.1101.1-full.nupkg"
+        plant(key, EVIL[:4].ljust(len(BUCKET[key]), b"!"), meta=False)
         with self.assertRaisesRegex(Died, "served bytes do not match"):
             pd.withdraw("v1.1.0")
         self.assertEqual(latest("win32/x64"), "v1.1.0")
@@ -928,9 +1036,231 @@ class RetentionTests(Base):
         self.assertNotIn("zip", win["files"])
 
 
+class DigestTests(Base):
+    """The content digest of full nupkgs in releases.win.json (D31)."""
+    WIN = "desktop/stable/win32/x64"
+    FULL0 = "tetatet_desktop-2026.1101.1-full.nupkg"
+
+    def digests(self):
+        _, rel = self.verified("win32/x64", "releases.win.json")
+        return rel["TetatetContentSha256"]
+
+    def strip_digests(self):
+        inv = json.loads(pd.INVENTORY.read_text())
+        for rec in pd.nupkg_records(inv).values():
+            (rec.get("full") or {}).pop("content_sha256", None)
+        pd.INVENTORY.write_text(json.dumps(inv))
+
+    def test_digest_ignores_order_compression_and_directories(self):
+        files = nupkg_entries("x")
+        one = make_zip(files, zipfile.ZIP_DEFLATED)
+        two = make_zip([("lib/app/", b"")] + list(reversed(files)), zipfile.ZIP_STORED)
+        self.assertNotEqual(one, two)
+        self.assertEqual(pd.content_digest(io.BytesIO(one)), pd.content_digest(io.BytesIO(two)))
+        self.assertEqual(pd.content_digest(io.BytesIO(one)), hashlib.sha256(reference_lines(one).encode()).hexdigest())
+        changed = make_zip(nupkg_entries("y"))
+        self.assertNotEqual(pd.content_digest(io.BytesIO(one)), pd.content_digest(io.BytesIO(changed)))
+        renamed = make_zip([(n.replace("tetatet.exe", "tetatet2.exe"), d) for n, d in files])
+        self.assertNotEqual(pd.content_digest(io.BytesIO(one)), pd.content_digest(io.BytesIO(renamed)))
+
+    def test_digest_refusals(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            cases = [("appears twice", make_zip([("a", b"1"), ("a", b"1")])),
+                     ("appears twice", make_zip([("d/", b""), ("d/", b"")])),
+                     ("is encrypted", make_zip([("a", b"1")], flags=0x1)),
+                     ("is encrypted", make_zip([("a", b"1")], flags=0x40)),
+                     ("not marked UTF-8", make_zip([("\u00e9", b"1")], clear=0x800)),
+                     ("not a readable zip", make_zip([("\u00e9", b"1")], replace=[(b"\xc3\xa9", b"\xc3\x28")])),
+                     ("control character", make_zip([("a\x01", b"1")], replace=[(b"a\x01", b"a\x00")])),
+                     ("control character", make_zip([("lib/a\tb", b"1")])),
+                     ("control character", make_zip([("a\x7f", b"1")])),
+                     ("empty name", make_zip([("", b"1")])),
+                     ("compression method 12", make_zip([("a", b"1")], zipfile.ZIP_BZIP2)),
+                     ("not a readable zip", b"PK not a zip"),
+                     ("not a readable zip", make_zip([("a.txt", b"x" * 4000)])[:-30])]
+        for bad, msg in (("../a", "has a .. segment"), ("lib/../a", "has a .. segment"), ("lib/..", "has a .. segment"),
+                         ("lib\\a", "has a backslash"), ("/a", "is absolute"), ("C:/a", "is absolute"),
+                         ("c:a", "is absolute")):
+            self.assertRaisesRegex(Died, msg, pd.content_digest, io.BytesIO(make_zip([(bad, b"1")])))
+        for msg, data in cases:
+            self.assertRaisesRegex(Died, msg, pd.content_digest, io.BytesIO(data))
+        # a name that only contains dots is fine
+        pd.content_digest(io.BytesIO(make_zip([("lib/..a/b..", b"1")])))
+        # damaged deflate streams die with the same message, not a zlib.error traceback
+        good = make_zip([("a.txt", b"hello " * 500)])
+        data_at = good.find(b"a.txt") + len("a.txt")
+        size = zipfile.ZipFile(io.BytesIO(good)).infolist()[0].compress_size
+        early = zlib.compressobj(9, zlib.DEFLATED, -15)
+        early = early.compress(b"hello") + early.flush(zlib.Z_SYNC_FLUSH)  # no final block
+        for stream in (b"\xff" * size, early.ljust(size, b"\x00")[:size]):
+            data = good[:data_at] + stream + good[data_at + size:]
+            self.assertRaisesRegex(Died, "not a readable zip", pd.content_digest, io.BytesIO(data))
+
+    def test_feed_carries_signed_digest(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        self.pub("v1.1.0", "2026.1102.1")
+        full = "tetatet_desktop-2026.1102.1-full.nupkg"
+        want = pd.content_digest(io.BytesIO(BUCKET[f"{self.WIN}/{full}"]))
+        self.assertEqual(self.digests(), {full: want})
+        _, rel = self.verified("win32/x64", "releases.win.json")
+        self.assertEqual(sorted(a["FileName"] for a in rel["Assets"] if a["Type"] == "Full"), [full])
+        self.assertEqual(sorted(rel), ["Assets", "TetatetContentSha256"])
+        self.assertEqual(inventory_nupkgs()["2026.1102.1"]["full"]["content_sha256"], want)
+        self.assertNotIn("content_sha256", inventory_nupkgs()["2026.1102.1"]["delta"])
+        # the map is inside the signed bytes
+        body, sig = feed("win32/x64", "releases.win.json")
+        with self.assertRaises(pd.FeedError) as e:
+            pd.verify_feed("stable", "win32/x64", "releases.win.json", body.replace(want.encode(), b"0" * 64), sig)
+        self.assertEqual(e.exception.code, "sha256")
+
+    def test_rewrite_after_withdraw_uses_inventory(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        want = inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"]
+        self.pub("v1.1.0", "2026.1102.1")
+        real = pd.content_digest
+        pd.content_digest = lambda *a: self.fail("digest recomputed")
+        try:
+            pd.withdraw("v1.1.0")
+        finally:
+            pd.content_digest = real
+        self.assertEqual(self.digests(), {self.FULL0: want})
+
+    def test_old_record_from_cache(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        want = inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"]
+        self.pub("v1.1.0", "2026.1102.1")
+        self.strip_digests()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            pd.withdraw("v1.1.0")
+        self.assertIn(f"content digest of {self.FULL0} from {pd.CACHE / 'v1.0.0' / self.FULL0}", out.getvalue())
+        self.assertEqual(self.digests(), {self.FULL0: want})
+        self.assertEqual(inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"], want)
+
+    def test_old_record_from_bucket(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        want = inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"]
+        self.pub("v1.1.0", "2026.1102.1")
+        self.strip_digests()
+        # a cached copy that is not the recorded one is not used
+        (pd.CACHE / "v1.0.0" / self.FULL0).write_bytes(make_zip(nupkg_entries("other")))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            pd.withdraw("v1.1.0")
+        self.assertIn(f"from {pd.BASE}/{self.WIN}/{self.FULL0}", out.getvalue())
+        self.assertEqual(self.digests(), {self.FULL0: want})
+
+    def test_old_record_unreadable_is_left_out(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        self.strip_digests()
+        (pd.CACHE / "v1.0.0" / self.FULL0).unlink()
+        real = pd.fetch
+
+        def refused(url):
+            raise urllib.error.URLError(ConnectionRefusedError(111, "refused"))
+        for broken, why in ((lambda url: (503, {}, b""), "gives HTTP 503"), (refused, "failed (URLError)"),
+                            (lambda url: (_ for _ in ()).throw(TimeoutError()), "failed (TimeoutError)")):
+            pd.fetch = lambda url, broken=broken: broken(url) if url.endswith(self.FULL0) else real(url)
+            err = io.StringIO()
+            try:
+                with contextlib.redirect_stderr(err):
+                    body = pd.win_feed(json.loads(pd.INVENTORY.read_text()), "2026.1101.1")
+            finally:
+                pd.fetch = real
+            self.assertEqual(json.loads(body)["TetatetContentSha256"], {})
+            self.assertEqual([a["FileName"] for a in json.loads(body)["Assets"]], [self.FULL0])
+            self.assertIn(f"warning {self.FULL0}: no content digest recorded", err.getvalue())
+            self.assertIn(why, err.getvalue())
+            self.assertNotIn("content_sha256", inventory_nupkgs()["2026.1101.1"]["full"])
+
+    def test_withdraw_with_pkgs_unreachable_for_digest(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        self.pub("v1.1.0", "2026.1102.1")
+        self.strip_digests()
+        (pd.CACHE / "v1.0.0" / self.FULL0).unlink()
+        real, calls = pd.fetch, {"n": 0}
+
+        def flaky(url):
+            # verify_served gets the file; the digest fetch after it times out
+            if url.endswith(self.FULL0):
+                calls["n"] += 1
+                if calls["n"] > 1:
+                    raise TimeoutError()
+            return real(url)
+        pd.fetch = flaky
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                pd.withdraw("v1.1.0")
+        finally:
+            pd.fetch = real
+        self.assertEqual(latest("win32/x64"), "v1.0.0")
+        self.assertEqual(self.digests(), {})
+        self.assertNotIn("content_sha256", inventory_nupkgs()["2026.1101.1"]["full"])
+        self.assertTrue(inventory()["v1.1.0"]["withdrawn"])
+        # the next feed write fills it in
+        pd.withdraw("v1.1.0")
+        self.assertEqual(self.digests(), {self.FULL0: pd.content_digest(io.BytesIO(BUCKET[f"{self.WIN}/{self.FULL0}"]))})
+
+    def test_old_record_with_swapped_bucket_bytes_stops(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        self.strip_digests()
+        (pd.CACHE / "v1.0.0" / self.FULL0).unlink()
+        key = f"{self.WIN}/{self.FULL0}"
+        plant(key, make_zip(nupkg_entries("evil")).ljust(len(BUCKET[key]), b"\0"), meta=False)
+        with self.assertRaisesRegex(Died, "served bytes do not match"):
+            pd.win_feed(json.loads(pd.INVENTORY.read_text()), "2026.1101.1")
+
+    def test_rerun_adds_digest_to_old_record(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        want = inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"]
+        self.strip_digests()
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        self.assertEqual(inventory_nupkgs()["2026.1101.1"]["full"]["content_sha256"], want)
+        self.assertEqual(self.digests(), {self.FULL0: want})
+
+    def test_rerun_refuses_other_digest(self):
+        self.pub("v1.0.0", "2026.1101.1", delta=False)
+        inv = json.loads(pd.INVENTORY.read_text())
+        pd.nupkg_records(inv)["2026.1101.1"]["full"]["content_sha256"] = "0" * 64
+        pd.INVENTORY.write_text(json.dumps(inv))
+        with self.assertRaisesRegex(Died, "with another size or hash"):
+            self.pub("v1.0.0", "2026.1101.1", delta=False)
+        # only content_sha256 may be missing from an old record
+        for field in ("name", "size", "sha256", "sha1"):
+            inv = json.loads(pd.INVENTORY.read_text())
+            full = pd.nupkg_records(inv)["2026.1101.1"]["full"]
+            full.pop("content_sha256", None)
+            saved = full.pop(field)
+            pd.INVENTORY.write_text(json.dumps(inv))
+            with self.assertRaisesRegex(Died, "with another size or hash", msg=field):
+                self.pub("v1.0.0", "2026.1101.1", delta=False)
+            full[field] = saved
+            pd.INVENTORY.write_text(json.dumps(inv))
+
+
 class VectorTests(unittest.TestCase):
     def test_vector_file_is_current(self):
         self.assertEqual(json.loads(VECTOR.read_text()), build_vector(), f"rerun with --write-vector to update {VECTOR}")
+
+    def test_digest_vector(self):
+        vector = json.loads(DIGEST_VECTOR.read_text())
+        self.assertEqual([c["expect"] for c in vector["cases"]], [c["expect"] for c in build_digest_vector()["cases"]])
+        digests = set()
+        for c in vector["cases"]:
+            got = run_digest_case(c)
+            if c["expect"] == "ok":
+                self.assertEqual(got, c["content_sha256"], c["desc"])
+                self.assertEqual(hashlib.sha256(c["lines"].encode()).hexdigest(), got, c["desc"])
+                self.assertEqual(reference_lines(base64.b64decode(c["zip_b64"])), c["lines"], c["desc"])
+                digests.add(got)
+            else:
+                self.assertEqual(got, "refuse", c["desc"])
+        self.assertEqual(len(digests), 1)
+        # names sort by UTF-8 bytes: U+FF41 before U+1F600, which UTF-16 order would swap; B before a
+        names = [line.split("\t")[0] for line in vector["cases"][0]["lines"].splitlines()]
+        self.assertLess(names.index("lib/app/\uff41.txt"), names.index("lib/app/\U0001f600.txt"))
+        self.assertLess(names.index("Beta.txt"), names.index("alpha.txt"))
 
     def test_vector_cases(self):
         vector = json.loads(VECTOR.read_text())
@@ -948,5 +1278,7 @@ if __name__ == "__main__":
         VECTOR.parent.mkdir(exist_ok=True)
         VECTOR.write_text(json.dumps(build_vector(), indent=2) + "\n")
         print(f"wrote {VECTOR}")
+        DIGEST_VECTOR.write_text(json.dumps(build_digest_vector(), indent=2) + "\n")
+        print(f"wrote {DIGEST_VECTOR}")
         sys.exit(0)
     unittest.main(argv=["test_publish"], verbosity=1, buffer=True)
