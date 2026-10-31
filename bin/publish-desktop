@@ -1,21 +1,29 @@
 #!/usr/bin/env bash
-# publish-desktop [--force] vX.Y.Z | --source vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z | --prune [--apply] | --status
-# Copies a release's desktop apps from the private GitHub repo to pkgs.tetatet.app.br (R2 tetatet-releases).
-# The work is in publish-desktop.py; this wrapper loads the bucket-scoped R2 keys (cf-tetatet-r2-releases) with
-# with-secret, which scrubs the environment, so the deploy repo path goes in as an argument.
-# After --remove or --prune --apply it purges the deleted URLs from the edge when a 1-day cf-tetatet-purge token exists.
+# publish-desktop [--channel stable|test] [--force] vX.Y.Z | --source vX.Y.Z | --withdraw vX.Y.Z | --remove vX.Y.Z
+#                 | --prune [--apply] | --wipe-test [--apply] | --status | --check-key
+# Copies a release's desktop apps from the private GitHub repo to pkgs.tetatet.app.br (R2 tetatet-releases) and signs
+# the feeds. The work is in publish-desktop.py. This wrapper loads two secrets with with-secret, which scrubs the
+# environment, so the deploy repo path goes in as an argument:
+# - the feed signing key (tetatet-feed: FEED_SIGNING_KEY_ID, FEED_SIGNING_KEY). with-secret calls cannot be nested
+#   (the inner one clears the outer one's variables), so it comes in on fd 3 and bash's read builtin puts it in
+#   python's environment. It never appears in an argument list; python takes it out of its environment at start, so
+#   docker, gh and rclone never see it.
+# - the bucket-scoped R2 keys (cf-tetatet-r2-releases).
+# After a delete it purges the deleted URLs from the edge when a 1-day cf-tetatet-purge token exists.
 set -euo pipefail
 DEPLOY=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+# shellcheck disable=SC2016
 with-secret cf-tetatet-r2-releases \
   --map AWS_ACCESS_KEY_ID=RCLONE_CONFIG_R2_ACCESS_KEY_ID \
   --map AWS_SECRET_ACCESS_KEY=RCLONE_CONFIG_R2_SECRET_ACCESS_KEY \
   --map R2_ENDPOINT=RCLONE_CONFIG_R2_ENDPOINT \
-  -- python3 -I "$DEPLOY/bin/publish-desktop.py" "$DEPLOY" "$@"
+  -- bash -c 'IFS= read -r FEED_SIGNING_KEY_ID <&3 && IFS= read -r FEED_SIGNING_KEY <&3 && exec 3<&- &&
+              export FEED_SIGNING_KEY_ID FEED_SIGNING_KEY && exec python3 -I "$0" "$@"' \
+  "$DEPLOY/bin/publish-desktop.py" "$DEPLOY" "$@" \
+  3< <(with-secret tetatet-feed --map FEED_SIGNING_KEY_ID=FEED_SIGNING_KEY_ID --map FEED_SIGNING_KEY=FEED_SIGNING_KEY \
+         -- bash -c 'printf "%s\n%s\n" "$FEED_SIGNING_KEY_ID" "$FEED_SIGNING_KEY"')
 
-case "${1:-} ${2:-}" in
---remove\ *|"--prune --apply") ;;
-*) exit 0 ;;
-esac
+# --remove, --prune --apply and --wipe-test --apply leave lists of deleted URLs here
 shopt -s nullglob
 lists=(~/.cache/tetatet-desktop/purge-*.txt)
 [ ${#lists[@]} -gt 0 ] || exit 0
@@ -25,9 +33,14 @@ if [ ! -e ~/.config/secrets/cf-tetatet-purge.env ]; then
 fi
 ZID=$(with-secret cf-tetatet-zone --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" GET "/zones?name=tetatet.app.br" '.result[0].id' | tr -d '"')
 for list in "${lists[@]}"; do
+  # the purge API takes at most 30 URLs per call
   if [ -s "$list" ]; then
-    jq -Rn '{files:[inputs|select(length>0)]}' < "$list" \
-      | with-secret cf-tetatet-purge --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" POST "/zones/$ZID/purge_cache" '{ok:.success}'
+    split -l 30 "$list" "$list.part-"
+    for part in "$list".part-*; do
+      jq -Rn '{files:[inputs|select(length>0)]}' < "$part" \
+        | with-secret cf-tetatet-purge --map CLOUDFLARE_API_TOKEN=CF_TOKEN -- "$DEPLOY/bin/cf" POST "/zones/$ZID/purge_cache" '{ok:.success}'
+      rm -f "$part"
+    done
   fi
   rm -f "$list"
 done

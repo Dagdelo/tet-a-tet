@@ -1,10 +1,12 @@
 # UAT overlay (D20), installed as /opt/fluxer-tetatet-uat/overlay/tetatet.compose.yml. Compose project fluxer-uat, so the
-# volumes and networks are its own. Same release images as prod; the bundled Postgres runs here instead of Neon; no LiveKit.
+# volumes and networks are its own. Same release images as prod; the bundled Postgres runs here instead of Neon.
+# UAT has its own LiveKit (D29) on 7890-7892 without TURN: nothing binds prod's 7880-7882, 3478, 5349 or 30000-30999.
 services:
   edge:
     ports: !reset []
     networks: !override
       fluxer:
+        # default route via br-tetatet-uat, so livekit:7890 (10.0.0.1) arrives where ufw allows it
         gw_priority: 1
       # Compose also gives this container the alias `edge` on coolify, and prod's edge has it too, so `edge` resolves
       # to either one. Traefik and anything else on coolify must use tetatet-uat-edge or tetatet-edge, never `edge`.
@@ -14,6 +16,7 @@ services:
       coolify:
         aliases: [tetatet-uat-edge]
         ipv4_address: 10.0.1.250
+    extra_hosts: ["livekit:host-gateway"]   # edge.d/30-tetatet-uat-livekit.caddy sends /livekit/* to livekit:7890
     environment:
       TETATET_ORIGIN_SECRET: ${TETATET_ORIGIN_SECRET:?}
     volumes:
@@ -22,12 +25,46 @@ services:
     cgroup_parent: tetatet_uat.slice
   postgres:     { cgroup_parent: tetatet_uat.slice }
   livekit:
-    profiles: [voice]   # voice and TURN are off in UAT: nothing binds prod's 3478, 5349, 7881 or 7882
-  api:          { cgroup_parent: tetatet_uat.slice }
-  worker:       { cgroup_parent: tetatet_uat.slice }
+    network_mode: host
+    networks: !reset null
+    ports: !reset []
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7890
+        bind_addresses: ["127.0.0.1", "10.0.0.1"]
+        log_level: ${FLUXER_LIVEKIT_LOG_LEVEL:-info}
+        rtc:
+          tcp_port: 7891
+          udp_port: 7892
+          use_external_ip: false
+          node_ip: "${FLUXER_LIVEKIT_NODE_IP:?}"
+          ips:
+            includes: ["${FLUXER_LIVEKIT_NODE_IP:?}/32"]
+          stun_servers:
+            - stun.l.google.com:19302
+            - stun1.l.google.com:19302
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:?}
+          urls:
+            - http://10.0.43.10:8080/webhooks/livekit
+    healthcheck:
+      # the bundle probes 127.0.0.1:7880, which on the host network is prod's LiveKit
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7890/"]
+    cgroup_parent: tetatet_uat.slice
+  api:
+    networks: !override
+      fluxer:
+        ipv4_address: 10.0.43.10   # UAT LiveKit's webhook target, outside the dynamic range below
+    extra_hosts: ["livekit:host-gateway"]
+    cgroup_parent: tetatet_uat.slice
+  worker:
+    extra_hosts: ["livekit:host-gateway"]
+    cgroup_parent: tetatet_uat.slice
   users:        { cgroup_parent: tetatet_uat.slice }
   messages:     { cgroup_parent: tetatet_uat.slice }
-  gateway:      { cgroup_parent: tetatet_uat.slice }
+  gateway:
+    extra_hosts: ["livekit:host-gateway"]
+    cgroup_parent: tetatet_uat.slice
   valkey:       { cgroup_parent: tetatet_uat.slice }
   nats:         { cgroup_parent: tetatet_uat.slice }
   meilisearch:  { cgroup_parent: tetatet_uat.slice }
@@ -46,5 +83,8 @@ networks:
     ipam:
       config:
         - subnet: 10.0.43.0/24
+          gateway: 10.0.43.1
+          # dynamic addresses come from .128-.255 only, so api's pinned .10 is never taken first (D29)
+          ip_range: 10.0.43.128/25
   coolify:
     external: true

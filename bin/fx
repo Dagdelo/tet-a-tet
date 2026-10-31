@@ -28,8 +28,29 @@ QUIESCE=(app-proxy admin media-proxy gateway api messages users nats)   # writer
 STOPPED=()
 resume() { local s; [ ${#STOPPED[@]} -gt 0 ] || return 0; s=("${STOPPED[@]}"); STOPPED=()
   dc start $(printf '%s\n' "${s[@]}" | tac) || { echo "fx: RESTART FAILED for ${s[*]}; run fx up" >&2; return 1; }; }
+# UAT may run its own LiveKit (D29), but never on a port prod's LiveKit or TURN uses, and never with TURN
+uat_livekit() {
+  local c p n=0 a w ps=""
+  jq -e '.services.livekit.network_mode=="host"' <<<"$1" >/dev/null || die "$STACK livekit not on host network"
+  c=$(jq -r '.services.livekit.environment.LIVEKIT_CONFIG // ""' <<<"$1")
+  ! grep -qE '^[[:space:]]*(turn|prometheus_port|port_range_start|port_range_end):' <<<"$c" \
+    || die "$STACK livekit sets turn, prometheus_port or a port range; only port, tcp_port and udp_port are allowed (D29)"
+  for p in $(grep -E '^[[:space:]]*[a-z_]*port[a-z_]*:' <<<"$c" | sed -E 's/^[^:]*:[[:space:]]*"?([^"[:space:]]*).*/\1/'); do
+    [[ $p =~ ^[0-9]+$ ]] || die "$STACK livekit port '$p' is not a single number"
+    case $p in 7880|7881|7882|3478|5349) die "$STACK livekit uses prod's port $p" ;; esac
+    [ "$p" -lt 30000 ] || [ "$p" -gt 30999 ] || die "$STACK livekit port $p is in prod's TURN relay range"
+    n=$((n+1)); ps="$ps $p"
+  done
+  [ $n = 3 ] || die "$STACK livekit must set exactly port, rtc.tcp_port and rtc.udp_port ($n port keys)"
+  [ "$ps" = " 7890 7891 7892" ] || die "$STACK livekit ports are$ps, not the D29 7890 7891 7892 that ufw and the panel allow"
+  a=$(sed -n 's/^[[:space:]]*bind_addresses:[[:space:]]*//p' <<<"$c")
+  [ -n "$a" ] && ! grep -qE '0\.0\.0\.0|::|72\.60\.241\.18' <<<"$a" || die "$STACK livekit signaling must bind to local addresses only"
+  ! jq -e '.services.livekit.healthcheck.test|tostring|test(":7880\\b")' <<<"$1" >/dev/null || die "$STACK livekit healthcheck probes prod's 7880"
+  w=$(jq -r '.services.api.networks.fluxer.ipv4_address // ""' <<<"$1")
+  [ -n "$w" ] && grep -qF "http://$w:8080/webhooks/livekit" <<<"$c" || die "$STACK livekit webhook must target api's pinned address"
+}
 check() {
-  local j tp; j=$(dc config --format json)            # never printed: it holds interpolated secrets
+  local j tp;j=$(dc config --format json)            # never printed: it holds interpolated secrets
   diff <(jq -r '.services|to_entries[]|"\(.key)\t\(.value.image)"' <<<"$j" | sort) <(grep -v '^aux:' images.lock | sort) >&2 \
     || die "image set differs from images.lock"
   jq -e --arg s "$SLICE" '[.services[]|.cgroup_parent==$s]|all' <<<"$j" >/dev/null || die "service outside $SLICE"
@@ -38,8 +59,8 @@ check() {
   if [ "$STACK" = prod ]; then
     jq -e '.services.livekit.network_mode=="host"' <<<"$j" >/dev/null || die "livekit not on host network"
     [ -s acme/certificates/turn.tetatet.example.crt ] || die "TURN certificate missing"
-  else
-    jq -e '.services.livekit==null' <<<"$j" >/dev/null || die "livekit is on in $STACK; voice is prod-only (D20)"
+  elif jq -e '.services.livekit!=null' <<<"$j" >/dev/null; then
+    uat_livekit "$j"
   fi
   if [ -f overlay/fork.compose.yml ]; then
     [ "$(sed -n 's/^# fork of fluxer-release@//p' overlay/fork.compose.yml)" = "$REL" ] || die "overlay/fork.compose.yml is not for release $REL"

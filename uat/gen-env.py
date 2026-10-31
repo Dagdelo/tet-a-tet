@@ -27,7 +27,7 @@ v = {
     'FLUXER_S3_SECRET_KEY': r2['AWS_SECRET_ACCESS_KEY'],
     'FLUXER_S3_ENDPOINT': r2['R2_ENDPOINT'].rstrip('/'),
     'POSTGRES_PASSWORD': hexkey(),
-    'LIVEKIT_API_KEY': 'fluxer',
+    'LIVEKIT_API_KEY': 'tetatet-uat',
     'MEILI_MASTER_KEY': hexkey(), 'LIVEKIT_API_SECRET': hexkey(),
     'FLUXER_MEDIA_PROXY_UPLOAD_RELAY_SECRET_BASE64': base64.b64encode(secrets.token_bytes(32)).decode(),
     'FLUXER_ACTIVITYPUB_SIGNING_KEY_BASE64': base64.b64encode(run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:2048', '-outform', 'DER'])).decode(),

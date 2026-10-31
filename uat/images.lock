@@ -4,6 +4,7 @@ app-proxy	ghcr.io/fluxerapp/fluxer-app-proxy-self-hosted@sha256:5659c2b181c0465e
 edge	caddy:2.11-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
 gateway	ghcr.io/fluxerapp/fluxer-gateway@sha256:97e7c8c954ba8a73a741fe09240cfb9049d57d748e319757414eaf727ba69799
 gifs	ghcr.io/fluxerapp/fluxer-gifs@sha256:cf2a39b56490b2febcbba316f29bbf156acfe9eecba94f80cd5d8278c0ad7cfe
+livekit	livekit/livekit-server:v1.12.0@sha256:b1281e66e35e8f9749ffbcf0fe6ab4d40d1438aa00f36c2ea7e6975e5e261e2e
 media-proxy	ghcr.io/fluxerapp/fluxer-media-proxy@sha256:8130163f599b0805acf2a3d22587dd7ef91a8172a3c6b8be9673e3d02e48a3e7
 meilisearch	getmeili/meilisearch:v1.53@sha256:cf9bb47e8ecf080f0b3ca33f58a2f9d1e382d5479d360541df05e1c49841e4a9
 messages	ghcr.io/fluxerapp/fluxer-messages@sha256:45da43f521d11db2cd1ba115ad85a2b25f33bf320f68f51b4c85e3d032be0c13

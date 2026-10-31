@@ -1,0 +1,5 @@
+# UAT only (D29). The bundle's Caddyfile sends /livekit/* to livekit:7880, which on this host is prod's LiveKit.
+# conf.d is imported before the bundle's handles, and of two equal matchers the first one wins.
+handle_path /livekit/* {
+	import upstream livekit:7890
+}
