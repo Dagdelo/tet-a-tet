@@ -2,6 +2,7 @@
 
 import {createChildLogger} from '@electron/common/Logger';
 import {getOnDemandModuleInstaller} from '@electron/main/ModuleBootHandoff';
+import {DROPPED_DESKTOP_MODULES} from '@electron/main/tetatet/DroppedModules';
 import type {DesktopModuleEnsureResult} from '@fluxer/desktop_ipc/src/ModuleContract';
 import {DesktopModuleEnsureStatus, isDesktopModuleName} from '@fluxer/desktop_ipc/src/ModuleContract';
 
@@ -98,6 +99,9 @@ export async function ensureDesktopModule(moduleName: unknown): Promise<DesktopM
 	}
 	const installer = getOnDemandModuleInstaller();
 	if (installer == null) {
+		if (DROPPED_DESKTOP_MODULES.has(moduleName)) {
+			return {module: moduleName, status: DesktopModuleEnsureStatus.UNAVAILABLE};
+		}
 		return {module: moduleName, status: DesktopModuleEnsureStatus.DISABLED};
 	}
 	const result = await installer(moduleName);

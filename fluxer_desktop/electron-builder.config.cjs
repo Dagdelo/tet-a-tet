@@ -1690,9 +1690,11 @@ module.exports = {
 		...bundledDependencyExcludes,
 		...platformNativeRuntimeExcludes,
 	],
+	electronLanguages: ['en-US', 'pt-BR'],
 	extraMetadata: {
 		main: 'dist/main/index.js',
 		name: metadataName,
+		tetatetUpdateChannel: process.env.TETATET_UPDATE_CHANNEL === 'test' ? 'test' : 'stable',
 		...(shellVersion ? {version: shellVersion} : {}),
 		...(targetPlatform === 'linux' ? {desktopName: `${linuxDesktopId}.desktop`} : {}),
 	},

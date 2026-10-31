@@ -3,9 +3,10 @@
 # desktop.json, to its GitHub Release. Trimmed from upstream's build-desktop.yaml (fluxer
 # 7e30e95fa), keeping its pinned actions and tools/ci steps. Dropped: the GitHub App token, Apple
 # and Azure signing, the renderer module feed (FLUXER_MODULES stays off, so the renderer is
-# bundled), the AppImage update feed and the upstream publish jobs. The apps never update
-# themselves; they send users to tetatet.app.br/download. macOS is held until it can be tested on
-# a real Mac. bin/publish-desktop in the deploy repo copies the files to pkgs.tetatet.app.br.
+# bundled), the AppImage update feed and the upstream publish jobs. macOS is held until it can be
+# tested on a real Mac. bin/publish-desktop in the deploy repo copies the files to
+# pkgs.tetatet.app.br. Windows ships Velopack packages (full, plus a BestSpeed delta against the
+# previous full package) for in-app updates; see tetatet/docs/updater.md.
 name: desktop
 
 on:
@@ -19,6 +20,16 @@ on:
         description: Fluxer CalVer build version (YYYY.MDD.MICRO). The app compares it with the feed.
         required: true
         type: string
+      update_channel:
+        description: Update channel baked into the app, stable or test
+        required: false
+        type: string
+        default: stable
+      previous_release:
+        description: Release tag whose full nupkg is the delta base. Empty reads the channel's feed on pkgs.tetatet.app.br.
+        required: false
+        type: string
+        default: ""
   # Test run from any branch. It only uploads to a draft release, and a draft creates no tag.
   workflow_dispatch:
     inputs:
@@ -30,6 +41,17 @@ on:
         description: Fluxer CalVer build version (YYYY.MDD.MICRO)
         required: true
         type: string
+      update_channel:
+        description: Update channel baked into the app
+        required: true
+        type: choice
+        options: [stable, test]
+        default: stable
+      previous_release:
+        description: Release tag (draft allowed) whose full nupkg is the delta base. Empty reads the channel's feed.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -38,6 +60,9 @@ env:
   BUILD_CHANNEL: stable
   BUILD_VERSION: ${{ inputs.build_version }}
   SOURCE_SHA: ${{ github.sha }}
+  # electron-builder.config.cjs writes it into the packaged package.json as tetatetUpdateChannel.
+  TETATET_UPDATE_CHANNEL: ${{ inputs.update_channel || 'stable' }}
+  PREVIOUS_RELEASE: ${{ inputs.previous_release }}
 
 jobs:
   shared_assets:
@@ -51,6 +76,8 @@ jobs:
         run: |
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::bad version $VERSION"; exit 1; }
           [[ "$BUILD_VERSION" =~ ^[0-9]{4}\.[0-9]{3,4}\.[0-9]+$ ]] || { echo "::error::bad build_version $BUILD_VERSION"; exit 1; }
+          [[ "$TETATET_UPDATE_CHANNEL" =~ ^(stable|test)$ ]] || { echo "::error::bad update_channel $TETATET_UPDATE_CHANNEL"; exit 1; }
+          [[ -z "$PREVIOUS_RELEASE" || "$PREVIOUS_RELEASE" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::bad previous_release $PREVIOUS_RELEASE"; exit 1; }
 
       - name: Checkout CI helpers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -134,6 +161,20 @@ jobs:
           cargo run --locked --quiet --manifest-path ${{ github.workspace }}/_ci/tools/ci/Cargo.toml -- build-desktop
           --step build_shared_assets
 
+      # P5 in tetatet/docs/updater.md (owner decision): the CJK fonts (about 90 MB compressed) are not shipped.
+      # fluxer_desktop/src/main/tetatet/DroppedModules.ts makes the shell report these modules unavailable, so
+      # the renderer uses the OS fonts and never requests the deleted files.
+      - name: Drop the CJK font modules from the renderer
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$WORKDIR/fluxer_desktop/dist/renderer/assets"
+          for module in fluxer_fonts_sc fluxer_fonts_tc fluxer_fonts_jp fluxer_fonts_kr; do
+            [ -d "$module" ] || { echo "::error::$module is not in the renderer; update DroppedModules.ts and this step"; exit 1; }
+            du -sh "$module"
+            rm -rf "$module"
+          done
+
       - name: Prepare shared renderer artifact
         run: >-
           cargo run --locked --quiet --manifest-path ${{ github.workspace }}/_ci/tools/ci/Cargo.toml -- build-desktop
@@ -148,9 +189,43 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # The delta base from a GitHub Release, for builds whose previous full nupkg is not on the feed yet (spike
+  # W3-1, and the first test builds before publish-desktop writes releases.win.json). Its own job because a
+  # draft release needs a write token to be read, which the build jobs do not get.
+  previous_package:
+    name: fetch the previous full package
+    if: inputs.previous_release != ''
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download the full nupkg of the previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$PREVIOUS_RELEASE" -R "$GITHUB_REPOSITORY" --pattern 'tetatet_desktop-*-full.nupkg' --dir previous
+          ls -la previous
+          [ "$(ls previous | wc -l)" = 1 ] || { echo "::error::expected one full nupkg on $PREVIOUS_RELEASE"; exit 1; }
+          if [ -f "previous/tetatet_desktop-$BUILD_VERSION-full.nupkg" ]; then
+            echo "::error::$PREVIOUS_RELEASE already holds build $BUILD_VERSION"; exit 1
+          fi
+
+      - name: Upload the previous full nupkg
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: velopack-previous-${{ inputs.build_version }}
+          path: previous
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   build:
     name: build ${{ matrix.platform }} (${{ matrix.arch }})
-    needs: shared_assets
+    needs: [shared_assets, previous_package]
+    # previous_package is skipped when previous_release is empty.
+    if: ${{ !cancelled() && needs.shared_assets.result == 'success' && needs.previous_package.result != 'failure' }}
     runs-on: ${{ fromJSON(matrix.platform == 'windows' && (vars.TT_RUNNER_WINDOWS || format('"{0}"', matrix.os)) || (vars.TT_RUNNER_LINUX_JAMMY || format('"{0}"', matrix.os))) }}
     timeout-minutes: 120
     strategy:
@@ -360,12 +435,12 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
+      # Not upstream's install_velopack_cli step, which pins vpk 1.2.0. 1.2.161 is the version tetatet/docs/updater.md
+      # settles on (P2), and the version P7 moves the velopack npm package to.
       - name: Install Velopack CLI
         if: matrix.platform == 'windows'
         working-directory: ${{ env.WORKDIR }}/fluxer_desktop
-        run: >-
-          cargo run --locked --quiet --manifest-path ${{ github.workspace }}/_ci/tools/ci/Cargo.toml -- build-desktop
-          --step install_velopack_cli
+        run: dotnet tool install --tool-path .velopack vpk --version 1.2.161
 
       - name: Build Electron app (Windows)
         if: matrix.platform == 'windows'
@@ -394,21 +469,51 @@ jobs:
           cargo run --locked --quiet --manifest-path ${{ github.workspace }}/_ci/tools/ci/Cargo.toml -- build-desktop
           --step create_portable_zip_windows
 
-      # Unsigned (P24). Only Setup.exe is published: no releases.win.json, RELEASES or nupkg feed (P34).
+      - name: Download the previous full nupkg (Windows)
+        if: matrix.platform == 'windows' && inputs.previous_release != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: velopack-previous-${{ inputs.build_version }}
+          path: ${{ env.WORKDIR }}/fluxer_desktop/dist-electron/velopack
+
+      # vpk pack builds a delta against the newest full nupkg it finds in --outputDir. Without previous_release that
+      # package comes from the channel's feed. The first release on a channel has no feed yet (404), so it ships no
+      # delta; any other answer stops the build rather than silently dropping the delta.
+      - name: Fetch the previous full nupkg from the feed (Windows)
+        if: matrix.platform == 'windows' && inputs.previous_release == ''
+        working-directory: ${{ env.WORKDIR }}/fluxer_desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          feed="https://pkgs.tetatet.app.br/desktop/$TETATET_UPDATE_CHANNEL/win32/x64"
+          mkdir -p dist-electron/velopack
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$feed/releases.win.json")
+          case "$code" in
+            200) .velopack/vpk.exe download http --url "$feed" --outputDir dist-electron/velopack ;;
+            404) echo "No releases.win.json at $feed, so this build ships no delta" ;;
+            *) echo "::error::$feed/releases.win.json answered HTTP $code"; exit 1 ;;
+          esac
+          ls -la dist-electron/velopack
+
+      # Unsigned (P24). Packs the full nupkg, Setup.exe and, when a previous full nupkg is in the output folder, a
+      # BestSpeed delta. Not upstream's package_app_windows_velopack step: it requires Azure signing and fails on deltas.
       - name: Package Windows installer with Velopack (unsigned)
         if: matrix.platform == 'windows'
         working-directory: ${{ env.WORKDIR }}/fluxer_desktop
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $previous = @(Get-ChildItem dist-electron/velopack -Filter 'tetatet_desktop-*-full.nupkg' -ErrorAction SilentlyContinue)
           & .velopack/vpk.exe --yes pack `
             --packId tetatet_desktop --packVersion $env:BUILD_VERSION `
             --packDir dist-electron/win-unpacked --mainExe tetatet.exe `
             --packTitle tetatet --packAuthors tetatet --shortcuts Desktop,StartMenu `
             --runtime win-x64 --icon build_resources/icons-stable/icon.ico `
-            --outputDir dist-electron/velopack --delta None
+            --outputDir dist-electron/velopack --delta BestSpeed
           if ($LASTEXITCODE -ne 0) { throw "vpk pack failed with $LASTEXITCODE" }
-          Get-ChildItem dist-electron/velopack
+          Get-ChildItem dist-electron/velopack | Format-Table Name, Length
+          $delta = "dist-electron/velopack/tetatet_desktop-$($env:BUILD_VERSION)-delta.nupkg"
+          if ($previous.Count -gt 0 -and -not (Test-Path $delta)) { throw "a previous full nupkg was present but vpk made no delta" }
 
       - name: Check architecture (Linux)
         if: matrix.platform == 'linux'
@@ -442,12 +547,21 @@ jobs:
             deb=(*.deb)
             [ ${#appimage[@]} = 1 ] && [ ${#deb[@]} = 1 ] || { echo "::error::expected one AppImage and one deb"; ls -la; exit 1; }
             cp "${appimage[0]}" "$out/$name-linux-x64.AppImage"
-            cp "${deb[0]}" "$out/$name-linux-x64.deb"
+            # The test channel publishes no deb (tetatet/docs/updater.md 4.1).
+            if [ "$TETATET_UPDATE_CHANNEL" = stable ]; then
+              cp "${deb[0]}" "$out/$name-linux-x64.deb"
+            fi
           else
             setup=(velopack/*-Setup.exe)
             [ ${#setup[@]} = 1 ] && [ -f "${setup[0]}" ] || { echo "::error::expected one Velopack Setup.exe"; ls -la velopack; exit 1; }
             cp "${setup[0]}" "$out/$name-win-x64-setup.exe"
+            # The portable zip stays on the GitHub Release only (owner decision 3).
             cp "tetatet-$BUILD_VERSION-portable-win-x64.zip" "$out/$name-win-x64-portable.zip"
+            # Velopack's own names: the feed lists them flat under the same names.
+            cp "velopack/tetatet_desktop-$BUILD_VERSION-full.nupkg" "$out/"
+            if [ -f "velopack/tetatet_desktop-$BUILD_VERSION-delta.nupkg" ]; then
+              cp "velopack/tetatet_desktop-$BUILD_VERSION-delta.nupkg" "$out/"
+            fi
           fi
           ls -la "$out"
 
@@ -460,9 +574,12 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  # TODO(#228 integration): add the stub job from feat/updater-stub to needs and download its artifact into stage/
+  # (tetatet-setup.exe on stable, tetatet-test-setup.exe on test). desktop-manifest.py already accepts it as format stub.
   upload:
     name: attach to GitHub release
     needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     permissions:
@@ -484,7 +601,7 @@ jobs:
 
       - name: Write SHA256SUMS and desktop.json
         run: |
-          python3 tetatet/scripts/desktop-manifest.py stage "$VERSION" "$BUILD_VERSION" "$SOURCE_SHA"
+          python3 tetatet/scripts/desktop-manifest.py stage "$VERSION" "$BUILD_VERSION" "$SOURCE_SHA" "$TETATET_UPDATE_CHANNEL"
           cat stage/desktop.json
 
       - name: Attach to the release
@@ -501,13 +618,13 @@ jobs:
           if [ "$EVENT" = workflow_dispatch ] && [ "$(jq -r .isDraft <<<"$release")" != true ]; then
             echo "::error::a manual run only uploads to a draft release; $VERSION is published"; exit 1
           fi
-          taken=$(jq -r '[.assets[].name | select((startswith("tetatet-") and (startswith("tetatet-source-") | not)) or . == "SHA256SUMS" or . == "desktop.json")] | join(" ")' <<<"$release")
+          taken=$(jq -r '[.assets[].name | select((startswith("tetatet-") and (startswith("tetatet-source-") | not)) or startswith("tetatet_desktop-") or . == "SHA256SUMS" or . == "desktop.json")] | join(" ")' <<<"$release")
           if [ -n "$taken" ]; then
             echo "::error::$VERSION already has desktop files ($taken); delete them on purpose before uploading another build"; exit 1
           fi
-          gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" tetatet-* SHA256SUMS desktop.json
+          gh release upload "$VERSION" -R "$GITHUB_REPOSITORY" tetatet-* tetatet_desktop-* SHA256SUMS desktop.json
           {
-            echo "### Desktop apps for $VERSION (build $BUILD_VERSION)"
+            echo "### Desktop apps for $VERSION (build $BUILD_VERSION, channel $TETATET_UPDATE_CHANNEL)"
             echo
             sed 's/^/    /' SHA256SUMS
           } >> "$GITHUB_STEP_SUMMARY"

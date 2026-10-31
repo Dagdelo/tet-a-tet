@@ -411,6 +411,10 @@ PATCHES.md net change: new rows for Bootstrap.ts, DesktopUpdatePrompt.ts and She
 | P6 | release-check boots with `--disable-module-updates` instead of `FLUXER_DESKTOP_PACKAGE_ORIGIN`; keeps `--expect-source none` | fluxer_desktop/scripts/release-check.mjs:378 | yes, existing row | 0.25 | S3, X1 |
 | P7 | velopack npm 1.2.0 to 1.2.161, regenerate lockfile | fluxer_desktop/package.json:28; pnpm-lock.yaml | yes, existing rows | 0.25 | W3-2 |
 
+P2 as built: desktop.yaml also takes a `previous_release` input. When it is set, a separate job (it needs a write token to read a draft) downloads `tetatet_desktop-*-full.nupkg` from that GitHub Release, and vpk packs the delta against it instead of the feed. It covers the window before publish-desktop writes `releases.win.json` (U1), and spikes. Without it, a 404 on the channel's `releases.win.json` means a first release with no delta, and any other HTTP status fails the build.
+
+W3-1 result (2026-10-31, measured, test channel, fonts and 53 locales dropped, vpk 1.2.161 BestSpeed): Setup.exe 271,032,905 B, full nupkg 263,496,777 B, AppImage 220,393,260 B. A second build with one renderer string changed made a delta of 863,325 B (16 files patched, 4 new, 4 removed, 624 unchanged). Pass: full under 370 MB, delta under 20 MB.
+
 ### Publishing (4 items; about 4.25 days)
 
 | # | Item | Files | Upstream | Effort | Depends on |
