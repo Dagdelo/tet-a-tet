@@ -119,14 +119,20 @@ const MAX_FAILURES_PER_VERSION = 2;
 const JITTER = 0.1;
 const TEST_INTERVAL_MIN_SECONDS = 30;
 
-// TETATET_UPDATE_INTERVAL_SECONDS, honoured only on the test channel. It also shortens the 24 h snooze,
-// so W4 can watch a declined prompt come back.
+// TETATET_UPDATE_INTERVAL_SECONDS, honoured only on the test channel. It also caps the 24 h snooze, the
+// network backoff and the bad-signature retry at the same interval, so W4 can watch a declined prompt come
+// back and an offline start recover without waiting 15 min.
 export function resolveTestTiming(channel: string, intervalSeconds: string | undefined): Partial<ShellUpdaterTiming> {
 	if (channel !== 'test') return {};
 	const seconds = Number.parseInt(intervalSeconds ?? '', 10);
 	if (!Number.isSafeInteger(seconds) || seconds <= 0) return {};
 	const ms = Math.max(seconds, TEST_INTERVAL_MIN_SECONDS) * 1000;
-	return {intervalMs: ms, snoozeMs: ms};
+	return {
+		intervalMs: ms,
+		snoozeMs: ms,
+		rejectRetryMs: Math.min(DEFAULT_TIMING.rejectRetryMs, ms),
+		backoffMs: DEFAULT_TIMING.backoffMs.map((backoff) => Math.min(backoff, ms)),
+	};
 }
 
 // Decimal MB, as in the design's "9,8 MB".
@@ -179,6 +185,8 @@ export class ShellUpdater {
 	private rejectRetried = false;
 	private lastCheckAt: number | null = null;
 	private stopped = false;
+	// tick() calls running now; a check inside one leaves the scheduling to it.
+	private ticking = 0;
 
 	public constructor(deps: ShellUpdaterDeps) {
 		this.deps = deps;
@@ -261,9 +269,13 @@ export class ShellUpdater {
 		if (this.stopped) return;
 		if (this.timer != null) this.deps.clock.clearTimeout(this.timer);
 		this.timer = null;
+		this.ticking += 1;
 		try {
 			await this.check(false);
-		} catch {}
+		} catch {
+		} finally {
+			this.ticking -= 1;
+		}
 		if (this.stopped) return;
 		// A bad signature is retried once after a minute (publish may have uploaded the file but not yet its
 		// .sig), then waits for the next regular tick.
@@ -340,7 +352,16 @@ export class ShellUpdater {
 		} finally {
 			this.lastCheckAt = this.deps.clock.now();
 		}
+		const recovered = this.networkFailures > 0;
 		this.networkFailures = 0;
+		// A gate check that works after network failures would otherwise leave the next tick on the backoff
+		// timer, up to 15 min, so the update icon shows the update but prompt 1 waits. Run a tick now: it
+		// checks the feed again and does the scheduling and the prompt by its usual rules. The timer fires
+		// after this check returns, so the gate publishes its result first.
+		if (recovered && this.ticking === 0) {
+			this.deps.logger.info('The update check works again, running a tick');
+			this.schedule(0);
+		}
 		this.lastCheckRejected = result.kind === 'rejected';
 		if (result.kind === 'rejected') {
 			this.deps.logger.warn('The update feed failed verification, treating it as no update', {detail: result.detail});

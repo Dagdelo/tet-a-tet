@@ -9,6 +9,7 @@ import {
 	type PromptDecline,
 	resolveTestTiming,
 	ShellUpdater,
+	type ShellUpdaterTiming,
 	type UpdateBackend,
 	UpdateHashMismatchError,
 	type UpdateOffer,
@@ -151,7 +152,9 @@ class FakeMemory {
 	};
 }
 
-function setup(options: {memory?: FakeMemory; clock?: FakeClock; backend?: FakeBackend} = {}) {
+function setup(
+	options: {memory?: FakeMemory; clock?: FakeClock; backend?: FakeBackend; timing?: Partial<ShellUpdaterTiming>} = {},
+) {
 	const clock = options.clock ?? new FakeClock();
 	const backend = options.backend ?? new FakeBackend();
 	const prompts = new FakePrompts();
@@ -171,7 +174,15 @@ function setup(options: {memory?: FakeMemory; clock?: FakeClock; backend?: FakeB
 		},
 	};
 	const logger = {info: () => {}, warn: () => {}, error: () => {}};
-	const updater: ShellUpdater = new ShellUpdater({backend, prompts, memory, gate, clock, logger});
+	const updater: ShellUpdater = new ShellUpdater({
+		backend,
+		prompts,
+		memory,
+		gate,
+		clock,
+		logger,
+		timing: options.timing,
+	});
 	return {clock, backend, prompts, memory, updater, published, gate};
 }
 
@@ -180,8 +191,27 @@ describe('resolveTestTiming', () => {
 		expect(resolveTestTiming('stable', '60')).toEqual({});
 		expect(resolveTestTiming('test', undefined)).toEqual({});
 		expect(resolveTestTiming('test', 'abc')).toEqual({});
-		expect(resolveTestTiming('test', '5')).toEqual({intervalMs: 30_000, snoozeMs: 30_000});
-		expect(resolveTestTiming('test', '120')).toEqual({intervalMs: 120_000, snoozeMs: 120_000});
+		expect(resolveTestTiming('test', '5')).toEqual({
+			intervalMs: 30_000,
+			snoozeMs: 30_000,
+			rejectRetryMs: 30_000,
+			backoffMs: [30_000, 30_000, 30_000, 30_000, 30_000],
+		});
+		expect(resolveTestTiming('test', '120')).toEqual({
+			intervalMs: 120_000,
+			snoozeMs: 120_000,
+			rejectRetryMs: 60_000,
+			backoffMs: [120_000, 120_000, 120_000, 120_000, 120_000],
+		});
+	});
+
+	it('backs off at most one test interval on the test channel', async () => {
+		const clock = new FakeClock();
+		const backend = new FakeBackend();
+		backend.checks = [new Error('offline')];
+		const {updater} = setup({clock, backend, timing: resolveTestTiming('test', '30')});
+		await updater.tick();
+		expect(clock.pendingDelays()).toEqual([30_000]);
 	});
 });
 
@@ -423,6 +453,87 @@ describe('ShellUpdater', () => {
 		expect(prompts.askedDownload).toEqual([]);
 		await clock.advance(60 * 60_000);
 		expect(clock.pendingDelays()).toEqual([DEFAULT_TIMING.intervalMs]);
+	});
+
+	// An offline start: the first tick fails and waits on the network backoff.
+	async function offlineStart(options: Parameters<typeof setup>[0] = {}) {
+		const env = setup(options);
+		env.backend.checks = [new Error('offline')];
+		await env.updater.tick();
+		expect(env.clock.pendingDelays()).toEqual([DEFAULT_TIMING.backoffMs[0]]);
+		return env;
+	}
+
+	it('runs one tick right away when a gate check works after an offline start, and that tick asks', async () => {
+		const {clock, backend, updater, prompts} = await offlineStart();
+		backend.defaultCheck = {kind: 'offer', offer: V1};
+		// The renderer's gate check after the network returns. It never prompts itself.
+		expect(await updater.check(false)).toEqual({shellNewer: true, modulesChanged: false});
+		await flush();
+		expect(prompts.askedDownload).toEqual([]);
+		expect(clock.pendingDelays()).toEqual([0]);
+		await clock.advance(0);
+		expect(backend.checkCount).toBe(3);
+		expect(prompts.askedDownload).toEqual([V1.version]);
+		expect(clock.pendingDelays()).toEqual([DEFAULT_TIMING.intervalMs]);
+		expect(updater.failingNetwork).toBe(false);
+	});
+
+	it('retries a bad signature only once when the network comes back to it', async () => {
+		const {clock, backend, updater} = await offlineStart();
+		backend.defaultCheck = {kind: 'rejected', detail: 'bad-signature'};
+		await updater.check(false);
+		await clock.advance(0);
+		expect(clock.pendingDelays()).toEqual([DEFAULT_TIMING.rejectRetryMs]);
+		await clock.advance(DEFAULT_TIMING.rejectRetryMs);
+		expect(clock.pendingDelays()).toEqual([DEFAULT_TIMING.intervalMs]);
+		expect(backend.checkCount).toBe(4);
+	});
+
+	it('asks to install a staged update when the network comes back', async () => {
+		const {clock, backend, updater, prompts} = await offlineStart();
+		// The update staged by an earlier launch is restored after the failed tick.
+		backend.staged = V1;
+		await updater.init();
+		backend.defaultCheck = {kind: 'offer', offer: V1};
+		await updater.check(false);
+		await flush();
+		expect(prompts.askedInstall).toEqual([]);
+		await clock.advance(0);
+		expect(updater.state).toBe('ready');
+		expect(prompts.askedInstall).toEqual([V1.version]);
+	});
+
+	it('runs no tick and asks nothing when stopped during the recovering check', async () => {
+		const {clock, backend, updater, prompts} = await offlineStart();
+		const reply = deferred<BackendCheck>();
+		backend.check = async () => reply.promise;
+		const check = updater.check(false);
+		updater.stop();
+		reply.resolve({kind: 'offer', offer: V1});
+		await check;
+		await clock.advance(DEFAULT_TIMING.intervalMs * 2);
+		expect(clock.pendingDelays()).toEqual([]);
+		expect(prompts.askedDownload).toEqual([]);
+	});
+
+	it('needs no extra tick when the recovering check is a tick', async () => {
+		const {clock, backend, prompts} = await offlineStart();
+		backend.defaultCheck = {kind: 'offer', offer: V1};
+		await clock.advance(DEFAULT_TIMING.backoffMs[0]);
+		expect(backend.checkCount).toBe(2);
+		expect(prompts.askedDownload).toEqual([V1.version]);
+		expect(clock.pendingDelays()).toEqual([DEFAULT_TIMING.intervalMs]);
+	});
+
+	it('never prompts from a gate check with no earlier network failure', async () => {
+		const {clock, backend, updater, prompts} = setup();
+		backend.defaultCheck = {kind: 'offer', offer: V1};
+		await updater.check(false);
+		await flush();
+		expect(clock.pendingDelays()).toEqual([]);
+		expect(prompts.askedDownload).toEqual([]);
+		expect(updater.state).toBe('available');
 	});
 
 	it('rethrows network errors only for manual checks', async () => {

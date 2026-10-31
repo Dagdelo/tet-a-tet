@@ -362,7 +362,7 @@ APPLYING --> Velopack waitExitThenApplyUpdate(staged, false, true) and app.quit(
 
 - **Decline prompt 1.** Nothing downloads. The prompt comes back 24 h later, at the first tick or launch after that. The decline time is stored in `tetatet-update.json`. The tray and update icon can reopen it sooner.
 - **Decline prompt 2.** The staged package stays on disk. Nothing applies on quit or on the next launch, because Bootstrap sets `setAutoApplyOnStartup(false)` (work item X3). Prompt 2 comes back 24 h later, at the first tick or launch after that (`getUpdatePendingRestart()` returns the staged package, spike W3-2). For the AppImage, ShellUpdater stores the staged path, version and sha256 in `tetatet-update.json`, re-hashes the file at the next launch and asks again. If the file is gone or wrong it calls `sweepAbandonedAppImageUpdates`, which today runs only from the module bootstrap (Bootstrap.ts:255).
-- **Offline at start.** The check fails quietly and backs off. The app works as usual. No notification.
+- **Offline at start.** The check fails quietly and backs off. The app works as usual. No notification. If the renderer's gate check is the first one that works again, a tick runs right away, so prompt 1 does not wait for the backoff.
 - **Bad hash.** Velopack's own check (it rejects with "Checksum did not match" and leaves the `.partial`) or our rebuilt-package check fails. ShellUpdater deletes the file or the `.partial` files, logs it, and shows a notification: "A atualização não passou na verificação e foi descartada." It offers v again once at the next tick, then stops offering v. When the failed check was on a package rebuilt from deltas, that second offer is the full package (4.2, rebuilt-package check).
 - **Interrupted download.** Network drop or 120 s without progress marks the download FAILED. velopack has no cancel, so the call may still finish. If it later finishes and verifies, the state moves to READY anyway. If the user quits mid-download, Velopack leaves a `.partial` file and removes it on the next download. At the next launch the state is AVAILABLE again and prompt 1 asks again. An earlier "Baixar" does not carry over across launches.
 - **Bad signature or 404.** Treated as no update (4.2).
@@ -532,7 +532,7 @@ Windows:
 AppImage (WSL Ubuntu-26.04):
 
 10. Fresh install of test.1 AppImage from the test feed, run it from `~/Applications`.
-11. Offline start, same as step 3.
+11. Offline start, same as step 3. Finding (W4, 2026-10-31): after the network came back, the update icon showed the update but prompt 1 waited for the 15 min backoff tick. The renderer's gate check reset the failure count and never prompts, so `networkReturned()` had nothing to do. Fixed: when a gate check works after a network failure, ShellUpdater runs a tick right away. The tick checks the feed again, schedules the next check and asks prompt 1 by its usual rules (snooze, decline, the bad-signature retry). The gate check itself still never prompts. On the test channel `TETATET_UPDATE_INTERVAL_SECONDS` now caps the backoff and the 60 s bad-signature retry too, so this step runs in one interval.
 12. Update through both prompts, same as step 4. The whole file downloads and its sha256 is checked.
 13. Decline each prompt, same as steps 5 and 6, including the re-hash of the staged file at next launch.
 14. Kill the download halfway, same as step 7.
