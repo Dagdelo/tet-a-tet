@@ -150,7 +150,7 @@ Download sizes under the chosen design:
 | v1.1.0 portable zip | 364,683,317 B | measured, live `latest` |
 | v1.1.0 AppImage | 313,232,449 B | measured, live `latest` |
 | v1.1.0 deb | 265,668,988 B | measured, live `latest` |
-| Stub installer | 0.5-2 MB | estimate; Rust, WinHTTP, sha2, ed25519-dalek, TaskDialog, LTO and strip. Not built yet (spike W3-5) |
+| Stub installer | about 0.5 MB | measured: 483,840 B for the msvc release build (Rust, WinHTTP, sha2, ed25519-dalek, TaskDialog, LTO and strip, static CRT) |
 | Full nupkg v1.2.0 with 2 locales | about 351 MB | estimate: 364.19 - 13.06 MB |
 | First Windows install (stub, then Setup.exe) | about 352-353 MB | estimate: nupkg plus 1-2 MB Velopack setup overhead |
 | Same, with the CJK font dirs dropped | about 261 MB | estimate: minus 90.1 MB measured fonts. Owner decision |

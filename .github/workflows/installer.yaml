@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Builds the Windows stub installer (tetatet/installer, design in tetatet/docs/updater.md 4.3)
+# once per update channel and runs its unit tests on Linux. Artifacts: installer-stable holds
+# tetatet-setup.exe, installer-test holds tetatet-test-setup.exe. desktop.yaml calls this with
+# workflow_call for its release channel; pull requests that touch the stub and manual runs build
+# both channels.
+name: installer
+
+on:
+  workflow_call:
+    inputs:
+      channel:
+        description: Build only this channel (stable or test). Empty builds both.
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - tetatet/installer/**
+      - .github/workflows/installer.yaml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  test:
+    name: installer tests (linux)
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tetatet/installer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.98.1"
+          components: rustfmt, clippy
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test (stable channel)
+        run: cargo test --locked
+
+      - name: Test (test channel)
+        env:
+          TETATET_UPDATE_CHANNEL: test
+        run: cargo test --locked
+
+      - name: Release builds refuse the local-feed feature
+        run: |
+          if cargo build --locked --release --features local-feed 2>build.log; then
+            echo "::error::a release build accepted the local-feed feature"
+            exit 1
+          fi
+          grep -q "the local-feed feature is for debug builds only" build.log
+
+  build:
+    name: installer ${{ matrix.channel }} (windows)
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_WINDOWS || '"windows-latest"') }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(inputs.channel == 'stable' && '["stable"]' || inputs.channel == 'test' && '["test"]' || '["stable","test"]') }}
+    env:
+      TETATET_UPDATE_CHANNEL: ${{ matrix.channel }}
+      STUB_FILE: ${{ matrix.channel == 'test' && 'tetatet-test-setup.exe' || 'tetatet-setup.exe' }}
+    # pwsh, not bash: Git Bash puts coreutils' link.exe ahead of the MSVC linker on PATH.
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: tetatet/installer
+    steps:
+      - name: Check the channel input
+        if: ${{ inputs.channel != '' && inputs.channel != 'stable' && inputs.channel != 'test' }}
+        env:
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          Write-Host "::error::channel must be stable, test or empty, got '$env:CHANNEL'"
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # rc.exe for the manifest and version resource.
+      - name: Set up MSVC env
+        uses: TheMrMilchmann/setup-msvc-dev@368ef7d1ee4d1171b31d4a7f67f4d954f903f5a9
+        with:
+          arch: amd64
+
+      - uses: dtolnay/rust-toolchain@02cb101ec7c40f2c49e1d9714d64511d8e1b74de
+        with:
+          toolchain: "1.98.1"
+          targets: x86_64-pc-windows-msvc
+          components: clippy
+
+      - name: Lint
+        run: cargo clippy --locked --release --target x86_64-pc-windows-msvc -- -D warnings
+
+      - name: Build
+        run: cargo build --locked --release --target x86_64-pc-windows-msvc
+
+      - name: Stage and check
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/stage"
+          out="$GITHUB_WORKSPACE/stage/$STUB_FILE"
+          cp target/x86_64-pc-windows-msvc/release/tetatet-installer.exe "$out"
+          size=$(stat -c %s "$out")
+          echo "$STUB_FILE: $size bytes"
+          (cd "$GITHUB_WORKSPACE/stage" && sha256sum "$STUB_FILE")
+          # Design target: under 3 MB.
+          [ "$size" -lt 3000000 ] || { echo "::error::stub is $size bytes, over 3 MB"; exit 1; }
+          # Static CRT: no VC++ redistributable needed on the user's machine.
+          deps=$(dumpbin //nologo //dependents "$out")
+          echo "$deps"
+          if grep -qiE 'vcruntime|msvcp|ucrtbase|api-ms-win-crt' <<<"$deps"; then
+            echo "::error::stub links a C runtime DLL"
+            exit 1
+          fi
+          # The channel is baked in.
+          grep -q "pkgs.tetatet.app.br/desktop/$TETATET_UPDATE_CHANNEL/win32/x64/" "$out" || {
+            echo "::error::feed base for $TETATET_UPDATE_CHANNEL not found in the binary"; exit 1; }
+          # Static imports load from System32 only (build.rs), so a DLL next to the stub in
+          # Downloads is never mapped.
+          # dumpbin (VS Build Tools) instead of llvm-readobj, so the check also runs where LLVM is not
+          # installed. It prints the flag as "0800 Dependent Load Flag".
+          flags=$(dumpbin //nologo //loadconfig "$out" | grep -i "dependent load flag" || true)
+          echo "$flags"
+          grep -qiE '^\s*0*800 +dependent load flag' <<<"$flags" || {
+            echo "::error::DependentLoadFlags is not 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32)"; exit 1; }
+
+      # Copies of version.dll named winhttp.dll and comctl32.dll lack the exports the stub
+      # imports. If the loader mapped one, the stub would die with STATUS_ENTRY_POINT_NOT_FOUND
+      # before main. --version loads every static import, prints one line and exits 0 without
+      # touching the network.
+      - name: Planted DLL is ignored
+        working-directory: ${{ github.workspace }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'dllplant'
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item "stage/$env:STUB_FILE" $dir
+          foreach ($name in 'winhttp.dll', 'comctl32.dll') {
+            Copy-Item "$env:SystemRoot\System32\version.dll" (Join-Path $dir $name)
+          }
+          $log = Join-Path $env:RUNNER_TEMP 'dllplant.txt'
+          $p = Start-Process -FilePath (Join-Path $dir $env:STUB_FILE) -ArgumentList '--version' `
+            -WorkingDirectory $dir -NoNewWindow -Wait -PassThru -RedirectStandardOutput $log
+          $code = $p.ExitCode
+          $out = Get-Content -Raw $log
+          Write-Host ('exit code: 0x{0:X}' -f $code)
+          Write-Host $out
+          if ($code -ne 0 -or $out -notmatch "channel=$env:TETATET_UPDATE_CHANNEL ") {
+            Write-Host '::error::the stub did not run normally with a planted winhttp.dll next to it'
+            exit 1
+          }
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: installer-${{ matrix.channel }}
+          path: stage
+          if-no-files-found: error
+          retention-days: 7

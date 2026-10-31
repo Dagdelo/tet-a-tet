@@ -7,7 +7,7 @@ desktop.json tells bin/publish-desktop (deploy repo) where each file goes on pkg
 platform as Node's process.platform, arch, and the format key the app reads from the feed.
 Formats: appimage, deb (stable only), setup, zip (GitHub Release only), full and delta (Velopack
 packages, delta only when there was a previous full package), stub (the small Windows installer,
-once its job is wired in).
+built by installer.yaml).
 """
 import hashlib
 import json

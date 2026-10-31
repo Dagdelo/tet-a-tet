@@ -574,12 +574,17 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # TODO(#228 integration): add the stub job from feat/updater-stub to needs and download its artifact into stage/
-  # (tetatet-setup.exe on stable, tetatet-test-setup.exe on test). desktop-manifest.py already accepts it as format stub.
+  # The Windows stub installer (tetatet/installer), built for this build's channel only.
+  stub:
+    name: stub installer
+    uses: ./.github/workflows/installer.yaml
+    with:
+      channel: ${{ inputs.update_channel || 'stable' }}
+
   upload:
     name: attach to GitHub release
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [build, stub]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.stub.result == 'success' }}
     runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     permissions:
@@ -598,6 +603,12 @@ jobs:
           path: stage
           pattern: desktop-*-x64-${{ inputs.build_version }}
           merge-multiple: true
+
+      - name: Download the stub installer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: installer-${{ env.TETATET_UPDATE_CHANNEL }}
+          path: stage
 
       - name: Write SHA256SUMS and desktop.json
         run: |

@@ -1,0 +1,7 @@
+# Link the C runtime statically so the stub runs on a machine without the VC++ redistributable
+# (msvc) or the llvm-mingw runtime DLLs (gnullvm, used for local cross builds).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-gnullvm]
+rustflags = ["-C", "target-feature=+crt-static"]
