@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 40
     environment:
       name: ${{ inputs.environment }}

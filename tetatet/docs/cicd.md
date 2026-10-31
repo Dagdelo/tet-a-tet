@@ -107,6 +107,22 @@ The icons come from `tetatet/branding/` through `tetatet/scripts/desktop-icons.p
 
 `uat.tetatet.app.br` runs a second, smaller stack on the same VPS, with its own memory limit, Postgres and media bucket, behind Cloudflare Access. Voice is off there. The setup is in the deploy repo (branch `fluxxer`).
 
+## Runners
+
+Jobs run on the owner's PC when these repository variables are set, and on GitHub's runners when they are not:
+
+| Variable | Value | Used by |
+|---|---|---|
+| `TT_RUNNER_LINUX` | `["self-hosted","linux","tetatet"]` | every Linux job except the desktop build |
+| `TT_RUNNER_LINUX_JAMMY` | `["self-hosted","linux","tetatet-jammy"]` | the desktop Linux build, which needs Ubuntu 22.04 (glibc 2.35 floor) |
+| `TT_RUNNER_WINDOWS` | `["self-hosted","windows","tetatet"]` | the desktop Windows build and the stub installer |
+
+To go back to GitHub's runners, delete the variable. Nothing else changes.
+
+The Linux runners are Docker containers on Docker Desktop (`~/Projects/tetatet-runners` in WSL, `bash register.sh`). Each has its own Docker-in-Docker engine, so jobs never see Docker Desktop's images or containers. They restart with Docker Desktop at sign-in. The Windows runner is a service running as NETWORK SERVICE that starts at boot (`C:\Users\Henrique\Projects\tetatet-runners-windows\install-windows-runner.ps1`, run once from an elevated PowerShell). All of them connect out to GitHub; nothing on the PC accepts connections.
+
+The disk cleanup steps (`Free runner disk`) delete system folders and prune every Docker image, so they run only when `runner.environment` is `github-hosted`.
+
 ## Repo settings this relies on
 
 - Ruleset `main protection`: no deletion, no force-push, PR required, squash or merge commits only, required checks `pr-title`, `changes`, `typecheck`, `test`, `lint`, `rust`, `gateway`, `tetatet`. Release PRs pass the same checks as any other PR once `RELEASE_TOKEN` is set (see [Release token](#release-token)).

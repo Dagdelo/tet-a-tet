@@ -21,7 +21,7 @@ concurrency:
 jobs:
   prepare:
     if: "!startsWith(github.event.head_commit.message, 'chore(release): ')"
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     permissions:
       contents: write

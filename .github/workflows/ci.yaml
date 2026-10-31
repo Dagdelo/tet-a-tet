@@ -22,7 +22,7 @@ env:
 
 jobs:
   pr-title:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 2
     steps:
       - env:
@@ -35,7 +35,7 @@ jobs:
           fi
 
   changes:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 3
     permissions:
       pull-requests: read
@@ -74,7 +74,7 @@ jobs:
   typecheck:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     env:
       FLUXER_CI_BIN: ${{ github.workspace }}/target/debug/fluxer-ci
@@ -96,7 +96,7 @@ jobs:
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     env:
       FLUXER_CI_BIN: ${{ github.workspace }}/target/debug/fluxer-ci
@@ -117,7 +117,7 @@ jobs:
       - run: '"$FLUXER_CI_BIN" ci --step test'
 
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -137,7 +137,7 @@ jobs:
         run: pnpm --filter @fluxer/config self-host-env:check
 
   tetatet:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -148,13 +148,14 @@ jobs:
   rust:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       # ~14 GB of free disk is not enough for the workspace test build. Remove preinstalled
       # toolchains this job never uses.
       - name: Free runner disk
+        if: runner.environment == 'github-hosted'
         run: |
           df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
@@ -255,7 +256,7 @@ jobs:
   gateway:
     needs: changes
     if: needs.changes.outputs.gateway == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.TT_RUNNER_LINUX || '"ubuntu-24.04"') }}
     timeout-minutes: 25
     env:
       FLUXER_CI_BIN: ${{ github.workspace }}/target/debug/fluxer-ci
