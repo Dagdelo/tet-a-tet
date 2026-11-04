@@ -6,9 +6,14 @@ import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/
 import {
 	SOUNDBOARD_DEAFENED_DESCRIPTOR,
 	SOUNDBOARD_JOIN_CALL_DESCRIPTOR,
+	SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR,
+	SOUNDBOARD_MUTED_DESCRIPTOR,
+	SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR,
 	SOUNDBOARD_PLAY_FAILED_DESCRIPTOR,
 	SOUNDBOARD_RATE_LIMITED_DESCRIPTOR,
+	SOUNDBOARD_TIMED_OUT_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
+import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
 import SoundboardSeenPlays from '@app/features/tetatet/soundboard/state/SoundboardSeenPlays';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
@@ -73,7 +78,13 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 		logger.debug('Soundboard play failed', {play_id: playId, code, status});
 		if (code === SoundboardErrorCodes.NOT_IN_CALL) showError(SOUNDBOARD_JOIN_CALL_DESCRIPTOR);
 		else if (code === SoundboardErrorCodes.DEAFENED) showError(SOUNDBOARD_DEAFENED_DESCRIPTOR);
-		else if (status === 429 || code === 'RATE_LIMITED') showError(SOUNDBOARD_RATE_LIMITED_DESCRIPTOR);
+		else if (code === SoundboardErrorCodes.MISSING_PERMISSION) showError(SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR);
+		else if (code === SoundboardErrorCodes.MUTED) showError(SOUNDBOARD_MUTED_DESCRIPTOR);
+		else if (code === SoundboardErrorCodes.TIMED_OUT) showError(SOUNDBOARD_TIMED_OUT_DESCRIPTOR);
+		else if (code === SoundboardErrorCodes.PERSONAL_DISABLED) {
+			if (isCurrent()) SoundboardPickerState.disablePersonal();
+			showError(SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR);
+		} else if (status === 429 || code === 'RATE_LIMITED') showError(SOUNDBOARD_RATE_LIMITED_DESCRIPTOR);
 		else showError(SOUNDBOARD_PLAY_FAILED_DESCRIPTOR);
 	}
 }

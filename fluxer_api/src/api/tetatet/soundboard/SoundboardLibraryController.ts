@@ -24,7 +24,9 @@ import {
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import {SoundboardError} from './SoundboardErrors';
 import {SoundboardEnabled} from './SoundboardFlag';
+import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
 import {checkSoundboardIpLimit, soundboardIpKey} from './SoundboardIpLimits';
+import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {toSoundEntry} from './SoundboardSerializers';
 import {getSoundboardDeps} from './SoundboardServices';
 import {deleteSound, listPersonal, update, upload} from './SoundboardSoundService';
@@ -159,10 +161,16 @@ export function SoundboardLibraryController(app: HonoApp): void {
 				createChannelID(ctx.req.valid('param').channel_id),
 			);
 			if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
-			if (channel.guildId !== null || (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM))
-				throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
-			if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
-			const sounds = await listPersonal(user.id);
+			let personalAllowed: boolean | undefined;
+			if (channel.guildId !== null) {
+				await resolveGuildSoundboardAccess({userId: user.id, channel, now: getSoundboardDeps().now(), picker: true});
+				personalAllowed = (await getSoundboardPolicyRepository().getPolicy(channel.guildId)).allow_personal;
+			} else {
+				if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
+					throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
+				if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+			}
+			const sounds = personalAllowed === false ? [] : await listPersonal(user.id);
 			return ctx.json(
 				{
 					server_time: getSoundboardDeps().now(),
@@ -171,6 +179,7 @@ export function SoundboardLibraryController(app: HonoApp): void {
 					defaults: [],
 					favorites: [],
 					personal: sounds.map((row) => entry(row, user.id)),
+					...(personalAllowed === undefined ? {} : {personal_allowed: personalAllowed}),
 				},
 				200,
 			);

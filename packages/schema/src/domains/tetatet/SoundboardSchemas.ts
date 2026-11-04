@@ -7,7 +7,11 @@ import {
 	SOUNDBOARD_EMOJI_MAX_LENGTH,
 	SOUNDBOARD_MAX_AUDIO_BYTES,
 	SOUNDBOARD_MAX_BASE64_CHARS,
+	SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE,
+	SOUNDBOARD_MAX_COOLDOWN_SECONDS,
 	SOUNDBOARD_MAX_DURATION_MS,
+	SOUNDBOARD_MIN_CHANNEL_PLAYS_PER_MINUTE,
+	SOUNDBOARD_MIN_COOLDOWN_SECONDS,
 	SOUNDBOARD_MIN_DURATION_MS,
 	SOUNDBOARD_NAME_MAX_LENGTH,
 	SOUNDBOARD_PLAY_ID_PATTERN,
@@ -62,6 +66,7 @@ export const SoundboardPickerResponse = z.object({
 	defaults: z.array(SoundboardSoundEntry),
 	favorites: z.array(SoundboardSoundEntry),
 	personal: z.array(SoundboardSoundEntry), // only section filled in Slice 1
+	personal_allowed: z.boolean().optional(),
 });
 export const SoundboardPlayRequest = z.object({
 	sound_id: SnowflakeStringType, // string on the wire; the server converts with BigInt()
@@ -100,6 +105,18 @@ export const SoundboardEvictRequest = z
 	})
 	.refine((value) => value.hashes.length + value.sound_ids.length > 0, {message: 'Nothing to evict'});
 
+export const SoundboardPolicy = z.object({
+	cooldown_s: z.number().int().min(SOUNDBOARD_MIN_COOLDOWN_SECONDS).max(SOUNDBOARD_MAX_COOLDOWN_SECONDS),
+	channel_limit_per_min: z
+		.number()
+		.int()
+		.min(SOUNDBOARD_MIN_CHANNEL_PLAYS_PER_MINUTE)
+		.max(SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE),
+	allow_personal: z.boolean(),
+	allow_external: z.boolean(),
+});
+
+export type SoundboardPolicy = z.infer<typeof SoundboardPolicy>;
 export type SoundboardOwnerKind = z.infer<typeof SoundboardOwnerKind>;
 export type SoundboardSoundEntry = z.infer<typeof SoundboardSoundEntry>;
 export type SoundboardSoundRef = z.infer<typeof SoundboardSoundRef>;

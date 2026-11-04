@@ -27654,6 +27654,16 @@ msgstr "播放示例"
 msgid "Play selection"
 msgstr "播放所选内容"
 
+#. Permission description in the channel-scoped permissions editor for the Use Soundboard permission. "This voice channel" refers to the channel currently being edited.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Play soundboard sounds in this voice channel. Members without this permission still hear sounds that others play."
+msgstr "Play soundboard sounds in this voice channel. Members without this permission still hear sounds that others play."
+
+#. Permission description in the role/permission editor for the Use Soundboard permission at community scope. Members without it can still listen.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Play soundboard sounds in voice channels. Members without this permission still hear sounds that others play."
+msgstr "Play soundboard sounds in voice channels. Members without this permission still hear sounds that others play."
+
 #. Play-button label on the inline video player thumbnail before playback starts.
 #. Short label in the channel and chat embed video. Keep it concise.
 #. Short label in the channel and chat embed you tube. Keep it concise.
@@ -37381,6 +37391,11 @@ msgstr "该社区已达到成员上限，暂时不接受新成员加入。"
 msgid "This community has reached its member limit, so you can't join right now."
 msgstr "该社区已达到成员上限，你暂时无法加入。"
 
+#. Soundboard error toast when a community administrator disabled playing personal sounds in its voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has turned off personal sounds."
+msgstr "This community has turned off personal sounds."
+
 #. Error dialog text when someone who is not an adult tries to open a community marked 18+.
 #. Text in the invite dialog when the community is marked 18+ and the person is not an adult.
 #. Toast when someone who is not an adult tries to join a community marked 18+.
@@ -40690,6 +40705,11 @@ msgstr "使用通行密钥，无需密码即可登录"
 msgid "Use selection"
 msgstr "使用所选内容"
 
+#. Permission name: allows playing soundboard sounds in voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Use soundboard"
+msgstr "Use soundboard"
+
 #. Permission description in the channel-scoped permissions editor for the Use External Stickers permission. "Other communities" means stickers uploaded in a different Fluxer community.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
 msgid "Use stickers from other communities in this channel."
@@ -43286,6 +43306,16 @@ msgstr "你无法给该用户发消息"
 msgid "You can't message yourself"
 msgstr "你无法给自己发消息"
 
+#. Soundboard error toast when a moderator has server-muted the user in the voice channel.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You can't play sounds while a moderator has muted you."
+msgstr "You can't play sounds while a moderator has muted you."
+
+#. Soundboard error toast when the user is timed out in the community. "Timed out" is the state set by the "Time out members" permission, so match the wording used for that name.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You can't play sounds while you're timed out."
+msgstr "You can't play sounds while you're timed out."
+
 #. Inline tooltip on a disabled permission checkbox when removing it would lock the editor out of further permission changes.
 #: src/features/channel/components/modals/channel_tabs/ChannelPermissionsTab.tsx
 msgid "You can't remove this permission because it would remove it from you."
@@ -43447,6 +43477,11 @@ msgstr "你没有权限对该成员执行此操作。"
 #: src/features/channel/components/channel_view/GuildChannelView.tsx
 msgid "You don't have permission to join this voice channel"
 msgstr "你没有加入此语音频道的权限"
+
+#. Soundboard error toast when the user lacks the Use Soundboard or Speak permission in the voice channel.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You don't have permission to play sounds in this channel."
+msgstr "You don't have permission to play sounds in this channel."
 
 #. Body of the error modal shown when the user lacks permission to rename a custom emoji.
 #: src/features/emoji/components/emojis/EmojiListItem.tsx

@@ -8,6 +8,7 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	private quotas = new Map<string, Quota>();
 	private scopes = new Set<string>();
 	private windows = new Map<string, {entries: Map<string, number>; expires: number}>();
+	private cooldowns = new Map<string, {entry: string; expires: number}>();
 	private locks = new Map<string, {token: symbol; expires: number}>();
 	private deleting = new Map<string, number>();
 	private receipts = new Map<string, number>();
@@ -106,6 +107,45 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	}
 	async removeChannelEntry(channelId: string, entryId: string) {
 		this.windows.get(`c:${channelId}`)?.entries.delete(entryId);
+	}
+	async checkGuildChannelWindows(
+		channelId: string,
+		senderId: string,
+		entryId: string,
+		nowMs: number,
+		opts: {limit: number; cooldownMs: number},
+	) {
+		const key = `c:${channelId}`;
+		let window = this.windows.get(key);
+		if (!window) {
+			window = {entries: new Map(), expires: 0};
+			this.windows.set(key, window);
+		}
+		for (const [id, time] of window.entries) if (time <= nowMs - 60000) window.entries.delete(id);
+		const cooldownKey = `${channelId}:${senderId}`;
+		const cooldown = opts.cooldownMs > 0 ? Math.max(0, (this.cooldowns.get(cooldownKey)?.expires ?? nowMs) - nowMs) : 0;
+		const limit = Math.min(opts.limit, 30);
+		const channel = window.entries.size >= limit ? Math.min(...window.entries.values()) + 60000 - nowMs : 0;
+		if (cooldown > 0 || channel > 0) {
+			const reasons: Array<'cooldown' | 'channel'> = [];
+			if (cooldown > 0) reasons.push('cooldown');
+			if (channel > 0) reasons.push('channel');
+			return {
+				allowed: false,
+				retryAfterMs: Math.max(cooldown, channel),
+				limit: channel > cooldown ? limit : 1,
+				reasons,
+			} as const;
+		}
+		window.entries.set(entryId, nowMs);
+		window.expires = this.now() + 60000;
+		if (opts.cooldownMs > 0) this.cooldowns.set(cooldownKey, {entry: entryId, expires: nowMs + opts.cooldownMs});
+		return {allowed: true} as const;
+	}
+	async removeGuildChannelEntries(channelId: string, senderId: string, entryId: string) {
+		this.windows.get(`c:${channelId}`)?.entries.delete(entryId);
+		const key = `${channelId}:${senderId}`;
+		if (this.cooldowns.get(key)?.entry === entryId) this.cooldowns.delete(key);
 	}
 	async writeReceipts(userIds: Array<string>, soundId: string) {
 		for (const id of userIds) this.receipts.set(`${id}:${soundId}`, this.now() + 2592000000);

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import Permission from '@app/features/permissions/state/Permission';
 import {SoundboardPickerSheet} from '@app/features/tetatet/soundboard/picker/SoundboardPickerSheet';
 import {
 	isSoundboardAnchor,
@@ -13,24 +14,44 @@ import FocusRing from '@app/features/ui/focus_ring/FocusRing';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {useLingui} from '@lingui/react/macro';
 import {MusicNotesIcon} from '@phosphor-icons/react';
 import {observer} from 'mobx-react-lite';
 import {useEffect, useState} from 'react';
 
+export function shouldRenderSoundboardButton(input: {
+	flag: boolean;
+	connected: boolean;
+	guildId: string | null;
+	canUseSoundboard: boolean;
+}): boolean {
+	return input.flag && input.connected && (input.guildId === null || input.canUseSoundboard);
+}
+
 export const SoundboardButton = observer(({className, iconClassName}: {className?: string; iconClassName?: string}) => {
 	const {i18n} = useLingui();
 	const [element, setElement] = useState<HTMLButtonElement | null>(null);
-	const visible = isSoundboardEnabled() && MediaEngine.connected && MediaEngine.guildId === null;
+	const flag = isSoundboardEnabled();
+	const connected = MediaEngine.connected;
+	const guildId = MediaEngine.guildId;
+	const channelId = MediaEngine.channelId;
+	const visible = shouldRenderSoundboardButton({
+		flag,
+		connected,
+		guildId,
+		canUseSoundboard:
+			guildId !== null && Permission.can(Permissions.USE_SOUNDBOARD, {channelId: channelId ?? undefined}),
+	});
 
 	useEffect(() => {
-		if (visible) startSoundboardCallSession();
-	}, [visible, MediaEngine.channelId, MediaEngine.connectionId]);
+		if (flag && connected) startSoundboardCallSession();
+	}, [flag, connected, channelId, MediaEngine.connectionId]);
 
 	useEffect(() => {
-		if (!element) return;
+		if (!element || !visible) return;
 		return registerSoundboardAnchor(element);
-	}, [element]);
+	}, [element, visible]);
 
 	if (!visible) return null;
 

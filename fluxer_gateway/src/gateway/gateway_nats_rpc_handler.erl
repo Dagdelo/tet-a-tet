@@ -12,6 +12,11 @@
     schedule_reconnect/1
 ]).
 
+-ifdef(TEST).
+-export([bound_reply/3]).
+-endif.
+
+-define(VOICE_STATES_REPLY_MAX_BYTES, 1048576).
 -define(RECONNECT_DELAY_MS, 2000).
 -define(CONNECT_TIMEOUT_MS, 10000).
 -define(RPC_SUBJECT_WILDCARD, <<"rpc.gateway.>">>).
@@ -37,9 +42,24 @@ rpc_subjects_for_role(_) ->
 handle_rpc_request(Subject, Payload, ReplyTo) ->
     Method = strip_rpc_prefix(Subject),
     Response = execute_rpc_method(Method, Payload),
-    ResponseBin = iolist_to_binary(json:encode(Response)),
+    ResponseBin = bound_reply(
+        Method, iolist_to_binary(json:encode(Response)), ?VOICE_STATES_REPLY_MAX_BYTES
+    ),
     _ = gateway_nats_pool:pub_reply(ReplyTo, ResponseBin),
     ok.
+
+-spec bound_reply(binary(), binary(), non_neg_integer()) -> binary().
+bound_reply(<<"voice.get_voice_states_for_channel">> = Method, Bin, MaxBytes) when
+    byte_size(Bin) > MaxBytes
+->
+    logger:warning("Gateway NATS RPC response too large", #{
+        method => Method, bytes => byte_size(Bin)
+    }),
+    iolist_to_binary(
+        json:encode(#{<<"ok">> => false, <<"error">> => <<"response_too_large">>})
+    );
+bound_reply(_Method, Bin, _MaxBytes) ->
+    Bin.
 
 -spec strip_rpc_prefix(binary()) -> binary().
 strip_rpc_prefix(<<"rpc.gateway.", Method/binary>>) ->

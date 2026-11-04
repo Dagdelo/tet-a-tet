@@ -11,11 +11,13 @@ const mocks = vi.hoisted(() => ({
 	ensureContext: vi.fn(),
 	createToast: vi.fn(),
 	markSeen: vi.fn(),
+	setPersonalAllowed: vi.fn(),
 	now: {value: 10_000},
 	media: {
 		connected: true,
 		channelId: '300' as string | null,
 		connectionId: 'conn-1' as string | null,
+		guildId: null as string | null,
 	},
 }));
 
@@ -51,12 +53,19 @@ vi.mock('@app/features/tetatet/soundboard/state/SoundboardSeenPlays', () => ({
 		},
 	},
 }));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardPickerState', () => ({
+	default: {disablePersonal: mocks.setPersonalAllowed},
+}));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardServerClock', () => ({
 	default: {serverNow: () => mocks.now.value},
 }));
 vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
 	SOUNDBOARD_DEAFENED_DESCRIPTOR: {id: 'deafened'},
 	SOUNDBOARD_JOIN_CALL_DESCRIPTOR: {id: 'join_call'},
+	SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR: {id: 'missing_permission'},
+	SOUNDBOARD_MUTED_DESCRIPTOR: {id: 'muted'},
+	SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR: {id: 'personal_disabled'},
+	SOUNDBOARD_TIMED_OUT_DESCRIPTOR: {id: 'timed_out'},
 	SOUNDBOARD_PLAY_FAILED_DESCRIPTOR: {id: 'play_failed'},
 	SOUNDBOARD_RATE_LIMITED_DESCRIPTOR: {id: 'rate_limited'},
 }));
@@ -97,10 +106,12 @@ describe('playSoundboardSound', () => {
 		mocks.ensureContext.mockReset();
 		mocks.createToast.mockReset();
 		mocks.markSeen.mockReset();
+		mocks.setPersonalAllowed.mockReset();
 		mocks.now.value = 10_000;
 		mocks.media.connected = true;
 		mocks.media.channelId = '300';
 		mocks.media.connectionId = 'conn-1';
+		mocks.media.guildId = null;
 	});
 
 	afterEach(() => {
@@ -185,6 +196,35 @@ describe('playSoundboardSound', () => {
 		mocks.postSoundboardPlay.mockRejectedValueOnce({code: 'SOUNDBOARD_DEAFENED', status: 403});
 		await playSoundboardSound(SOUND);
 		expect(mocks.createToast.mock.calls.map((call) => call[0].children)).toEqual(['join_call', 'deafened']);
+	});
+
+	it.each([
+		['SOUNDBOARD_MISSING_PERMISSION', 'missing_permission'],
+		['SOUNDBOARD_MUTED', 'muted'],
+		['SOUNDBOARD_TIMED_OUT', 'timed_out'],
+		['SOUNDBOARD_PERSONAL_DISABLED', 'personal_disabled'],
+	])('maps %s to its toast', async (code, toast) => {
+		mocks.postSoundboardPlay.mockRejectedValue({code, status: 403});
+		await playSoundboardSound(SOUND);
+		expect(mocks.createToast).toHaveBeenCalledTimes(1);
+		expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: toast});
+		expect(mocks.play).not.toHaveBeenCalled();
+	});
+
+	it('hides the personal section on SOUNDBOARD_PERSONAL_DISABLED only', async () => {
+		mocks.postSoundboardPlay.mockRejectedValueOnce({code: 'SOUNDBOARD_MUTED', status: 403});
+		await playSoundboardSound(SOUND);
+		expect(mocks.setPersonalAllowed).not.toHaveBeenCalled();
+		mocks.postSoundboardPlay.mockRejectedValueOnce({code: 'SOUNDBOARD_PERSONAL_DISABLED', status: 403});
+		await playSoundboardSound(SOUND);
+		expect(mocks.setPersonalAllowed).toHaveBeenCalledTimes(1);
+	});
+
+	it('still shows the rate-limit toast on a 429 in a guild call', async () => {
+		mocks.media.guildId = '900';
+		mocks.postSoundboardPlay.mockRejectedValue({code: 'RATE_LIMITED', status: 429});
+		await playSoundboardSound(SOUND);
+		expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'rate_limited'});
 	});
 
 	it('makes no request without a connection id and says to join on this device', async () => {

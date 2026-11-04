@@ -35,6 +35,7 @@ const PERMISSION_BIT_CLIENT_FEATURES: ReadonlyArray<{
 		bit: Permissions.VIEW_CHANNEL_MEMBERS,
 		writable: (actor) => actor.clientFeatures.has('view_channel_members_permission'),
 	},
+	{bit: Permissions.USE_SOUNDBOARD, writable: (actor) => actor.clientFeatures.has('soundboard_permission')},
 	{bit: THREAD_PERMISSIONS, writable: threadBitsWritable},
 ];
 

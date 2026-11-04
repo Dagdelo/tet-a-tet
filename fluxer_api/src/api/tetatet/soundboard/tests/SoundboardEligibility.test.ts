@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {describe, expect, it} from 'vitest';
-import {evaluateDmRoster} from '../SoundboardEligibility';
+import {evaluateDmRoster, evaluateGuildRoster} from '../SoundboardEligibility';
 
 const entry = (userId: string, connectionId = userId, selfDeaf = false, deaf = false) => ({
 	userId,
@@ -35,5 +35,37 @@ describe('DM eligibility', () => {
 		const entries = [entry('a'), ...Array.from({length: 49}, (_, i) => entry(String(i), String(i), i < 10))];
 		expect(evaluate(entries).recipients).toHaveLength(40);
 		expect(evaluate(entries.map((e) => ({...e, selfDeaf: false}))).recipients).toHaveLength(50);
+	});
+});
+
+describe('guild eligibility', () => {
+	it('checks the exact sender connection in order', () => {
+		const run = (entries: Parameters<typeof evaluateGuildRoster>[0]['entries']) =>
+			evaluateGuildRoster({entries, senderId: 'a', connectionId: 'a', blockingSenderIds: new Set()}).sender;
+		expect(run([])).toBe('not_in_call');
+		expect(run([{...entry('a'), selfDeaf: true, mute: true}])).toBe('deafened');
+		expect(run([{...entry('a'), mute: true, suppress: true}])).toBe('muted');
+		expect(run([{...entry('a'), suppress: true}])).toBe('suppressed');
+		expect(run([entry('a')])).toBe('ok');
+	});
+	it('includes muted and suppressed listeners and deduplicates connections', () => {
+		const entries = [
+			entry('a'),
+			{...entry('b'), mute: true},
+			{...entry('c'), suppress: true},
+			...Array.from({length: 100}, (_, i) => entry('d', String(i), i !== 99)),
+		];
+		expect(
+			evaluateGuildRoster({entries, senderId: 'a', connectionId: 'a', blockingSenderIds: new Set()}).recipients,
+		).toEqual(['a', 'b', 'c', 'd']);
+		for (const flag of ['mute', 'suppress'] as const) {
+			const result = evaluateGuildRoster({
+				entries: [{...entry('a'), [flag]: true}, entry('b')],
+				senderId: 'a',
+				connectionId: 'a',
+				blockingSenderIds: new Set(),
+			});
+			expect(result.recipients).toEqual(['a', 'b']);
+		}
 	});
 });

@@ -202,6 +202,7 @@ export const Permissions = {
 	MANAGE_EXPRESSIONS: 1n << 30n,
 	USE_EXTERNAL_STICKERS: 1n << 37n,
 	MODERATE_MEMBERS: 1n << 40n,
+	USE_SOUNDBOARD: 1n << 42n,
 	CREATE_EXPRESSIONS: 1n << 43n,
 	PIN_MESSAGES: 1n << 51n,
 	BYPASS_SLOWMODE: 1n << 52n,
@@ -241,6 +242,7 @@ export const PermissionsDescriptions: Record<keyof typeof Permissions, string> =
 	MANAGE_EXPRESSIONS: 'Allows management of guild expressions',
 	USE_EXTERNAL_STICKERS: 'Allows using stickers from other guilds',
 	MODERATE_MEMBERS: 'Allows timing out users',
+	USE_SOUNDBOARD: 'Allows playing soundboard sounds in a voice channel',
 	CREATE_EXPRESSIONS: 'Allows creating guild expressions',
 	PIN_MESSAGES: 'Allows pinning messages',
 	BYPASS_SLOWMODE: 'Allows bypassing slowmode',
@@ -261,6 +263,7 @@ export const DEFAULT_PERMISSIONS =
 	Permissions.CONNECT |
 	Permissions.SPEAK |
 	Permissions.USE_VAD |
+	Permissions.USE_SOUNDBOARD |
 	Permissions.CHANGE_NICKNAME |
 	Permissions.USE_EXTERNAL_STICKERS |
 	Permissions.VIEW_CHANNEL_MEMBERS;

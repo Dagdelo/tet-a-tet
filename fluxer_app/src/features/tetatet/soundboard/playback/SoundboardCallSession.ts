@@ -8,7 +8,7 @@ import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 let startedCallKey: string | null = null;
 
 export function startSoundboardCallSession(): void {
-	if (!isSoundboardEnabled() || !MediaEngine.connected || MediaEngine.guildId !== null) {
+	if (!isSoundboardEnabled() || !MediaEngine.connected) {
 		startedCallKey = null;
 		return;
 	}

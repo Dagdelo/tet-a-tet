@@ -63,6 +63,93 @@ export function runSoundboardKvStoreContract(makeStore: () => Promise<Soundboard
 		expect(await s.checkChannelWindow('c', 'C:p1', 1, 2)).toEqual({allowed: true});
 		expect(await s.checkChannelWindow('c', 'D:p1', 1, 2)).toEqual({allowed: false, retryAfterMs: 59999});
 	});
+	it('checks cooldowns using absolute time and rolls back only matching entries', async () => {
+		const s = await makeStore();
+		const opts = {limit: 30, cooldownMs: 3000};
+		expect(await s.checkGuildChannelWindows('g', 'a', 'a:1', 0, opts)).toEqual({allowed: true});
+		expect(await s.checkGuildChannelWindows('g', 'a', 'a:2', 2999, opts)).toEqual({
+			allowed: false,
+			retryAfterMs: 1,
+			limit: 1,
+			reasons: ['cooldown'],
+		});
+		expect(await s.checkGuildChannelWindows('g', 'b', 'b:1', 2999, opts)).toEqual({allowed: true});
+		expect(await s.checkGuildChannelWindows('g', 'a', 'a:2', 3000, opts)).toEqual({allowed: true});
+		await s.removeGuildChannelEntries('g', 'a', 'a:1');
+		await s.removeGuildChannelEntries('g', 'a', 'absent');
+		expect(await s.checkGuildChannelWindows('g', 'a', 'a:3', 3001, opts)).toEqual({
+			allowed: false,
+			retryAfterMs: 2999,
+			limit: 1,
+			reasons: ['cooldown'],
+		});
+		await s.removeGuildChannelEntries('g', 'a', 'a:2');
+		expect(await s.checkGuildChannelWindows('g', 'a', 'a:3', 3001, opts)).toEqual({allowed: true});
+	});
+	it('enforces inclusive channel windows and reports both failures without reserving', async () => {
+		const s = await makeStore();
+		const zero = {limit: 5, cooldownMs: 0};
+		for (let i = 0; i < 5; i++)
+			expect(await s.checkGuildChannelWindows('boundary', 'a', `a:${i}`, 0, zero)).toEqual({allowed: true});
+		expect(await s.checkGuildChannelWindows('boundary', 'a', 'a:5', 59999, zero)).toEqual({
+			allowed: false,
+			retryAfterMs: 1,
+			limit: 5,
+			reasons: ['channel'],
+		});
+		expect(await s.checkGuildChannelWindows('boundary', 'a', 'a:5', 60000, zero)).toEqual({allowed: true});
+		const opts = {limit: 1, cooldownMs: 3000};
+		await s.checkGuildChannelWindows('both', 'a', 'a:1', 0, opts);
+		expect(await s.checkGuildChannelWindows('both', 'a', 'a:2', 1000, opts)).toEqual({
+			allowed: false,
+			retryAfterMs: 59000,
+			limit: 1,
+			reasons: ['cooldown', 'channel'],
+		});
+		await s.removeGuildChannelEntries('both', 'a', 'a:1');
+		expect(await s.checkGuildChannelWindows('both', 'a', 'a:3', 1001, opts)).toEqual({allowed: true});
+	});
+	it('does not reserve on rejection and does not start a zero cooldown', async () => {
+		const s = await makeStore();
+		expect(await s.checkGuildChannelWindows('zero', 'a', 'a:1', 0, {limit: 5, cooldownMs: 0})).toEqual({allowed: true});
+		expect(await s.checkGuildChannelWindows('zero', 'a', 'a:2', 1, {limit: 5, cooldownMs: 3000})).toEqual({
+			allowed: true,
+		});
+		await s.checkGuildChannelWindows('reject', 'a', 'a:1', 0, {limit: 1, cooldownMs: 120000});
+		expect(await s.checkGuildChannelWindows('reject', 'a', 'a:2', 1000, {limit: 1, cooldownMs: 120000})).toEqual({
+			allowed: false,
+			retryAfterMs: 119000,
+			limit: 1,
+			reasons: ['cooldown', 'channel'],
+		});
+		await s.removeGuildChannelEntries('reject', 'a', 'a:1');
+		expect(await s.checkGuildChannelWindows('reject', 'b', 'b:1', 1001, {limit: 1, cooldownMs: 3000})).toEqual({
+			allowed: true,
+		});
+		await s.removeGuildChannelEntries('reject', 'b', 'b:1');
+		expect(await s.checkGuildChannelWindows('reject', 'a', 'a:3', 1002, {limit: 1, cooldownMs: 3000})).toEqual({
+			allowed: true,
+		});
+	});
+	it('caps concurrent guild checks and shares the DM channel window', async () => {
+		const s = await makeStore();
+		const results = await Promise.all(
+			Array.from({length: 35}, (_, i) =>
+				s.checkGuildChannelWindows('parallel', `${i % 5}`, `${i}`, 0, {limit: 50, cooldownMs: 0}),
+			),
+		);
+		expect(results.filter((result) => result.allowed)).toHaveLength(30);
+		expect(
+			results
+				.filter((result) => !result.allowed)
+				.every((result) => !result.allowed && result.retryAfterMs >= 1 && result.limit === 30),
+		).toBe(true);
+		await s.checkChannelWindow('shared', 'dm', 0, 2);
+		expect(await s.checkGuildChannelWindows('shared', 'a', 'a:1', 1, {limit: 2, cooldownMs: 0})).toEqual({
+			allowed: true,
+		});
+		expect(await s.checkChannelWindow('shared', 'dm2', 1, 2)).toEqual({allowed: false, retryAfterMs: 59999});
+	});
 	it('excludes lock holders and tracks retention and deletion', async () => {
 		const s = await makeStore();
 		await s.withLock('lock', 10, async () => {

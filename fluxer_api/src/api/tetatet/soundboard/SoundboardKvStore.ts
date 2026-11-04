@@ -8,7 +8,18 @@ import {SoundboardError} from './SoundboardErrors';
 import * as keys from './SoundboardKeys';
 
 type WindowResult = {allowed: true} | {allowed: false; retryAfterMs: number};
+type GuildWindowResult =
+	| {allowed: true}
+	| {allowed: false; retryAfterMs: number; limit: number; reasons: Array<'cooldown' | 'channel'>};
 export interface SoundboardKvStore {
+	checkGuildChannelWindows(
+		channelId: string,
+		senderId: string,
+		entryId: string,
+		nowMs: number,
+		opts: {limit: number; cooldownMs: number},
+	): Promise<GuildWindowResult>;
+	removeGuildChannelEntries(channelId: string, senderId: string, entryId: string): Promise<void>;
 	claimPlay(
 		senderId: string,
 		playId: string,
@@ -67,6 +78,19 @@ redis.call('SET',KEYS[1],ARGV[1]); return 0`;
 const WINDOW = `redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',tonumber(ARGV[1])-60000)
 if redis.call('ZCARD',KEYS[1]) >= tonumber(ARGV[2]) then local oldest=redis.call('ZRANGE',KEYS[1],0,0,'WITHSCORES'); return tonumber(oldest[2])+60000-tonumber(ARGV[1]) end
 redis.call('ZADD',KEYS[1],ARGV[1],ARGV[3]); redis.call('PEXPIRE',KEYS[1],60000); return 0`;
+const GUILD_WINDOW = `local now=tonumber(ARGV[1]); local window=tonumber(ARGV[2]); local limit=math.min(tonumber(ARGV[3]),30); local cooldown=tonumber(ARGV[4])
+redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf',now-window)
+local cd=0; local ch=0
+if cooldown > 0 then local x=tonumber(redis.call('HGET',KEYS[2],'x')); if x and x > now then cd=x-now end end
+if redis.call('ZCARD',KEYS[1]) >= limit then local oldest=redis.call('ZRANGE',KEYS[1],0,0,'WITHSCORES'); ch=tonumber(oldest[2])+window-now end
+if cd > 0 or ch > 0 then
+ local retry=cd; local failedLimit=1; if ch > cd then retry=ch; failedLimit=limit end
+ return {retry,failedLimit,cd > 0 and 1 or 0,ch > 0 and 1 or 0}
+end
+redis.call('ZADD',KEYS[1],now,ARGV[5]); redis.call('PEXPIRE',KEYS[1],window)
+if cooldown > 0 then redis.call('DEL',KEYS[2]); redis.call('HSET',KEYS[2],'e',ARGV[5],'x',now+cooldown); redis.call('PEXPIRE',KEYS[2],cooldown) end
+return {0,0,0,0}`;
+const REMOVE_GUILD_WINDOW = `redis.call('ZREM',KEYS[1],ARGV[1]); if redis.call('HGET',KEYS[2],'e') == ARGV[1] then redis.call('DEL',KEYS[2]) end; return 1`;
 const DELETING_BEFORE = `return redis.call('ZRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[1])`;
 export class RedisSoundboardKvStore implements SoundboardKvStore {
 	constructor(private readonly kv: IKVProvider) {}
@@ -169,6 +193,43 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 	}
 	async removeChannelEntry(channelId: string, entryId: string) {
 		await this.guard(() => this.kv.zrem(keys.channelWindowKey(channelId), entryId));
+	}
+	async checkGuildChannelWindows(
+		channelId: string,
+		senderId: string,
+		entryId: string,
+		nowMs: number,
+		opts: {limit: number; cooldownMs: number},
+	): Promise<GuildWindowResult> {
+		return this.guard(async () => {
+			const [retry, limit, cooldown, channel] = (
+				(await this.script(
+					'soundboardGuildWindow',
+					GUILD_WINDOW,
+					[keys.channelWindowKey(channelId), keys.soundboardCooldownKey(channelId, senderId)],
+					nowMs,
+					60000,
+					opts.limit,
+					opts.cooldownMs,
+					entryId,
+				)) as Array<number>
+			).map(Number);
+			if (retry === 0) return {allowed: true};
+			const reasons: Array<'cooldown' | 'channel'> = [];
+			if (cooldown) reasons.push('cooldown');
+			if (channel) reasons.push('channel');
+			return {allowed: false, retryAfterMs: retry, limit, reasons};
+		});
+	}
+	async removeGuildChannelEntries(channelId: string, senderId: string, entryId: string): Promise<void> {
+		await this.guard(() =>
+			this.script(
+				'soundboardRemoveGuildWindow',
+				REMOVE_GUILD_WINDOW,
+				[keys.channelWindowKey(channelId), keys.soundboardCooldownKey(channelId, senderId)],
+				entryId,
+			),
+		);
 	}
 	async writeReceipts(userIds: Array<string>, soundId: string) {
 		await this.guard(async () => {

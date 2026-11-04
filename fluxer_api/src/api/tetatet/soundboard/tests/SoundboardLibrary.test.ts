@@ -61,6 +61,12 @@ describe('soundboard library', () => {
 			});
 			expect(guildPicker.status).toBe(403);
 			expect(await guildPicker.json()).toMatchObject({code: 'SOUNDBOARD_CHANNEL_NOT_SUPPORTED'});
+			const nonMember = await harness.requestJson({
+				path: `/tetatet/soundboard/channels/${channel.id}/picker`,
+				headers: {authorization: outsider.token},
+			});
+			expect(nonMember.status).toBe(404);
+			expect(await nonMember.json()).toMatchObject({code: 'SOUNDBOARD_UNKNOWN_CHANNEL'});
 			expect(((await picker.json()) as {personal: Array<unknown>}).personal).toHaveLength(1);
 			const deletions = await Promise.all([
 				harness.requestJson({path, method: 'DELETE', headers}),

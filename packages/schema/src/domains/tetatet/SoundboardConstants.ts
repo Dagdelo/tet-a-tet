@@ -40,6 +40,24 @@ export const SoundboardErrorCodes = {
 	PLAY_IN_PROGRESS: 'SOUNDBOARD_PLAY_IN_PROGRESS',
 	SOUND_BUSY: 'SOUNDBOARD_SOUND_BUSY',
 	UNAVAILABLE: 'SOUNDBOARD_UNAVAILABLE',
+	MISSING_PERMISSION: 'SOUNDBOARD_MISSING_PERMISSION',
+	MUTED: 'SOUNDBOARD_MUTED',
+	TIMED_OUT: 'SOUNDBOARD_TIMED_OUT',
+	PERSONAL_DISABLED: 'SOUNDBOARD_PERSONAL_DISABLED',
 } as const;
 export type SoundboardErrorCode = (typeof SoundboardErrorCodes)[keyof typeof SoundboardErrorCodes];
 export type SoundboardInvalidAudioReason = 'size' | 'format' | 'duration' | 'decode';
+export type SoundboardMissingPermission = 'USE_SOUNDBOARD' | 'SPEAK';
+export type SoundboardMutedReason = 'mute' | 'suppress';
+
+export const SOUNDBOARD_POLICY_DEFAULTS = {
+	cooldown_s: 3,
+	channel_limit_per_min: 30,
+	allow_personal: true,
+	allow_external: true,
+} as const;
+export const SOUNDBOARD_MIN_COOLDOWN_SECONDS = 0;
+export const SOUNDBOARD_MAX_COOLDOWN_SECONDS = 60;
+export const SOUNDBOARD_MIN_CHANNEL_PLAYS_PER_MINUTE = 1;
+export const SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE = 30;
+export const SOUNDBOARD_PERMISSION_BACKFILL_NAME = 'soundboard_perm';

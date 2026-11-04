@@ -110,3 +110,37 @@ export const SOUNDBOARD_CLICK_TO_HEAR_DESCRIPTOR = msg({
 	comment:
 		'Toast shown when the browser blocked audio until the user interacts with the page, so a soundboard sound is waiting.',
 });
+export const USE_SOUNDBOARD_PERMISSION_DESCRIPTOR = msg({
+	message: 'Use soundboard',
+	comment: 'Permission name: allows playing soundboard sounds in voice channels.',
+});
+export const USE_SOUNDBOARD_GUILD_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message:
+		'Play soundboard sounds in voice channels. Members without this permission still hear sounds that others play.',
+	comment:
+		'Permission description in the role/permission editor for the Use Soundboard permission at community scope. Members without it can still listen.',
+});
+export const USE_SOUNDBOARD_CHANNEL_PERMISSION_DESCRIPTION_DESCRIPTOR = msg({
+	message:
+		'Play soundboard sounds in this voice channel. Members without this permission still hear sounds that others play.',
+	comment:
+		'Permission description in the channel-scoped permissions editor for the Use Soundboard permission. "This voice channel" refers to the channel currently being edited.',
+});
+export const SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR = msg({
+	message: "You don't have permission to play sounds in this channel.",
+	comment: 'Soundboard error toast when the user lacks the Use Soundboard or Speak permission in the voice channel.',
+});
+export const SOUNDBOARD_MUTED_DESCRIPTOR = msg({
+	message: "You can't play sounds while a moderator has muted you.",
+	comment: 'Soundboard error toast when a moderator has server-muted the user in the voice channel.',
+});
+export const SOUNDBOARD_TIMED_OUT_DESCRIPTOR = msg({
+	message: "You can't play sounds while you're timed out.",
+	comment:
+		'Soundboard error toast when the user is timed out in the community. "Timed out" is the state set by the "Time out members" permission, so match the wording used for that name.',
+});
+export const SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR = msg({
+	message: 'This community has turned off personal sounds.',
+	comment:
+		'Soundboard error toast when a community administrator disabled playing personal sounds in its voice channels.',
+});

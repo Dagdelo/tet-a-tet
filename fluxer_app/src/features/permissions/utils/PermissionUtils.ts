@@ -323,6 +323,7 @@ function generateGuildVoicePermissionSpec(i18n: I18n): PermissionSpec {
 			makePermissionEntry(i18n, Permissions.CONNECT),
 			makePermissionEntry(i18n, Permissions.SPEAK),
 			makePermissionEntry(i18n, Permissions.STREAM),
+			makePermissionEntry(i18n, Permissions.USE_SOUNDBOARD),
 			makePermissionEntry(i18n, Permissions.USE_VAD),
 			makePermissionEntry(i18n, Permissions.PRIORITY_SPEAKER),
 			makePermissionEntry(i18n, Permissions.MUTE_MEMBERS),
@@ -381,6 +382,7 @@ function generateChannelVoicePermissionSpec(i18n: I18n): PermissionSpec {
 			makePermissionEntry(i18n, Permissions.CONNECT, {scope: 'channel'}),
 			makePermissionEntry(i18n, Permissions.SPEAK, {scope: 'channel'}),
 			makePermissionEntry(i18n, Permissions.STREAM, {scope: 'channel'}),
+			makePermissionEntry(i18n, Permissions.USE_SOUNDBOARD, {scope: 'channel'}),
 			makePermissionEntry(i18n, Permissions.USE_VAD, {scope: 'channel'}),
 			makePermissionEntry(i18n, Permissions.PRIORITY_SPEAKER, {scope: 'channel'}),
 			makePermissionEntry(i18n, Permissions.MUTE_MEMBERS, {scope: 'channel'}),
@@ -513,10 +515,12 @@ function findPermissionKey(flag: bigint): PermissionKey {
 
 export function getAllBotPermissions(i18n: I18n, options: {threads?: boolean} = {}): Array<BotPermissionOption> {
 	return generatePermissionSpec(i18n, options).flatMap((spec) =>
-		spec.permissions.map((perm) => ({
-			id: findPermissionKey(perm.flag),
-			label: perm.title,
-		})),
+		spec.permissions
+			.filter((perm) => perm.flag !== Permissions.USE_SOUNDBOARD)
+			.map((perm) => ({
+				id: findPermissionKey(perm.flag),
+				label: perm.title,
+			})),
 	);
 }
 

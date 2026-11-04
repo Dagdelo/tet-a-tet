@@ -11,7 +11,7 @@ import SoundboardSeenPlays from '@app/features/tetatet/soundboard/state/Soundboa
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import Users from '@app/features/user/state/Users';
-import {getDisplayName} from '@app/features/user/utils/NicknameUtils';
+import {getDisplayName, getNickname} from '@app/features/user/utils/NicknameUtils';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import LocalVoiceState from '@app/features/voice/state/LocalVoiceState';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
@@ -29,7 +29,7 @@ export function resetSoundboardToastThrottle(): void {
 	lastToastAt = Number.NEGATIVE_INFINITY;
 }
 
-function showPlayedToast(senderId: string): void {
+function showPlayedToast(senderId: string, guildId: string | null, channelId: string): void {
 	const now = Date.now();
 	if (now - lastToastAt < TOAST_THROTTLE_MS) return;
 	lastToastAt = now;
@@ -37,7 +37,9 @@ function showPlayedToast(senderId: string): void {
 	if (!user) return;
 	ToastCommands.createToast({
 		type: 'info',
-		children: i18n._(SOUNDBOARD_PLAYED_TOAST_DESCRIPTOR, {name: getDisplayName(user)}),
+		children: i18n._(SOUNDBOARD_PLAYED_TOAST_DESCRIPTOR, {
+			name: guildId !== null ? getNickname(user, guildId, channelId) : getDisplayName(user),
+		}),
 	});
 }
 
@@ -86,7 +88,7 @@ export async function handleSoundboardSoundPlay(data: unknown, _context: Gateway
 		receiveMs,
 		isCurrent,
 		onStarted: () => {
-			if (event.sender_id !== Users.currentUserId) showPlayedToast(event.sender_id);
+			if (event.sender_id !== Users.currentUserId) showPlayedToast(event.sender_id, event.guild_id, event.channel_id);
 		},
 	});
 }

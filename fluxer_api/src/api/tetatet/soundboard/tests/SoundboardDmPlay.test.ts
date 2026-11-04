@@ -3,33 +3,19 @@ import {createTestAccount} from '@app/api/auth/tests/AuthTestUtils';
 import {Config} from '@app/api/Config';
 import {blockUser, createFriendship, createGroupDmChannel} from '@app/api/channel/tests/ChannelTestUtils';
 import {createChannel, createGuild} from '@app/api/guild/tests/GuildTestUtils';
-import type {GatewayVoiceStateEntry} from '@app/api/infrastructure/IGatewayService';
 import {setInjectedGatewayService} from '@app/api/middleware/ServiceRegistry';
 import {createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {sharedTestLogger} from '@app/api/test/mocks/NoopLogger';
-import {NoopGatewayService} from '@app/api/test/NoopGatewayService';
 import {SoundboardSoundPlayEvent} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {checkSoundboardIpLimit, soundboardIpKey} from '../SoundboardIpLimits';
 import {registerSoundboardRoutes} from '../SoundboardRoutes';
 import {verifySoundboardUrl} from '../SoundboardUrlSigner';
+import {CallGateway} from '../testing/SoundboardCallGateway';
 import {installSoundboardTestServices, resetSoundboardTestServices} from '../testing/SoundboardTestServices';
 import {makeTestWav} from '../testing/SoundboardWavFixtures';
 
-class CallGateway extends NoopGatewayService {
-	roster: Array<GatewayVoiceStateEntry> = [];
-	events: Array<{userId: string; data: unknown}> = [];
-	hanging = new Set<string>();
-	override async getVoiceStatesForChannel() {
-		return {voiceStates: this.roster};
-	}
-	override async dispatchPresence(params: Parameters<NoopGatewayService['dispatchPresence']>[0]) {
-		if (params.event !== 'SOUNDBOARD_SOUND_PLAY') return;
-		this.events.push({userId: String(params.userId), data: params.data});
-		if (this.hanging.has(String(params.userId))) await new Promise(() => {});
-	}
-}
 afterEach(() => {
 	resetSoundboardTestServices();
 	vi.restoreAllMocks();
@@ -143,6 +129,14 @@ describe('DM play', () => {
 				body: {sound_id: sound.id, connection_id: 'a-1', play_id: 'guild-play-000000001'},
 			});
 			expect(await guildPlay.json()).toMatchObject({code: 'SOUNDBOARD_CHANNEL_NOT_SUPPORTED'});
+			const nonMember = await harness.requestJson({
+				method: 'POST',
+				path: `/tetatet/soundboard/channels/${guildChannel.id}/plays`,
+				headers: {authorization: b.token},
+				body: {sound_id: sound.id, connection_id: 'b-1', play_id: 'guild-nonmember-0001'},
+			});
+			expect(nonMember.status).toBe(404);
+			expect(await nonMember.json()).toMatchObject({code: 'SOUNDBOARD_UNKNOWN_CHANNEL'});
 
 			gateway.hanging.add(b.userId);
 			const start = Date.now();

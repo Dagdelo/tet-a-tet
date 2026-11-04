@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 const mocks = vi.hoisted(() => ({
 	logs: [] as Array<{level: string; args: Array<unknown>}>,
 	createToast: vi.fn(),
+	getNickname: vi.fn((u: {username: string}) => `nick-${u.username}`),
 	fetchSoundboardMe: vi.fn(),
 	flag: {on: true},
 	media: {
@@ -63,7 +64,10 @@ vi.mock('@app/features/user/state/Users', () => ({
 		getUser: (id: string) => ({id, username: `user${id}`}),
 	},
 }));
-vi.mock('@app/features/user/utils/NicknameUtils', () => ({getDisplayName: (u: {username: string}) => u.username}));
+vi.mock('@app/features/user/utils/NicknameUtils', () => ({
+	getDisplayName: (u: {username: string}) => u.username,
+	getNickname: mocks.getNickname,
+}));
 
 import {
 	handleSoundboardSoundPlay,
@@ -170,6 +174,7 @@ describe('handleSoundboardSoundPlay', () => {
 		vi.setSystemTime(1_000_000);
 		mocks.logs.length = 0;
 		mocks.createToast.mockReset();
+		mocks.getNickname.mockClear();
 		mocks.fetchSoundboardMe.mockReset();
 		mocks.flag.on = true;
 		Object.assign(mocks.media, {connected: true, channelId: '300', guildId: null, connectionId: 'conn-1'});
@@ -205,6 +210,29 @@ describe('handleSoundboardSoundPlay', () => {
 		await handleSoundboardSoundPlay(makeEvent({channel_id: '301'}), CTX);
 		expect(fetchMock).not.toHaveBeenCalled();
 		expect(startedCount()).toBe(0);
+	});
+
+	it('plays a guild event for the connected guild channel and drops one for another channel', async () => {
+		withSample();
+		mocks.media.guildId = '700';
+		await handleSoundboardSoundPlay(makeEvent({guild_id: '700'}), CTX);
+		expect(startedCount()).toBe(1);
+		await handleSoundboardSoundPlay(makeEvent({guild_id: '700', channel_id: '301'}), CTX);
+		expect(startedCount()).toBe(1);
+	});
+
+	it('names the sender with the guild nickname in a guild call and the display name in a DM', async () => {
+		withSample();
+		mocks.media.guildId = '700';
+		await handleSoundboardSoundPlay(makeEvent({guild_id: '700'}), CTX);
+		expect(mocks.getNickname).toHaveBeenCalledWith(expect.objectContaining({id: '100'}), '700', '300');
+		expect(mocks.createToast.mock.calls[0][0].children).toContain('nick-user100');
+		vi.advanceTimersByTime(2100);
+		mocks.getNickname.mockClear();
+		mocks.media.guildId = null;
+		await handleSoundboardSoundPlay(makeEvent(), CTX);
+		expect(mocks.getNickname).not.toHaveBeenCalled();
+		expect(mocks.createToast.mock.calls[1][0].children).toContain('user100');
 	});
 
 	it('plays a seen play_id only once', async () => {

@@ -116,6 +116,7 @@ const LANE_CONFIG = {
 			'operatorPassWallRetention',
 			'tetatetReconcileSoundboardQuotas',
 			'tetatetSweepSoundboardObjects',
+			'tetatetBackfillSoundboardPermission',
 		] as const,
 		retiredTasks: [],
 		concurrency: 12,

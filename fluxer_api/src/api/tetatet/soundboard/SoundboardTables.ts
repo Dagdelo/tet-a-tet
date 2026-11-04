@@ -105,3 +105,27 @@ export const TetatetSoundRetention = defineTable<TetatetSoundRetentionRow, 'day'
 	primaryKey: ['day', 'sound_id'],
 	partitionKey: ['day'],
 });
+
+export interface TetatetSoundboardPolicyRow {
+	guild_id: bigint;
+	cooldown_s: number;
+	channel_limit_per_min: number;
+	allow_personal: boolean;
+	allow_external: boolean;
+	updated_at: Date;
+	updated_by: bigint | null;
+}
+const POLICY_COLUMNS = [
+	'guild_id',
+	'cooldown_s',
+	'channel_limit_per_min',
+	'allow_personal',
+	'allow_external',
+	'updated_at',
+	'updated_by',
+] as const satisfies ReadonlyArray<keyof TetatetSoundboardPolicyRow>;
+export const TetatetSoundboardPolicy = defineTable<TetatetSoundboardPolicyRow, 'guild_id'>({
+	name: 'tetatet_soundboard_policy',
+	columns: POLICY_COLUMNS,
+	primaryKey: ['guild_id'],
+});

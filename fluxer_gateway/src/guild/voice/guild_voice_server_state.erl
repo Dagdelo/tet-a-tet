@@ -97,8 +97,11 @@ voice_state_rpc_entry(VS) when is_map(VS) ->
         )
     },
     case lists:member(null, maps:values(Entry0)) of
-        true -> false;
-        false -> {true, maybe_attach_voice_routing_metadata(Entry0, VS)}
+        true ->
+            false;
+        false ->
+            Routed = maybe_attach_voice_routing_metadata(Entry0, VS),
+            {true, maybe_attach_voice_flags(Routed, VS)}
     end.
 
 -spec maybe_attach_voice_routing_metadata(map(), map()) -> map().
@@ -108,6 +111,19 @@ maybe_attach_voice_routing_metadata(Entry, VS) ->
     ),
     maybe_put_normalized_rpc_id(
         WithRegion, server_id, maps:get(<<"server_id">>, VS, maps:get(server_id, VS, null))
+    ).
+
+-spec maybe_attach_voice_flags(map(), map()) -> map().
+maybe_attach_voice_flags(Entry, VS) ->
+    lists:foldl(
+        fun(Key, Acc) ->
+            case maps:get(atom_to_binary(Key), VS, maps:get(Key, VS, undefined)) of
+                Value when is_boolean(Value) -> Acc#{Key => Value};
+                _ -> Acc
+            end
+        end,
+        Entry,
+        [self_deaf, deaf, mute, suppress]
     ).
 
 -spec maybe_put_normalized_rpc_id(map(), atom(), term()) -> map().

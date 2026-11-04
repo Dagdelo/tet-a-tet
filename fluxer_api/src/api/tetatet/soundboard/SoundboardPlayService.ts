@@ -8,17 +8,20 @@ import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
 import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
 import {
 	SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE,
+	SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE,
 	SOUNDBOARD_MEMBER_PLAYS_PER_MINUTE,
 	SoundboardErrorCodes,
 	SoundboardGatewayEvents,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {SoundboardPlayResponse} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import {listUsersBlocking} from './SoundboardBlockLookup';
-import {evaluateDmRoster} from './SoundboardEligibility';
+import {evaluateDmRoster, evaluateGuildRoster} from './SoundboardEligibility';
 import {SoundboardError} from './SoundboardErrors';
 import {fanOut} from './SoundboardFanout';
 import {assertSoundboardEnabled} from './SoundboardFlag';
+import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
 import {checkSoundboardIpLimit} from './SoundboardIpLimits';
+import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
@@ -53,9 +56,13 @@ export async function play({
 	await checkSoundboardIpLimit('mint', ipKey);
 	const channel = await getChannelRepository().channelData.findUnique(createChannelID(channelId));
 	if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
-	if (channel.guildId !== null || (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM))
-		throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
-	if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+	if (channel.guildId !== null) {
+		await resolveGuildSoundboardAccess({userId: user.id, channel, now: now()});
+	} else {
+		if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
+			throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
+		if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+	}
 	const senderId = String(user.id),
 		channelKey = String(channelId),
 		soundKey = String(soundId),
@@ -70,13 +77,20 @@ export async function play({
 		channelTouched = false;
 	try {
 		const gateway = getGatewayService();
-		const {voiceStates} = await gateway.getVoiceStatesForChannel({channelId: createChannelID(channelId)});
-		const roster = evaluateDmRoster({
-			entries: voiceStates,
-			senderId,
-			connectionId,
-			blockingSenderIds: await listUsersBlocking(senderId),
-		});
+		const {voiceStates} = await gateway
+			.getVoiceStatesForChannel({
+				channelId: createChannelID(channelId),
+				...(channel.guildId !== null ? {guildId: channel.guildId} : {}),
+			})
+			.catch(() => {
+				throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+			});
+		const input = {entries: voiceStates, senderId, connectionId, blockingSenderIds: await listUsersBlocking(senderId)};
+		const roster = channel.guildId !== null ? evaluateGuildRoster(input) : evaluateDmRoster(input);
+		if (roster.sender === 'muted' || roster.sender === 'suppressed')
+			throw new SoundboardError(SoundboardErrorCodes.MUTED, 403, {
+				reason: roster.sender === 'muted' ? 'mute' : 'suppress',
+			});
 		if (roster.sender !== 'ok')
 			throw new SoundboardError(
 				roster.sender === 'deafened' ? SoundboardErrorCodes.DEAFENED : SoundboardErrorCodes.NOT_IN_CALL,
@@ -85,6 +99,8 @@ export async function play({
 		const sound = await new SoundboardRepository().getSound(soundId);
 		if (sound?.state !== 'live' || sound.owner_kind !== 'user' || sound.owner_id !== user.id)
 			throw new SoundboardError(SoundboardErrorCodes.SOUND_NOT_PLAYABLE, 403);
+		const policy = channel.guildId !== null ? await getSoundboardPolicyRepository().getPolicy(channel.guildId) : null;
+		if (policy && !policy.allow_personal) throw new SoundboardError(SoundboardErrorCodes.PERSONAL_DISABLED, 403);
 		const windowAt = now();
 		memberTouched = true;
 		const member = await kv
@@ -94,13 +110,23 @@ export async function play({
 			});
 		if (!member.allowed) rateLimited(member.retryAfterMs, SOUNDBOARD_MEMBER_PLAYS_PER_MINUTE, windowAt);
 		channelTouched = true;
-		const channelWindow = await kv
-			.checkChannelWindow(channelKey, channelEntry, windowAt, SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE)
-			.catch(() => {
-				throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
-			});
+		const channelWindow = await (policy
+			? kv.checkGuildChannelWindows(channelKey, senderId, channelEntry, windowAt, {
+					limit: Math.min(policy.channel_limit_per_min, SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE),
+					cooldownMs: policy.cooldown_s * 1000,
+				})
+			: kv.checkChannelWindow(channelKey, channelEntry, windowAt, SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE)
+		).catch(() => {
+			throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+		});
 		if (!channelWindow.allowed)
-			rateLimited(channelWindow.retryAfterMs, SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE, windowAt);
+			rateLimited(
+				channelWindow.retryAfterMs,
+				'limit' in channelWindow && typeof channelWindow.limit === 'number'
+					? channelWindow.limit
+					: SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE,
+				windowAt,
+			);
 		const issued = now();
 		const urls = new Map(
 			roster.recipients.map((id) => [
@@ -139,7 +165,7 @@ export async function play({
 						play_id: playId,
 						issued_at: issued,
 						channel_id: channelKey,
-						guild_id: null,
+						guild_id: channel.guildId === null ? null : String(channel.guildId),
 						sender_id: senderId,
 						sound: {
 							id: soundKey,
@@ -160,6 +186,8 @@ export async function play({
 			{
 				play_id: playId,
 				channel_id: channelKey,
+				guild_id: channel.guildId === null ? null : String(channel.guildId),
+				roster_entries: voiceStates.length,
 				recipients: roster.recipients.length,
 				settled: result.settled,
 				pending: result.pending,
@@ -174,7 +202,11 @@ export async function play({
 	} finally {
 		if (!accepted) {
 			if (memberTouched) await kv.removeMemberEntry(senderId, playId).catch(() => {});
-			if (channelTouched) await kv.removeChannelEntry(channelKey, channelEntry).catch(() => {});
+			if (channelTouched)
+				await (channel.guildId !== null
+					? kv.removeGuildChannelEntries(channelKey, senderId, channelEntry)
+					: kv.removeChannelEntry(channelKey, channelEntry)
+				).catch(() => {});
 			await kv.releasePlay(senderId, playId).catch(() => {});
 		}
 	}

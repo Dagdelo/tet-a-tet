@@ -20,3 +20,4 @@ export const decodeFailIpKey = (ip: string) => `sb:decodefail:ip:${ip}`;
 export const ipUploadKey = (ip: string) => `sb:ip:upload:${ip}`;
 export const ipMutateKey = (ip: string) => `sb:ip:mutate:${ip}`;
 export const ipMintKey = (ip: string) => `sb:ip:mint:${ip}`;
+export const soundboardCooldownKey = (channelId: string, userId: string) => `{sb:c:${channelId}}:cd:${userId}`;
