@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {toSoundboardError, uploadGuildSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
+import {SOUNDBOARD_LIMITER_THRESHOLD} from '@app/features/tetatet/soundboard/editor/SoundboardDsp';
+import {SoundboardDecodeError} from '@app/features/tetatet/soundboard/editor/SoundboardFileValidation';
+import {liveGainRatio, peakOf} from '@app/features/tetatet/soundboard/editor/SoundboardPlayhead';
 import type {
 	RenderedSoundboardClip,
 	RenderSoundboardClipOptions,
@@ -15,6 +18,7 @@ import SoundboardGuildSounds from '@app/features/tetatet/soundboard/state/Soundb
 import {
 	SOUNDBOARD_EMOJI_MAX_LENGTH,
 	SOUNDBOARD_MAX_DURATION_MS,
+	SOUNDBOARD_MIN_DURATION_MS,
 	SOUNDBOARD_NAME_MAX_LENGTH,
 	SoundboardErrorCodes,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
@@ -26,11 +30,24 @@ import type {MessageDescriptor} from '@lingui/core';
 
 export type SoundboardEditorState = 'idle' | 'decoding' | 'ready' | 'saving' | 'error';
 
-export type SoundboardEditorErrorKey = 'unreadable' | 'duration' | 'max_sounds' | 'permission' | 'save_failed';
+export type SoundboardEditorErrorKey =
+	| 'unreadable'
+	| 'not_audio'
+	| 'too_large'
+	| 'empty'
+	| 'silent'
+	| 'duration'
+	| 'max_sounds'
+	| 'permission'
+	| 'save_failed';
 
 export interface SoundboardPreviewPlayer {
 	play(blob: Blob): Promise<void>;
 	stop(): void;
+	/** Scales the playing clip by a linear factor without restarting it. */
+	setGainRatio(ratio: number): void;
+	/** Seconds played since the clip started, read from the audio clock, or null when nothing is playing. */
+	getElapsedSeconds(): number | null;
 	dispose(): void;
 }
 
@@ -74,6 +91,23 @@ export interface SoundboardEditorSnapshot {
 }
 
 const MAX_SELECTION_SECONDS = SOUNDBOARD_MAX_DURATION_MS / 1000;
+const MIN_SELECTION_SECONDS = SOUNDBOARD_MIN_DURATION_MS / 1000;
+const SELECTION_EPSILON = 0.001;
+
+function decodeErrorKey(error: unknown): SoundboardEditorErrorKey {
+	if (error instanceof SoundboardDecodeError) {
+		switch (error.reason) {
+			case 'too_large':
+			case 'not_audio':
+			case 'empty':
+			case 'silent':
+				return error.reason;
+			default:
+				return 'unreadable';
+		}
+	}
+	return 'unreadable';
+}
 
 export function bytesToBase64(bytes: Uint8Array): string {
 	let binary = '';
@@ -106,6 +140,8 @@ export class SoundboardEditorFlow {
 	private cache: {key: string; clip: RenderedSoundboardClip} | null = null;
 	private busyToken: number | null = null;
 	private opCounter = 0;
+	private playCounter = 0;
+	private playing: {gainDb: number; peak: number} | null = null;
 
 	constructor(private readonly deps: SoundboardEditorDeps) {}
 
@@ -134,9 +170,9 @@ export class SoundboardEditorFlow {
 		let source: SoundboardSource;
 		try {
 			source = await this.deps.decode(file);
-		} catch {
+		} catch (error) {
 			if (this.disposed || token !== this.selectToken) return;
-			this.update({state: 'error', errorKey: 'unreadable'});
+			this.update({state: 'error', errorKey: decodeErrorKey(error)});
 			return;
 		}
 		if (this.disposed || token !== this.selectToken) return;
@@ -149,6 +185,7 @@ export class SoundboardEditorFlow {
 		});
 	}
 
+	/** A trim change stops a running preview; the next preview starts from the new start. */
 	setTrim(startSeconds: number, endSeconds: number): void {
 		const source = this.snapshot.source;
 		if (!source) return;
@@ -159,8 +196,18 @@ export class SoundboardEditorFlow {
 		this.update({startSeconds: start, endSeconds: end, errorKey: null, state: this.readyState()});
 	}
 
+	/**
+	 * While a preview plays, the clip keeps playing and its output is scaled live by the gain change relative to
+	 * the gain it was rendered at. The scale is capped so the peak stays under the limiter ceiling. Save and the
+	 * next preview render the exact file at the new gain.
+	 */
 	setGain(gainDb: number): void {
-		this.stopPreview();
+		const playing = this.playing;
+		if (this.snapshot.previewing && playing && this.player) {
+			this.player.setGainRatio(liveGainRatio(gainDb - playing.gainDb, playing.peak, SOUNDBOARD_LIMITER_THRESHOLD));
+		} else {
+			this.stopPreview();
+		}
 		this.update({gainDb, errorKey: null, state: this.readyState()});
 	}
 
@@ -172,6 +219,10 @@ export class SoundboardEditorFlow {
 		this.update({emoji});
 	}
 
+	getPreviewElapsedSeconds(): number | null {
+		return this.snapshot.previewing ? (this.player?.getElapsedSeconds() ?? null) : null;
+	}
+
 	private readyState(): SoundboardEditorState {
 		const {state, source} = this.snapshot;
 		if (state === 'error' && source) return 'ready';
@@ -181,6 +232,13 @@ export class SoundboardEditorFlow {
 	private canAct(): boolean {
 		const {state, source} = this.snapshot;
 		return !this.disposed && this.busyToken === null && source !== null && (state === 'ready' || state === 'error');
+	}
+
+	private selectionValid(): boolean {
+		const selection = this.snapshot.endSeconds - this.snapshot.startSeconds;
+		return (
+			selection >= MIN_SELECTION_SECONDS - SELECTION_EPSILON && selection <= MAX_SELECTION_SECONDS + SELECTION_EPSILON
+		);
 	}
 
 	private currentKey(): string {
@@ -214,7 +272,9 @@ export class SoundboardEditorFlow {
 		return 'save_failed';
 	}
 
-	private stopPreview(): void {
+	stopPreview(): void {
+		this.playCounter++;
+		this.playing = null;
 		this.player?.stop();
 		if (this.snapshot.previewing) this.update({previewing: false});
 	}
@@ -222,15 +282,16 @@ export class SoundboardEditorFlow {
 	async preview(): Promise<void> {
 		if (!this.canAct()) return;
 		this.stopPreview();
+		if (!this.selectionValid()) {
+			this.update({state: 'error', errorKey: 'duration'});
+			return;
+		}
 		const op = ++this.opCounter;
 		const generation = this.selectToken;
 		this.busyToken = op;
+		let rendered: {clip: RenderedSoundboardClip; key: string} | null;
 		try {
-			const rendered = await this.renderCurrent();
-			if (this.disposed || generation !== this.selectToken || !rendered || rendered.key !== this.currentKey()) return;
-			this.player ??= this.deps.createPreviewPlayer();
-			this.update({errorKey: null, state: 'ready', previewing: true});
-			await this.player.play(rendered.clip.wav);
+			rendered = await this.renderCurrent();
 		} catch (error) {
 			if (this.disposed || generation !== this.selectToken) return;
 			this.update({state: 'error', errorKey: this.errorKeyFor(error), previewing: false});
@@ -238,7 +299,23 @@ export class SoundboardEditorFlow {
 		} finally {
 			if (this.busyToken === op) this.busyToken = null;
 		}
-		if (!this.disposed && generation === this.selectToken) this.update({previewing: false});
+		if (this.disposed || generation !== this.selectToken || !rendered || rendered.key !== this.currentKey()) return;
+		this.player ??= this.deps.createPreviewPlayer();
+		const playId = ++this.playCounter;
+		this.playing = {gainDb: this.snapshot.gainDb, peak: peakOf(rendered.clip.samples)};
+		this.update({errorKey: null, state: 'ready', previewing: true});
+		try {
+			await this.player.play(rendered.clip.wav);
+		} catch (error) {
+			if (this.disposed || generation !== this.selectToken || playId !== this.playCounter) return;
+			this.playing = null;
+			this.update({state: 'error', errorKey: this.errorKeyFor(error), previewing: false});
+			return;
+		}
+		if (!this.disposed && generation === this.selectToken && playId === this.playCounter) {
+			this.playing = null;
+			this.update({previewing: false});
+		}
 	}
 
 	async save(): Promise<void> {
@@ -248,6 +325,10 @@ export class SoundboardEditorFlow {
 		const emoji = this.snapshot.emoji.trim();
 		if (emoji.length > SOUNDBOARD_EMOJI_MAX_LENGTH) return;
 		this.stopPreview();
+		if (!this.selectionValid()) {
+			this.update({state: 'error', errorKey: 'duration'});
+			return;
+		}
 		const op = ++this.opCounter;
 		const generation = this.selectToken;
 		this.busyToken = op;
@@ -271,6 +352,7 @@ export class SoundboardEditorFlow {
 
 	dispose(): void {
 		this.disposed = true;
+		this.playCounter++;
 		this.player?.stop();
 		this.player?.dispose();
 		this.player = null;

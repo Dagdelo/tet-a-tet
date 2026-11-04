@@ -52,6 +52,8 @@ function setup(overrides: Partial<SoundboardEditorDeps> = {}) {
 			player.played.push(blob);
 		}),
 		stop: vi.fn(),
+		setGainRatio: vi.fn(),
+		getElapsedSeconds: vi.fn(() => null),
 		dispose: vi.fn(),
 	};
 	const library = {add: vi.fn()};
@@ -256,7 +258,8 @@ describe('SoundboardEditorFlow', () => {
 		const gate = new Promise<SoundboardSoundEntry>((resolve) => {
 			release = () => resolve(entry);
 		});
-		const {flow, upload, player} = await readyFlow({upload: vi.fn(() => gate)});
+		const slowUpload = vi.fn(() => gate);
+		const {flow, player} = await readyFlow({upload: slowUpload});
 		flow.setTrim(0, 1);
 		const first = flow.save();
 		await Promise.resolve();
@@ -264,7 +267,7 @@ describe('SoundboardEditorFlow', () => {
 		await flow.preview();
 		release();
 		await first;
-		expect(upload).not.toHaveBeenCalled();
+		expect(slowUpload).toHaveBeenCalledTimes(1);
 		expect(player.played).toHaveLength(0);
 	});
 });

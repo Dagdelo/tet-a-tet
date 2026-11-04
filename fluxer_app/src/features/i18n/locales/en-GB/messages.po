@@ -5640,6 +5640,11 @@ msgstr "Audio device"
 msgid "Audio device alerts"
 msgstr "Audio device alerts"
 
+#. Soundboard editor help text listing the limits. {maxSize} is the formatted file size limit, for example 10 MB. {minSeconds} and {maxSeconds} are the shortest and longest sound length in seconds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Audio files up to {maxSize}. Sounds must be between {minSeconds} and {maxSeconds} seconds long."
+msgstr "Audio files up to {maxSize}. Sounds must be between {minSeconds} and {maxSeconds} seconds long."
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/VoiceVideoSections.ts
 msgid "Audio input"
@@ -8881,6 +8886,11 @@ msgstr "Clear command"
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Clear custom status"
 msgstr "Clear custom status"
+
+#. Soundboard editor button that removes the emoji chosen for the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Clear emoji"
+msgstr "Clear emoji"
 
 #. Body of the confirmation alert shown when clearing every reaction on a message.
 #: src/features/channel/components/MessageActionUtils.tsx
@@ -14467,6 +14477,11 @@ msgstr "Drag to reposition your invite background and use the scroll wheel or pi
 #: src/features/user/components/modals/tabs/DesktopSettingsTab.tsx
 msgid "Draw the unread badge on the {productName} taskbar button in dark gray instead of red."
 msgstr "Draw the unread badge on the {productName} taskbar button in dark grey instead of red."
+
+#. Soundboard editor drop area text shown before a file is chosen. A file dragged from the computer can be dropped on it.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Drop an audio file here"
+msgstr "Drop an audio file here"
 
 #. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
 #: src/features/input/state/input_keybind/shared.ts
@@ -27674,8 +27689,10 @@ msgstr "Pick an element"
 msgid "Pick an element in the app"
 msgstr "Pick an element in the app"
 
+#. Accessible label of the soundboard editor button that opens the emoji picker for the sound.
 #. Button that opens the emoji picker in forum settings.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Pick an emoji"
 msgstr "Pick an emoji"
 
@@ -29578,6 +29595,11 @@ msgstr "Relaunch to apply"
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Release delay"
 msgstr "Release delay"
+
+#. Soundboard editor drop area text shown while a file is being dragged over the editor.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Release to use this file"
+msgstr "Release to use this file"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Troubleshooting menu item. Reloads the renderer process. Keep short.
@@ -35665,7 +35687,9 @@ msgstr "Still waiting for screen recording access"
 msgid "Still working on it…"
 msgstr "Still working on it…"
 
+#. Soundboard editor button that stops the preview of the sound while it is playing.
 #. Stop-recording button label in the desktop voice message composer.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/voice/components/VoiceMessageComposerModal.tsx
 msgid "Stop"
 msgstr "Stop"
@@ -37997,6 +38021,11 @@ msgstr "This field has an error"
 msgid "This file could not be read. Try another audio file."
 msgstr "This file could not be read. Try another audio file."
 
+#. Soundboard editor error when the chosen file is empty or decodes to zero length.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This file has no audio in it. Choose another file."
+msgstr "This file has no audio in it. Choose another file."
+
 #. Error text for animated emoji or SVG uploads that exceed the file size limit. {fileSize} and {maxSize} are formatted file sizes.
 #: src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
 msgid "This file is {fileSize}, over the {maxSize} limit. Animated emojis and SVGs must already be small enough to upload. Choose a smaller file or shorten the animation."
@@ -38011,6 +38040,16 @@ msgstr "This file is {fileSize}, over the {maxSize} limit. Animated stickers and
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
 msgid "This file is larger than {size}. Choose a smaller one."
 msgstr "This file is larger than {size}. Choose a smaller one."
+
+#. Soundboard editor error when the chosen audio file contains only silence.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This file is silent. Choose a file with sound in it."
+msgstr "This file is silent. Choose a file with sound in it."
+
+#. Soundboard editor error when the chosen audio file is over the size limit. {maxSize} is the formatted size limit, for example 10 MB.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This file is too large. Choose an audio file of {maxSize} or less."
+msgstr "This file is too large. Choose an audio file of {maxSize} or less."
 
 #. Error when a branding image has an unsupported file type in the setup wizard. formats is a list such as PNG, JPEG, WebP.
 #: src/features/app/components/setup/SetupBrandingAssetField.tsx
@@ -38177,6 +38216,11 @@ msgstr "This is disabled"
 #: src/features/user/components/modals/tabs/appearance_tab/MessagesTab.tsx
 msgid "This is how messages appear"
 msgstr "This is how messages appear"
+
+#. Soundboard editor error when the chosen or dropped file does not look like audio, judged by its content and not its name.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This is not a supported audio file. Choose a WAV, MP3, OGG, FLAC, M4A or WebM file."
+msgstr "This is not a supported audio file. Choose a WAV, MP3, OGG, FLAC, M4A or WebM file."
 
 #: src/features/channel/components/ChannelLayout.tsx
 msgid "This is not the channel you're looking for."

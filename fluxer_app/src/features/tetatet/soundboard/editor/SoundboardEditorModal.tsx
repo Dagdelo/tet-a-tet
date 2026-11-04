@@ -1,31 +1,47 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import Accessibility from '@app/features/accessibility/state/Accessibility';
 import * as Modal from '@app/features/app/components/dialogs/Modal';
+import {ExpressionPickerPopout} from '@app/features/expressions/components/popouts/ExpressionPickerPopout';
 import {CANCEL_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {getCachedNumberFormat} from '@app/features/i18n/utils/IntlCache';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {uploadSoundboardSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {decodeSoundboardSource} from '@app/features/tetatet/soundboard/editor/SoundboardDecode';
+import {dragCarriesFiles, pickDroppedFile} from '@app/features/tetatet/soundboard/editor/SoundboardDrop';
 import {
 	createGuildEditorDeps,
 	type SoundboardEditorErrorKey,
 	SoundboardEditorFlow,
-	type SoundboardPreviewPlayer,
 } from '@app/features/tetatet/soundboard/editor/SoundboardEditorFlow';
 import styles from '@app/features/tetatet/soundboard/editor/SoundboardEditorModal.module.css';
+import {soundboardEmojiFromPicker} from '@app/features/tetatet/soundboard/editor/SoundboardEmoji';
+import {SOUNDBOARD_MAX_SOURCE_BYTES} from '@app/features/tetatet/soundboard/editor/SoundboardFileValidation';
+import {startPlayheadLoop} from '@app/features/tetatet/soundboard/editor/SoundboardPlayhead';
+import {createBrowserPreviewPlayer} from '@app/features/tetatet/soundboard/editor/SoundboardPreviewPlayer';
 import {renderSoundboardClip, toPeaksBuffer} from '@app/features/tetatet/soundboard/editor/SoundboardRender';
 import {
 	SOUNDBOARD_CHOOSE_FILE_DESCRIPTOR,
+	SOUNDBOARD_CLEAR_EMOJI_DESCRIPTOR,
+	SOUNDBOARD_DROP_ACTIVE_DESCRIPTOR,
+	SOUNDBOARD_DROP_HINT_DESCRIPTOR,
 	SOUNDBOARD_DURATION_RANGE_DESCRIPTOR,
 	SOUNDBOARD_EMOJI_DESCRIPTOR,
+	SOUNDBOARD_FILE_EMPTY_DESCRIPTOR,
+	SOUNDBOARD_FILE_NOT_AUDIO_DESCRIPTOR,
+	SOUNDBOARD_FILE_SILENT_DESCRIPTOR,
+	SOUNDBOARD_FILE_TOO_LARGE_DESCRIPTOR,
 	SOUNDBOARD_FILE_UNREADABLE_DESCRIPTOR,
+	SOUNDBOARD_LIMITS_HINT_DESCRIPTOR,
 	SOUNDBOARD_MAX_SOUNDS_DESCRIPTOR,
 	SOUNDBOARD_NAME_DESCRIPTOR,
 	SOUNDBOARD_NEW_SOUND_DESCRIPTOR,
+	SOUNDBOARD_PICK_EMOJI_DESCRIPTOR,
 	SOUNDBOARD_PREVIEW_DESCRIPTOR,
 	SOUNDBOARD_SAVE_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_SAVING_DESCRIPTOR,
+	SOUNDBOARD_STOP_PREVIEW_DESCRIPTOR,
 	SOUNDBOARD_TRIM_HINT_DESCRIPTOR,
 	SOUNDBOARD_VOLUME_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
@@ -35,19 +51,21 @@ import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {Slider} from '@app/features/ui/components/Slider';
 import {Spinner} from '@app/features/ui/components/Spinner';
+import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+import {Popout} from '@app/features/ui/popover/PopoverPopout';
 import {AudioWaveform, computePeaks} from '@app/features/voice/components/AudioWaveform';
 import {resolveAudioContextConstructor} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import {
-	SOUNDBOARD_EMOJI_MAX_LENGTH,
 	SOUNDBOARD_MAX_DURATION_MS,
 	SOUNDBOARD_MIN_DURATION_MS,
 	SOUNDBOARD_NAME_MAX_LENGTH,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import {useLingui} from '@lingui/react/macro';
-import {PlayIcon} from '@phosphor-icons/react';
+import {PlayIcon, SmileyIcon, StopIcon} from '@phosphor-icons/react';
+import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useEffect, useMemo, useRef, useSyncExternalStore} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 
 const logger = new Logger('SoundboardEditorModal');
 
@@ -57,64 +75,15 @@ const PEAK_BIN_COUNT = 600;
 
 const ERROR_DESCRIPTORS = {
 	unreadable: SOUNDBOARD_FILE_UNREADABLE_DESCRIPTOR,
+	not_audio: SOUNDBOARD_FILE_NOT_AUDIO_DESCRIPTOR,
+	too_large: SOUNDBOARD_FILE_TOO_LARGE_DESCRIPTOR,
+	empty: SOUNDBOARD_FILE_EMPTY_DESCRIPTOR,
+	silent: SOUNDBOARD_FILE_SILENT_DESCRIPTOR,
 	duration: SOUNDBOARD_DURATION_RANGE_DESCRIPTOR,
 	max_sounds: SOUNDBOARD_MAX_SOUNDS_DESCRIPTOR,
 	permission: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	save_failed: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 } satisfies Record<SoundboardEditorErrorKey, unknown>;
-
-function createBrowserPreviewPlayer(): SoundboardPreviewPlayer {
-	let context: AudioContext | null = null;
-	let node: AudioBufferSourceNode | null = null;
-	let finish: (() => void) | null = null;
-
-	const stop = () => {
-		const current = node;
-		node = null;
-		if (current) {
-			current.onended = null;
-			try {
-				current.stop();
-			} catch {}
-			try {
-				current.disconnect();
-			} catch {}
-		}
-		const resolve = finish;
-		finish = null;
-		resolve?.();
-	};
-
-	return {
-		async play(blob) {
-			stop();
-			const Ctor = resolveAudioContextConstructor();
-			if (!Ctor) throw new Error('AudioContext is unavailable');
-			context ??= new Ctor();
-			const ctx = context;
-			if (ctx.state === 'suspended') await ctx.resume();
-			const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-			await new Promise<void>((resolve) => {
-				const source = ctx.createBufferSource();
-				source.buffer = decoded;
-				source.connect(ctx.destination);
-				source.onended = () => {
-					if (node === source) stop();
-				};
-				node = source;
-				finish = resolve;
-				source.start();
-			});
-		},
-		stop,
-		dispose() {
-			stop();
-			const closing = context;
-			context = null;
-			if (closing) void closing.close().catch(() => {});
-		},
-	};
-}
 
 export type SoundboardEditorTarget = {kind: 'personal'} | {kind: 'guild'; guildId: string};
 
@@ -126,7 +95,7 @@ function createFlow(target: SoundboardEditorTarget): SoundboardEditorFlow {
 	return new SoundboardEditorFlow({
 		decode: (file) => decodeSoundboardSource(file),
 		render: renderSoundboardClip,
-		createPreviewPlayer: createBrowserPreviewPlayer,
+		createPreviewPlayer: () => createBrowserPreviewPlayer(resolveAudioContextConstructor),
 		...targetDeps,
 	});
 }
@@ -138,8 +107,31 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 	const flow = flowRef.current;
 	const view = useSyncExternalStore(flow.subscribe, flow.getSnapshot);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
+	const emojiValueId = useId();
+	const dragDepthRef = useRef(0);
+	const [dragging, setDragging] = useState(false);
+	const [playhead, setPlayhead] = useState<number | null>(null);
+	const reducedMotion = Accessibility.useReducedMotion;
 
 	useEffect(() => () => flow.dispose(), [flow]);
+
+	useEffect(() => {
+		if (!view.previewing) {
+			setPlayhead(null);
+			return;
+		}
+		const stop = startPlayheadLoop({
+			getElapsed: () => flow.getPreviewElapsedSeconds(),
+			startSeconds: view.startSeconds,
+			endSeconds: view.endSeconds,
+			onFrame: (seconds) => setPlayhead(seconds),
+			reducedMotion,
+		});
+		return () => {
+			stop();
+			setPlayhead(null);
+		};
+	}, [flow, view.previewing, view.startSeconds, view.endSeconds, reducedMotion]);
 
 	const peaks = useMemo(
 		() => (view.source ? computePeaks(toPeaksBuffer(view.source), PEAK_BIN_COUNT) : null),
@@ -161,10 +153,49 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 			maximumFractionDigits: 2,
 		}).format(Math.max(0, value));
 
+	const maxSizeText = getCachedNumberFormat(i18n.locale, {
+		style: 'unit',
+		unit: 'megabyte',
+		unitDisplay: 'short',
+	}).format(SOUNDBOARD_MAX_SOURCE_BYTES / (1024 * 1024));
+
+	const startFile = (file: File) => {
+		void flow.selectFile(file).catch((error) => logger.warn('Failed to select file', {error}));
+	};
+
+	const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+		if (busy || !dragCarriesFiles(event.dataTransfer)) return;
+		event.preventDefault();
+		dragDepthRef.current += 1;
+		setDragging(true);
+	};
+
+	const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+		if (busy || !dragCarriesFiles(event.dataTransfer)) return;
+		event.preventDefault();
+		event.dataTransfer.dropEffect = 'copy';
+	};
+
+	const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!dragCarriesFiles(event.dataTransfer)) return;
+		dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+		if (dragDepthRef.current === 0) setDragging(false);
+	};
+
+	const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!dragCarriesFiles(event.dataTransfer)) return;
+		event.preventDefault();
+		dragDepthRef.current = 0;
+		setDragging(false);
+		if (busy) return;
+		const file = pickDroppedFile(event.dataTransfer);
+		if (file) startFile(file);
+	};
+
 	const handleFile = (event: React.ChangeEvent<HTMLInputElement>) => {
 		const file = event.target.files?.[0];
 		event.target.value = '';
-		if (file) void flow.selectFile(file).catch((error) => logger.warn('Failed to select file', {error}));
+		if (file) startFile(file);
 	};
 
 	const close = () => ModalCommands.popByType(SoundboardEditorModal);
@@ -188,6 +219,7 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 				<AudioWaveform
 					peaks={peaks}
 					durationSeconds={totalDuration}
+					playheadSeconds={playhead}
 					startSeconds={view.startSeconds}
 					endSeconds={view.endSeconds}
 					minSelectionSeconds={MIN_SECONDS}
@@ -231,25 +263,73 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 					onChange={(event) => flow.setName(event.target.value)}
 					data-flx="tetatet.soundboard.editor.name-input"
 				/>
-				<Input
-					label={i18n._(SOUNDBOARD_EMOJI_DESCRIPTOR)}
-					value={view.emoji}
-					maxLength={SOUNDBOARD_EMOJI_MAX_LENGTH}
-					autoComplete="off"
-					onChange={(event) => flow.setEmoji(event.target.value)}
-					data-flx="tetatet.soundboard.editor.emoji-input"
-				/>
+				<div data-flx="tetatet.soundboard.editor.emoji-field">
+					<div className={styles.fieldLabel} data-flx="tetatet.soundboard.editor.emoji-label">
+						<span data-flx="tetatet.soundboard.editor.emoji-label-text">{i18n._(SOUNDBOARD_EMOJI_DESCRIPTOR)}</span>
+					</div>
+					<div className={styles.emojiRow} data-flx="tetatet.soundboard.editor.emoji-row">
+						<Popout
+							position="bottom-start"
+							render={({onClose}) => (
+								<ExpressionPickerPopout
+									onEmojiSelect={(picked) => {
+										const value = soundboardEmojiFromPicker(picked);
+										if (value) flow.setEmoji(value);
+									}}
+									onClose={onClose}
+									visibleTabs={['emojis']}
+									data-flx="tetatet.soundboard.editor.emoji-picker-popout"
+								/>
+							)}
+							data-flx="tetatet.soundboard.editor.emoji-popout"
+						>
+							<FocusRing offset={-2} data-flx="tetatet.soundboard.editor.emoji-focus-ring">
+								<button
+									type="button"
+									className={styles.emojiButton}
+									aria-label={i18n._(SOUNDBOARD_PICK_EMOJI_DESCRIPTOR)}
+									aria-describedby={view.emoji ? emojiValueId : undefined}
+									data-flx="tetatet.soundboard.editor.emoji-button"
+								>
+									{view.emoji ? (
+										<span id={emojiValueId} data-flx="tetatet.soundboard.editor.emoji-value">
+											{view.emoji}
+										</span>
+									) : (
+										<SmileyIcon size={20} data-flx="tetatet.soundboard.editor.emoji-icon" />
+									)}
+								</button>
+							</FocusRing>
+						</Popout>
+						{view.emoji ? (
+							<Button
+								variant="secondary"
+								small
+								onClick={() => flow.setEmoji('')}
+								data-flx="tetatet.soundboard.editor.emoji-clear-button"
+							>
+								{i18n._(SOUNDBOARD_CLEAR_EMOJI_DESCRIPTOR)}
+							</Button>
+						) : null}
+					</div>
+				</div>
 				<div data-flx="tetatet.soundboard.editor.preview-row">
 					<Button
 						variant="secondary"
 						small
-						disabled={busy || selectionInvalid}
-						onClick={() => void flow.preview()}
+						disabled={busy || (selectionInvalid && !view.previewing)}
+						onClick={() => (view.previewing ? flow.stopPreview() : void flow.preview())}
 						data-flx="tetatet.soundboard.editor.preview-button"
 					>
 						<span className={styles.playButton} data-flx="tetatet.soundboard.editor.preview-label">
-							<PlayIcon size={14} weight="fill" data-flx="tetatet.soundboard.editor.preview-icon" />
-							{i18n._(SOUNDBOARD_PREVIEW_DESCRIPTOR)}
+							{view.previewing ? (
+								<StopIcon size={14} weight="fill" data-flx="tetatet.soundboard.editor.stop-icon" />
+							) : (
+								<PlayIcon size={14} weight="fill" data-flx="tetatet.soundboard.editor.preview-icon" />
+							)}
+							<span data-flx="tetatet.soundboard.editor.preview-text">
+								{view.previewing ? i18n._(SOUNDBOARD_STOP_PREVIEW_DESCRIPTOR) : i18n._(SOUNDBOARD_PREVIEW_DESCRIPTOR)}
+							</span>
 						</span>
 					</Button>
 				</div>
@@ -265,7 +345,16 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 				data-flx="tetatet.soundboard.editor.modal-header"
 			/>
 			<Modal.Content padding="default" data-flx="tetatet.soundboard.editor.modal-content">
-				<div className={styles.body} data-flx="tetatet.soundboard.editor.body">
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: drag and drop is a pointer shortcut; the choose button stays the keyboard and screen reader path */}
+				<div
+					className={clsx(styles.body, styles.dropZone, dragging && styles.dropZoneActive)}
+					onDragEnter={handleDragEnter}
+					onDragOver={handleDragOver}
+					onDragLeave={handleDragLeave}
+					onDrop={handleDrop}
+					data-dragging={dragging || undefined}
+					data-flx="tetatet.soundboard.editor.body"
+				>
 					<input
 						ref={fileInputRef}
 						type="file"
@@ -288,10 +377,23 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 							{i18n._(SOUNDBOARD_CHOOSE_FILE_DESCRIPTOR)}
 						</Button>
 					</div>
+					<p className={styles.dropHint} role="status" data-flx="tetatet.soundboard.editor.drop-hint">
+						{dragging ? i18n._(SOUNDBOARD_DROP_ACTIVE_DESCRIPTOR) : i18n._(SOUNDBOARD_DROP_HINT_DESCRIPTOR)}
+					</p>
 					{body}
+					<p
+						className={selectionInvalid && view.source ? styles.errorText : styles.helpText}
+						data-flx="tetatet.soundboard.editor.limits"
+					>
+						{i18n._(SOUNDBOARD_LIMITS_HINT_DESCRIPTOR, {
+							maxSize: maxSizeText,
+							minSeconds: MIN_SECONDS,
+							maxSeconds: MAX_SECONDS,
+						})}
+					</p>
 					{view.errorKey ? (
-						<p className={styles.errorText} data-flx="tetatet.soundboard.editor.error">
-							{i18n._(view.errorMessage ?? ERROR_DESCRIPTORS[view.errorKey])}
+						<p className={styles.errorText} role="alert" data-flx="tetatet.soundboard.editor.error">
+							{i18n._(view.errorMessage ?? ERROR_DESCRIPTORS[view.errorKey], {maxSize: maxSizeText})}
 						</p>
 					) : null}
 				</div>

@@ -71,6 +71,50 @@ export const SOUNDBOARD_FILE_UNREADABLE_DESCRIPTOR = msg({
 	message: 'This file could not be read. Try another audio file.',
 	comment: 'Soundboard editor error when the chosen file cannot be decoded as audio.',
 });
+export const SOUNDBOARD_FILE_NOT_AUDIO_DESCRIPTOR = msg({
+	message: 'This is not a supported audio file. Choose a WAV, MP3, OGG, FLAC, M4A or WebM file.',
+	comment:
+		'Soundboard editor error when the chosen or dropped file does not look like audio, judged by its content and not its name.',
+});
+export const SOUNDBOARD_FILE_TOO_LARGE_DESCRIPTOR = msg({
+	message: 'This file is too large. Choose an audio file of {maxSize} or less.',
+	comment:
+		'Soundboard editor error when the chosen audio file is over the size limit. {maxSize} is the formatted size limit, for example 10 MB.',
+});
+export const SOUNDBOARD_FILE_EMPTY_DESCRIPTOR = msg({
+	message: 'This file has no audio in it. Choose another file.',
+	comment: 'Soundboard editor error when the chosen file is empty or decodes to zero length.',
+});
+export const SOUNDBOARD_FILE_SILENT_DESCRIPTOR = msg({
+	message: 'This file is silent. Choose a file with sound in it.',
+	comment: 'Soundboard editor error when the chosen audio file contains only silence.',
+});
+export const SOUNDBOARD_LIMITS_HINT_DESCRIPTOR = msg({
+	message: 'Audio files up to {maxSize}. Sounds must be between {minSeconds} and {maxSeconds} seconds long.',
+	comment:
+		'Soundboard editor help text listing the limits. {maxSize} is the formatted file size limit, for example 10 MB. {minSeconds} and {maxSeconds} are the shortest and longest sound length in seconds.',
+});
+export const SOUNDBOARD_DROP_HINT_DESCRIPTOR = msg({
+	message: 'Drop an audio file here',
+	comment:
+		'Soundboard editor drop area text shown before a file is chosen. A file dragged from the computer can be dropped on it.',
+});
+export const SOUNDBOARD_DROP_ACTIVE_DESCRIPTOR = msg({
+	message: 'Release to use this file',
+	comment: 'Soundboard editor drop area text shown while a file is being dragged over the editor.',
+});
+export const SOUNDBOARD_PICK_EMOJI_DESCRIPTOR = msg({
+	message: 'Pick an emoji',
+	comment: 'Accessible label of the soundboard editor button that opens the emoji picker for the sound.',
+});
+export const SOUNDBOARD_CLEAR_EMOJI_DESCRIPTOR = msg({
+	message: 'Clear emoji',
+	comment: 'Soundboard editor button that removes the emoji chosen for the sound.',
+});
+export const SOUNDBOARD_STOP_PREVIEW_DESCRIPTOR = msg({
+	message: 'Stop',
+	comment: 'Soundboard editor button that stops the preview of the sound while it is playing.',
+});
 export const SOUNDBOARD_DURATION_RANGE_DESCRIPTOR = msg({
 	message: 'Pick between 0.1 and 5.2 seconds.',
 	comment:
