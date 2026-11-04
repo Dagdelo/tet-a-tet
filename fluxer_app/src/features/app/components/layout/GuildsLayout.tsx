@@ -88,6 +88,7 @@ import {useLocation} from '@app/features/platform/components/router/RouterReact'
 import {Platform} from '@app/features/platform/types/Platform';
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
 import ReadStates from '@app/features/read_state/state/ReadStates';
+import SidebarCollapse, {COLLAPSED_SIDEBAR_WIDTH, isDmStripShown} from '@app/features/tetatet/layout/SidebarCollapse';
 import {getRemScaleForDocument} from '@app/features/theme/layout/RemFromPx';
 import type {VerticalEdge} from '@app/features/ui/AxisOrientation';
 import * as DimensionCommands from '@app/features/ui/commands/DimensionCommands';
@@ -157,7 +158,9 @@ interface GuildsLayoutSidebarStyle extends React.CSSProperties {
 function resolveGuildsLayoutSidebarStyle(
 	mobileEnabled: boolean,
 	sidebarWidth: string | null,
+	dmStrip = false,
 ): React.CSSProperties | undefined {
+	if (dmStrip) return {'--layout-sidebar-width': COLLAPSED_SIDEBAR_WIDTH} as GuildsLayoutSidebarStyle;
 	if (mobileEnabled || sidebarWidth == null || sidebarWidth === '') return undefined;
 	const style: GuildsLayoutSidebarStyle = {'--layout-sidebar-width': sidebarWidth};
 	return style;
@@ -2259,6 +2262,11 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 		preloadMacPermissionsModal();
 	}, []);
 	const shouldShowSidebarDivider = !mobileLayout.enabled;
+	const dmStrip = isDmStripShown({
+		collapsed: SidebarCollapse.collapsed,
+		pathname: location.pathname,
+		mobile: mobileLayout.enabled,
+	});
 	return (
 		<div
 			ref={layoutRef}
@@ -2269,7 +2277,7 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 				shouldReserveUserAreaSpace && styles.guildsLayoutReserveSpace,
 				showBottomNav && styles.guildsLayoutReserveMobileBottomNav,
 			)}
-			style={resolveGuildsLayoutSidebarStyle(mobileLayout.enabled, SidebarWidth.cssValue)}
+			style={resolveGuildsLayoutSidebarStyle(mobileLayout.enabled, SidebarWidth.cssValue, dmStrip)}
 			data-flx="app.guilds-layout.guilds-layout"
 		>
 			{!isVoiceCallFullscreenActive && (!mobileLayout.enabled || showGuildListOnMobile) && (
@@ -2311,7 +2319,7 @@ export const GuildsLayout = observer(({children}: {children: React.ReactNode}) =
 			</div>
 			{!isVoiceCallFullscreenActive && !mobileLayout.enabled && user && (
 				<div ref={userAreaWrapperRef} className={styles.userAreaWrapper} data-flx="app.guilds-layout.user-area-wrapper">
-					<UserArea user={user} data-flx="app.guilds-layout.user-area" />
+					<UserArea user={user} compact={dmStrip} data-flx="app.guilds-layout.user-area" />
 				</div>
 			)}
 		</div>

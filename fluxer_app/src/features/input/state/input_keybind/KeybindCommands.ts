@@ -27,6 +27,7 @@ const KEYBIND_COMMAND_VALUES = [
 	'nav_mention_next',
 	'nav_current_call',
 	'nav_toggle_last_guild_dms',
+	'nav_toggle_dm_list',
 	'nav_guild_tab_prev',
 	'nav_guild_tab_next',
 	'nav_guild_slot_1',

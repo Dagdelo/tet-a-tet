@@ -131,6 +131,7 @@ import AppStorage from '@app/features/platform/state/PersistentStorage';
 import {awaitHydration, makePersistent} from '@app/features/platform/utils/MobXPersistence';
 import {isApplePlatform} from '@app/features/platform/utils/PlatformHelpers';
 import {initializeStore} from '@app/features/platform/utils/StoreInitialization';
+import {TOGGLE_DM_LIST_DESCRIPTOR} from '@app/features/tetatet/layout/SidebarCollapseMessages';
 import {
 	OPEN_QUICK_CSS_EDITOR_DESCRIPTOR,
 	TURN_CUSTOM_CSS_ON_OR_OFF_DESCRIPTOR,
@@ -449,6 +450,14 @@ const getDefaultKeybinds = (
 			action: 'nav_toggle_last_guild_dms',
 			label: i18n._(TOGGLE_BETWEEN_LAST_COMMUNITY_AND_DMS_DESCRIPTOR),
 			combo: {key: 'ArrowRight', alt: true, ctrlOrMeta: true},
+			section: 'navigation',
+		},
+		{
+			action: 'nav_toggle_dm_list',
+			label: i18n._(TOGGLE_DM_LIST_DESCRIPTOR),
+			combo: {key: '\\', ctrlOrMeta: true},
+			ignoreWhileTyping: true,
+			editableFocusBehavior: 'allow',
 			section: 'navigation',
 		},
 		{

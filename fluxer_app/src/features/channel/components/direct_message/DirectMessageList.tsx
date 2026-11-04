@@ -29,6 +29,7 @@ import {getPremiumProductName, shouldShowPremiumFeatures} from '@app/features/pr
 import {AddFriendSheet} from '@app/features/relationship/components/modals/AddFriendSheet';
 import Relationships from '@app/features/relationship/state/Relationships';
 import QuickSwitcher from '@app/features/search/state/QuickSwitcher';
+import {DmListToggle} from '@app/features/tetatet/layout/DmListToggle';
 import {DeleteIcon} from '@app/features/ui/action_menu/ContextMenuIcons';
 import {PersonalNotesContextMenu} from '@app/features/ui/action_menu/PersonalNotesContextMenu';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
@@ -649,6 +650,7 @@ export const DMList = observer(() => {
 										<Trans>Direct messages</Trans>
 									</span>
 								</div>
+								<DmListToggle expanded data-flx="channel.direct-message.dm-list.dm-list-toggle" />
 								{dmPickerAvailable && (
 									<Tooltip
 										text={

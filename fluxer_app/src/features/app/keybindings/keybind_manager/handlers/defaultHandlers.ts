@@ -41,11 +41,13 @@ import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
 import * as ReadStateCommands from '@app/features/read_state/commands/ReadStateCommands';
 import ReadStates from '@app/features/read_state/state/ReadStates';
 import QuickSwitcher from '@app/features/search/state/QuickSwitcher';
+import SidebarCollapse from '@app/features/tetatet/layout/SidebarCollapse';
 import * as ThemeSettingsCommands from '@app/features/theme_settings/commands/ThemeSettingsCommands';
 import {getUnreadThreadIds} from '@app/features/threads/utils/ThreadViewUtils';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
+import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {openUserSettingsModal} from '@app/features/user/commands/UserSettingsModalCommands';
 import Users from '@app/features/user/state/Users';
 import {openAccountGateFlow} from '@app/features/user/utils/AccountGatePresentation';
@@ -387,6 +389,10 @@ export function registerDefaultKeybindHandlers(host: HandlerHost, i18n: I18n): v
 			return;
 		}
 		host.navigateToLastCommunityChannel();
+	});
+	host.register('nav_toggle_dm_list', ({type}) => {
+		if (type !== 'press') return;
+		SidebarCollapse.toggleFromShortcut({pathname: window.location.pathname, mobile: MobileLayout.enabled});
 	});
 	host.register('nav_guild_tab_next', ({type}) => {
 		if (type !== 'press') return;

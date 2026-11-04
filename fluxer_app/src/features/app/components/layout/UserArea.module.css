@@ -263,3 +263,24 @@
 	top: 0.3125rem;
 	right: 0.3125rem;
 }
+
+.compact .userAreaContainer {
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--spacing-1);
+	padding-inline: var(--spacing-1);
+}
+
+.compact .userInfo {
+	flex: 0 0 auto;
+}
+
+.compact .userInfoText {
+	display: none;
+}
+
+.compact .controlsContainer {
+	flex-wrap: wrap;
+	justify-content: center;
+	padding-inline-start: 0;
+}

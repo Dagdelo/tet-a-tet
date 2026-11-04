@@ -7106,10 +7106,20 @@ msgstr "Appel disponible"
 msgid "Call confirmation"
 msgstr "Confirmation d'appel"
 
+#. Accessible name of the panel opened by the call menu button in the narrow user area.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
+msgid "Call controls"
+msgstr "Call controls"
+
 #. Overlay text shown in the in-app call area while the call view is in a separate popped-out window.
 #: src/features/voice/components/popout/PoppedOutOverlay.tsx
 msgid "Call is popped out"
 msgstr "L’appel est dans une fenêtre séparée"
+
+#. Accessible name of the button in the narrow user area that opens the call controls, the link back to the call and the connection details.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
+msgid "Call menu"
+msgstr "Call menu"
 
 #. Accessible label for the floating call participants strip shown above the DM message list during an active call.
 #: src/features/channel/components/channel_view/dm_channel_view/shared.ts
@@ -9284,6 +9294,11 @@ msgstr "Réduire la catégorie"
 msgid "Collapse channel topic"
 msgstr "Réduire le sujet du salon"
 
+#. Accessible name and tooltip of the button in the DM list that folds the list to a narrow strip.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
+msgid "Collapse conversations"
+msgstr "Collapse conversations"
+
 #. Tooltip / aria label on a voice participant tile button that collapses expanded device tiles for one user.
 #. Voice menu action that collapses expanded device tiles back into a single tile.
 #: src/features/ui/action_menu/items/voice_participant_menu_data/shared.ts
@@ -9295,6 +9310,11 @@ msgstr "Réduire les appareils"
 #: src/features/ui/action_menu/FluxerButtonContextMenu.tsx
 msgid "Collapse inline DM list"
 msgstr "Réduire la liste de MP intégrée"
+
+#. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
+msgid "Collapse or expand the conversation list"
+msgstr "Collapse or expand the conversation list"
 
 #. Short label in the unread channels content. Preserve {channelHeading}; it is inserted by code.
 #: src/features/app/components/floating/UnreadChannelsContent.tsx
@@ -10168,6 +10188,8 @@ msgid "Connecting..."
 msgstr "Connexion..."
 
 #. Voice connection status while joining or reconnecting.
+#. Voice connection status while joining or reconnecting.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
 #: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 msgctxt "voice-connection-status"
 msgid "Connecting..."
@@ -10462,7 +10484,9 @@ msgstr "Choisissez les mises à jour du chat annoncées par les technologies d�
 msgid "Conversation not found"
 msgstr "Conversation introuvable"
 
+#. Accessible name of the narrow DM strip, shown when the DM list is collapsed.
 #. Summary row label on the confirm step showing the user-picked conversation kinds.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
 #: src/features/user/components/modals/tabs/privacy_safety_tab/data_request_modal/DataRequestModal.tsx
 msgid "Conversations"
 msgstr "Conversations"
@@ -13882,6 +13906,8 @@ msgid "Disconnected"
 msgstr "Déconnecté"
 
 #. Voice connection status when not connected.
+#. Voice connection status when not connected.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
 #: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 msgctxt "voice-connection-status"
 msgid "Disconnected"
@@ -16050,6 +16076,11 @@ msgstr "Développer la catégorie"
 #: src/features/channel/components/bottomsheets/channel_details_bottom_sheet/ChannelDetailsBottomSheetShared.ts
 msgid "Expand channel topic"
 msgstr "Développer le sujet du salon"
+
+#. Accessible name and tooltip of the button at the top of the narrow DM strip that restores the full list.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
+msgid "Expand conversations"
+msgstr "Expand conversations"
 
 #. Keyboard shortcut action label shown in the shortcuts list and keybind editor. Keep short, sentence case.
 #: src/features/input/state/input_keybind/shared.ts
@@ -20765,6 +20796,8 @@ msgid "Jump between unread channels with mentions"
 msgstr "Passer d'un salon non lu à l'autre avec des mentions"
 
 #. Tooltip / aria label on a button that jumps to the channel. {channelSourceLabel} is the channel or DM name.
+#. Tooltip / aria label on a button that jumps to the channel. {channelSourceLabel} is the channel or DM name.
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
 #: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 msgid "Jump to {channelSourceLabel}"
 msgstr "Aller à {channelSourceLabel}"
@@ -22436,6 +22469,8 @@ msgid "Maybe later"
 msgstr "Peut-être plus tard"
 
 #. Tooltip on the latency badge while voice latency is still being sampled.
+#. Tooltip on the latency badge while voice latency is still being sampled.
+#: src/features/tetatet/layout/CompactVoiceStatus.tsx
 #: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 msgid "Measuring latency..."
 msgstr "Mesure de la latence..."
@@ -27775,6 +27810,8 @@ msgid "Ping on reply"
 msgstr "Notifier en cas de réponse"
 
 #. Compact latency badge on the voice control bar. {currentLatency} is an integer millisecond count.
+#. Compact latency badge on the voice control bar. {currentLatency} is an integer millisecond count.
+#: src/features/tetatet/layout/CompactVoiceStatus.tsx
 #: src/features/voice/components/voice_connection_status/VoiceConnectionStatusInner.tsx
 msgid "Ping: {currentLatency}ms"
 msgstr "Ping : {currentLatency} ms"
@@ -40405,6 +40442,7 @@ msgstr "MP de groupe désépinglé"
 #. Lowercase screen-reader fragment in the sidebar navigation guild folder item.
 #. Lowercase screen-reader fragment in the sidebar navigation guild list DM item.
 #. Lowercase screen-reader fragment in the sidebar navigation guild list item.
+#. Lowercase screen-reader suffix after a conversation name in the narrow DM strip when it has unread messages.
 #. Lowercase state label used inside channel-list accessible text when a channel has unread messages.
 #. Screen-reader fragment announcing that the DM list row has unread messages. Lowercase fragment.
 #: src/features/app/components/layout/ChannelItem.tsx
@@ -40412,6 +40450,7 @@ msgstr "MP de groupe désépinglé"
 #: src/features/app/components/layout/sidebar_nav/GuildListDMItem.tsx
 #: src/features/app/components/layout/sidebar_nav/UseGuildListItemState.ts
 #: src/features/channel/components/direct_message/DMListItem.tsx
+#: src/features/tetatet/layout/SidebarCollapseMessages.ts
 msgid "unread"
 msgstr "non lu"
 

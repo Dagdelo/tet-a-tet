@@ -14,6 +14,7 @@ import * as VoiceStateCommands from '@app/features/devtools/commands/VoiceStateC
 import Keybind from '@app/features/input/state/InputKeybind';
 import {getPushToTalkHoldLabel} from '@app/features/input/utils/PushToTalkHint';
 import Presence from '@app/features/presence/state/Presence';
+import {CompactVoiceStatus} from '@app/features/tetatet/layout/CompactVoiceStatus';
 import {SettingsContextMenu} from '@app/features/ui/action_menu/SettingsContextMenu';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
 import {FocusRingWrapper} from '@app/features/ui/components/FocusRingWrapper';
@@ -84,6 +85,7 @@ export function getResizeObserverEntryBlockSize(entry: ResizeObserverEntry): num
 
 interface UserAreaInnerProps {
 	user: User;
+	compact?: boolean;
 	isMuted: boolean;
 	isDeafened: boolean;
 	isGuildMuted?: boolean;
@@ -95,6 +97,7 @@ interface UserAreaInnerProps {
 const UserAreaInner = observer(
 	({
 		user,
+		compact = false,
 		isMuted,
 		isDeafened,
 		isGuildMuted = false,
@@ -204,7 +207,7 @@ const UserAreaInner = observer(
 				clearHeight();
 			};
 		}, [hasVoiceConnection]);
-		const wrapperClassName = styles.userAreaInnerWrapper;
+		const wrapperClassName = clsx(styles.userAreaInnerWrapper, compact && styles.compact);
 		const isPushToTalkEffective = Keybind.isPushToTalkEffective();
 		const isSelfMuted = isMuted || muteReason === 'self';
 		const microphoneState = selectUserAreaMicrophoneState({
@@ -256,7 +259,11 @@ const UserAreaInner = observer(
 							className={styles.voiceConnectionWrapper}
 							data-flx="app.user-area.user-area-inner.voice-connection-wrapper"
 						>
-							<VoiceConnectionStatus data-flx="app.user-area.user-area-inner.voice-connection-status" />
+							{compact ? (
+								<CompactVoiceStatus data-flx="app.user-area.user-area-inner.compact-voice-status" />
+							) : (
+								<VoiceConnectionStatus data-flx="app.user-area.user-area-inner.voice-connection-status" />
+							)}
 						</div>
 					</div>
 				)}
@@ -464,7 +471,7 @@ const UserAreaInner = observer(
 		);
 	},
 );
-export const UserArea = observer(function UserArea({user}: {user: User}) {
+export const UserArea = observer(function UserArea({user, compact = false}: {user: User; compact?: boolean}) {
 	const connectedGuildId = MediaEngine.guildId;
 	const voiceState = MediaEngine.getVoiceState(connectedGuildId);
 	const localSelfMute = LocalVoiceState.getSelfMute();
@@ -486,6 +493,7 @@ export const UserArea = observer(function UserArea({user}: {user: User}) {
 	return (
 		<UserAreaInner
 			user={user}
+			compact={compact}
 			isMuted={effectiveAudioState.effectiveMute}
 			isDeafened={effectiveAudioState.effectiveDeaf}
 			isGuildMuted={isGuildMuted}

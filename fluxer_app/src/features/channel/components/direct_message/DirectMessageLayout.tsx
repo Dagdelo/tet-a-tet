@@ -10,6 +10,8 @@ import {EmptyStateView} from '@app/features/channel/components/friends/EmptyStat
 import {RecentMentionsPage} from '@app/features/messaging/components/pages/RecentMentionsPage';
 import {SavedMessagesPage} from '@app/features/messaging/components/pages/SavedMessagesPage';
 import {useLocation, useParams} from '@app/features/platform/components/router/RouterReact';
+import {DirectMessageStrip} from '@app/features/tetatet/layout/DirectMessageStrip';
+import SidebarCollapse, {DM_LIST_REGION_ATTRIBUTE, isDmStripShown} from '@app/features/tetatet/layout/SidebarCollapse';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import Users from '@app/features/user/state/Users';
 import VoiceCallFullscreen from '@app/features/voice/state/VoiceCallFullscreen';
@@ -112,8 +114,16 @@ export const DMLayout = observer(({children}: DMLayoutProps) => {
 	}
 	return (
 		<div className={styles.dmLayoutContainer} data-flx="channel.direct-message.dm-layout.dm-layout-container">
-			<div className={styles.dmListColumn} data-flx="channel.direct-message.dm-layout.dm-list-column--2">
-				<DMList data-flx="channel.direct-message.dm-layout.dm-list--2" />
+			<div
+				className={styles.dmListColumn}
+				{...{[DM_LIST_REGION_ATTRIBUTE]: true}}
+				data-flx="channel.direct-message.dm-layout.dm-list-column--2"
+			>
+				{isDmStripShown({collapsed: SidebarCollapse.collapsed, pathname: location.pathname, mobile: false}) ? (
+					<DirectMessageStrip data-flx="channel.direct-message.dm-layout.direct-message-strip" />
+				) : (
+					<DMList data-flx="channel.direct-message.dm-layout.dm-list--2" />
+				)}
 			</div>
 			<div className={styles.contentColumn} data-flx="channel.direct-message.dm-layout.content-column--2">
 				<div className={styles.contentInner} data-flx="channel.direct-message.dm-layout.content-inner--2">

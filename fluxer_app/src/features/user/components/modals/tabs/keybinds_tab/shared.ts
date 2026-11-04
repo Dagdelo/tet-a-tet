@@ -62,6 +62,7 @@ const SECTION_DISPLAY_ORDER: Partial<Record<KeybindSection, ReadonlyArray<Keybin
 		'nav_channel_prev',
 		'nav_channel_next',
 		'nav_toggle_last_guild_dms',
+		'nav_toggle_dm_list',
 		'nav_history_back',
 		'nav_history_forward',
 		'nav_unread_prev',
