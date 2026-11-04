@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {ReportFlowAnswerFields} from '@fluxer/schema/src/domains/report/ReportFlowSchemas';
 import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {createBase64StringType} from '@fluxer/schema/src/primitives/FileValidators';
 import {createStringType, SnowflakeStringType, SnowflakeType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
@@ -184,6 +185,26 @@ export const SoundboardBlocksResponse = z.object({
 	blocked: z.array(SoundboardBlockEntry),
 	recent_external: z.array(SoundboardExternalPlayEntry),
 });
+
+export const SoundboardReportRequest = z.object({
+	...ReportFlowAnswerFields,
+	channel_id: SnowflakeStringType.optional(),
+});
+export const SoundboardReportTargetQuery = z.object({channel_id: SnowflakeStringType.optional()});
+export const SoundboardReportTarget = z.object({
+	sound: z.object({
+		id: SnowflakeStringType,
+		name: z.string(),
+		owner_kind: SoundboardOwnerKind,
+		owner_id: SnowflakeStringType,
+		deleted: z.boolean(),
+	}),
+	reported_user: UserPartialResponse,
+});
+
+export type SoundboardReportRequest = z.infer<typeof SoundboardReportRequest>;
+export type SoundboardReportTargetQuery = z.infer<typeof SoundboardReportTargetQuery>;
+export type SoundboardReportTarget = z.infer<typeof SoundboardReportTarget>;
 
 export type SoundboardPinsUpdateRequest = z.infer<typeof SoundboardPinsUpdateRequest>;
 export type SoundboardSettingsUpdateRequest = z.infer<typeof SoundboardSettingsUpdateRequest>;

@@ -11,6 +11,23 @@ export function runSoundboardKvStoreContract(
 	makeStore: () => Promise<SoundboardKvStore>,
 	options: {injectedExpiry: boolean},
 ) {
+	it('reads receipts for the correct user and sound and expires them', async () => {
+		let now = 1000;
+		const clock = options.injectedExpiry ? vi.spyOn(Date, 'now').mockImplementation(() => now) : null;
+		try {
+			const s = await makeStore();
+			await s.writeReceipts(['u1'], 's1');
+			expect(await s.hasReceipt('u1', 's1')).toBe(true);
+			expect(await s.hasReceipt('u2', 's1')).toBe(false);
+			expect(await s.hasReceipt('u1', 's2')).toBe(false);
+			if (options.injectedExpiry) {
+				now += 30 * 86400000 + 1;
+				expect(await s.hasReceipt('u1', 's1')).toBe(false);
+			}
+		} finally {
+			clock?.mockRestore();
+		}
+	});
 	it('aggregates hourly windows, isolates scopes, and keeps the newest timestamp', async () => {
 		const s = await makeStore();
 		const hour = 3600000;
@@ -81,6 +98,28 @@ export function runSoundboardKvStoreContract(
 			s.deleteUserRevisionForTesting('u');
 			expect(await s.bumpUserRevision('u', 'E4')).toEqual({epoch: 'E4', revision: 1});
 		}
+	});
+	it('drops quota scopes and revisions idempotently', async () => {
+		const s = await makeStore();
+		await s.seedQuota('user:drop', 0);
+		await s.reserveQuota('user:drop', 10, 'pending', 1);
+		const version = await s.getQuotaVersion('user:drop');
+		await s.dropQuotaScope('user:drop');
+		expect(await s.getQuota('user:drop')).toBeNull();
+		expect(await s.getQuotaVersion('user:drop')).toBe(0);
+		expect(await s.listQuotaScopes()).not.toContain('user:drop');
+		expect(await s.reconcileQuota('user:drop', 1, version, 2, 100)).toBe('changed');
+		await s.dropQuotaScope('user:drop');
+		await s.dropQuotaScope('unknown');
+		await s.commitQuota('user:drop', 'pending');
+		expect(await s.getQuota('user:drop')).toBeNull();
+		expect(await s.getQuotaVersion('user:drop')).toBe(1);
+		await s.dropQuotaScope('user:drop');
+		expect(await s.getQuotaVersion('user:drop')).toBe(0);
+		await s.bumpUserRevision('drop', 'epoch');
+		await s.dropUserRevision('drop');
+		await s.dropUserRevision('drop');
+		expect(await s.getUserRevision('drop')).toEqual({epoch: '', revision: 0});
 	});
 	it('claims, accepts and releases plays', async () => {
 		const s = await makeStore();
@@ -247,6 +286,11 @@ export function runSoundboardKvStoreContract(
 		});
 		await s.setRetentionDone('2026-01-01');
 		expect(await s.getRetentionDone()).toBe('2026-01-01');
+		await Promise.all(['2026-01-01', '2025-12-30', '2025-12-31'].map((day) => s.rewindRetentionDone(day)));
+		expect(await s.getRetentionDone()).toBe('2025-12-29');
+		await s.rewindRetentionDone('2026-02-01');
+		expect(await s.getRetentionDone()).toBe('2025-12-29');
+		await s.setRetentionDone('2026-01-01');
 		await s.markDeleting('x', 10);
 		expect(await s.listDeletingBefore(10)).toEqual([]);
 		expect(await s.listDeletingBefore(11)).toEqual(['x']);
@@ -288,6 +332,13 @@ describe('Redis quota seeding', () => {
 	});
 });
 describe('Redis receipt failure', () => {
+	it('returns unavailable when a receipt read fails', async () => {
+		const kv = {get: vi.fn().mockRejectedValue(new Error('failed'))} as unknown as IKVProvider;
+		await expect(new RedisSoundboardKvStore(kv).hasReceipt('u', 's')).rejects.toMatchObject({
+			code: 'SOUNDBOARD_UNAVAILABLE',
+			status: 503,
+		});
+	});
 	it('fails closed on pipeline errors', async () => {
 		const pipeline = {setex: vi.fn(), exec: vi.fn().mockResolvedValue([[new Error('failed'), null]])};
 		const kv = {pipeline: () => pipeline, isClustered: () => false} as unknown as IKVProvider;
@@ -319,4 +370,14 @@ describe('Redis receipt failure', () => {
 		fail = true;
 		await expect(store.writeReceipts(['a', 'b', 'c'], 'sound')).rejects.toMatchObject({code: 'SOUNDBOARD_UNAVAILABLE'});
 	});
+});
+
+it('fails closed when dropping quota or revision keys fails', async () => {
+	const kv = {
+		srem: vi.fn().mockRejectedValue(new Error('failed')),
+		del: vi.fn().mockRejectedValue(new Error('failed')),
+	} as unknown as IKVProvider;
+	const store = new RedisSoundboardKvStore(kv);
+	await expect(store.dropQuotaScope('user:1')).rejects.toMatchObject({code: 'SOUNDBOARD_UNAVAILABLE', status: 503});
+	await expect(store.dropUserRevision('1')).rejects.toMatchObject({code: 'SOUNDBOARD_UNAVAILABLE', status: 503});
 });

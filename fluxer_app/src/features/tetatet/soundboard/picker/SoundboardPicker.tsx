@@ -15,6 +15,7 @@ import {
 import {openSoundboardEditorModal} from '@app/features/tetatet/soundboard/editor/SoundboardEditorModal';
 import styles from '@app/features/tetatet/soundboard/picker/SoundboardPicker.module.css';
 import {loadSoundboardPickerPolicy} from '@app/features/tetatet/soundboard/picker/SoundboardPickerLoad';
+import {SOUNDBOARD_PICKER_POPOUT_KEY} from '@app/features/tetatet/soundboard/picker/SoundboardPickerPopout';
 import {
 	buildPickerSections,
 	type ChannelPickerResponse,
@@ -24,6 +25,7 @@ import {
 	pickerView,
 } from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
 import {playSoundboardSound} from '@app/features/tetatet/soundboard/picker/SoundboardPlayFlow';
+import {openSoundboardRecentlyHeardModal} from '@app/features/tetatet/soundboard/picker/SoundboardRecentlyHeardModal';
 import {
 	createCoalescedTrigger,
 	createLatestRequestGate,
@@ -35,7 +37,9 @@ import {
 	shouldRefetchOnRevision,
 	soundMenuItems,
 } from '@app/features/tetatet/soundboard/picker/SoundboardSoundActions';
+import {setSoundboardSheetOpen} from '@app/features/tetatet/soundboard/picker/SoundboardToggle';
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
+import {openSoundboardSoundReport} from '@app/features/tetatet/soundboard/report/SoundboardReport';
 import {
 	SOUNDBOARD_ADD_SOUND_DESCRIPTOR,
 	SOUNDBOARD_ADD_TO_FAVORITES_DESCRIPTOR,
@@ -54,6 +58,8 @@ import {
 	SOUNDBOARD_PREVIEW_DESCRIPTOR,
 	SOUNDBOARD_REMOVE_FROM_FAVORITES_DESCRIPTOR,
 	SOUNDBOARD_RENAME_DESCRIPTOR,
+	SOUNDBOARD_REPORT_HEARD_SOUND_TITLE_DESCRIPTOR,
+	SOUNDBOARD_REPORT_SOUND_ACTION_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_TRENDING_DESCRIPTOR,
 	SOUNDBOARD_UNMUTE_SOUND_DESCRIPTOR,
@@ -61,6 +67,7 @@ import {
 	SOUNDBOARD_USER_VOLUME_DESCRIPTOR,
 	SOUNDBOARD_YOUR_SOUNDS_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
+import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import SoundboardLibrary from '@app/features/tetatet/soundboard/state/SoundboardLibrary';
 import SoundboardListenerPrefs from '@app/features/tetatet/soundboard/state/SoundboardListenerPrefs';
 import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
@@ -68,6 +75,7 @@ import SoundboardServerClock from '@app/features/tetatet/soundboard/state/Soundb
 import {startSoundboardSessionSync} from '@app/features/tetatet/soundboard/state/SoundboardSessionSync';
 import SoundboardUserState from '@app/features/tetatet/soundboard/state/SoundboardUserState';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import * as PopoutCommands from '@app/features/ui/commands/PopoutCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Slider} from '@app/features/ui/components/Slider';
 import {Spinner} from '@app/features/ui/components/Spinner';
@@ -143,14 +151,20 @@ function findInPicker(picker: SoundboardPickerResponse, id: string): SoundboardS
 	return undefined;
 }
 
+function closeSoundboardPicker(): void {
+	PopoutCommands.close(SOUNDBOARD_PICKER_POPOUT_KEY);
+	setSoundboardSheetOpen(false);
+}
+
 interface SoundTileProps {
 	sound: SoundboardSoundEntry;
 	section: PickerSectionKey;
+	channelId: string | null;
 	onRefetchPicker?: () => Promise<SoundboardPickerResponse | null>;
 	onStateChanged?: () => void;
 }
 
-const SoundTile = observer(({sound, section, onRefetchPicker, onStateChanged}: SoundTileProps) => {
+const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onStateChanged}: SoundTileProps) => {
 	const usesPickerUrl = section !== 'personal';
 	const {i18n} = useLingui();
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -264,6 +278,10 @@ const SoundTile = observer(({sound, section, onRefetchPicker, onStateChanged}: S
 					i18n._(CANCEL_DESCRIPTOR),
 				);
 				break;
+			case 'report':
+				closeSoundboardPicker();
+				void openSoundboardSoundReport({soundId: sound.id, ...(channelId ? {channelId} : {})});
+				break;
 		}
 	};
 
@@ -291,6 +309,8 @@ const SoundTile = observer(({sound, section, onRefetchPicker, onStateChanged}: S
 				return i18n._(SOUNDBOARD_RENAME_DESCRIPTOR);
 			case 'delete':
 				return i18n._(SOUNDBOARD_DELETE_DESCRIPTOR);
+			case 'report':
+				return i18n._(SOUNDBOARD_REPORT_SOUND_ACTION_DESCRIPTOR);
 		}
 	};
 
@@ -489,38 +509,64 @@ export const SoundboardPicker = observer(() => {
 		personalCount: sounds.length,
 	});
 
+	// Receipt-based reporting does not depend on picker permission or load state, so the footer shows in every state.
+	const footer = isSoundboardEnabled() ? (
+		<div className={styles.footer} data-flx="tetatet.soundboard.picker.footer">
+			<button
+				type="button"
+				className={styles.footerAction}
+				onClick={() => {
+					closeSoundboardPicker();
+					openSoundboardRecentlyHeardModal();
+				}}
+				data-flx="tetatet.soundboard.picker.report-heard"
+			>
+				{i18n._(SOUNDBOARD_REPORT_HEARD_SOUND_TITLE_DESCRIPTOR)}
+			</button>
+		</div>
+	) : null;
+
 	if (SoundboardPickerState.missingPermission) {
 		return (
-			<div className={styles.state} data-flx="tetatet.soundboard.picker.missing-permission">
-				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--3">
-					{i18n._(SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR)}
-				</p>
+			<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
+				<div className={styles.state} data-flx="tetatet.soundboard.picker.missing-permission">
+					<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--3">
+						{i18n._(SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR)}
+					</p>
+				</div>
+				{footer}
 			</div>
 		);
 	}
 
 	if (view === 'error') {
 		return (
-			<div className={styles.state} data-flx="tetatet.soundboard.picker.error">
-				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text">
-					{i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR)}
-				</p>
-				<button
-					type="button"
-					className={styles.retry}
-					onClick={() => void load(true)}
-					data-flx="tetatet.soundboard.picker.retry"
-				>
-					{i18n._(TRY_AGAIN_DESCRIPTOR)}
-				</button>
+			<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
+				<div className={styles.state} data-flx="tetatet.soundboard.picker.error">
+					<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text">
+						{i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR)}
+					</p>
+					<button
+						type="button"
+						className={styles.retry}
+						onClick={() => void load(true)}
+						data-flx="tetatet.soundboard.picker.retry"
+					>
+						{i18n._(TRY_AGAIN_DESCRIPTOR)}
+					</button>
+				</div>
+				{footer}
 			</div>
 		);
 	}
 
 	if (view === 'loading') {
 		return (
-			<div className={styles.state} data-flx="tetatet.soundboard.picker.loading">
-				<Spinner data-flx="tetatet.soundboard.picker.spinner" />
+			<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
+				<div className={styles.state} data-flx="tetatet.soundboard.picker.loading">
+					<Spinner data-flx="tetatet.soundboard.picker.spinner" />
+				</div>
+				{footer}
 			</div>
 		);
 	}
@@ -586,6 +632,7 @@ export const SoundboardPicker = observer(() => {
 									key={sound.id}
 									sound={sound}
 									section={section.key}
+									channelId={channelId}
 									onRefetchPicker={refetchPicker}
 									onStateChanged={onStateChanged}
 									data-flx="tetatet.soundboard.picker.sound-tile"
@@ -608,6 +655,7 @@ export const SoundboardPicker = observer(() => {
 					)}
 				</Fragment>
 			))}
+			{footer}
 		</div>
 	);
 });

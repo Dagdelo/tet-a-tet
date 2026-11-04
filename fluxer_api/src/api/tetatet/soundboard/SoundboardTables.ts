@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {defineTable} from '@app/api/database/CassandraTableDsl';
+import type {SoundboardReportEvidenceState} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 
 export interface TetatetSoundRow {
 	sound_id: bigint;
@@ -198,4 +199,75 @@ export const TetatetSoundBlock = defineTable<TetatetSoundBlockRow, 'guild_id' | 
 	columns: BLOCK_COLUMNS,
 	primaryKey: ['guild_id', 'sound_id'],
 	partitionKey: ['guild_id'],
+});
+
+export interface TetatetSoundReportRow {
+	pin_id: bigint;
+	report_id: bigint | null;
+	sound_id: bigint;
+	sound_name: string;
+	sound_state_at_report: 'live' | 'deleted';
+	owner_kind: 'user' | 'guild';
+	owner_id: bigint;
+	source_guild_id: bigint | null;
+	hash: string;
+	reporter_id: bigint;
+	reported_user_id: bigint;
+	pin_until: Date;
+	evidence_state: SoundboardReportEvidenceState;
+	note_written: boolean;
+	created_at: Date;
+	updated_at: Date;
+}
+const REPORT_COLUMNS = [
+	'pin_id',
+	'report_id',
+	'sound_id',
+	'sound_name',
+	'sound_state_at_report',
+	'owner_kind',
+	'owner_id',
+	'source_guild_id',
+	'hash',
+	'reporter_id',
+	'reported_user_id',
+	'pin_until',
+	'evidence_state',
+	'note_written',
+	'created_at',
+	'updated_at',
+] as const satisfies ReadonlyArray<keyof TetatetSoundReportRow>;
+export const TetatetSoundReport = defineTable<TetatetSoundReportRow, 'pin_id'>({
+	name: 'tetatet_sound_report',
+	columns: REPORT_COLUMNS,
+	primaryKey: ['pin_id'],
+});
+
+export interface TetatetSoundboardAccountSettleRow {
+	bucket: string;
+	user_id: bigint;
+	closed_at: Date;
+	settle_after: Date;
+	attempts: number;
+	last_error: string | null;
+	updated_at: Date;
+}
+const SETTLE_COLUMNS = [
+	'bucket',
+	'user_id',
+	'closed_at',
+	'settle_after',
+	'attempts',
+	'last_error',
+	'updated_at',
+] as const satisfies ReadonlyArray<keyof TetatetSoundboardAccountSettleRow>;
+export const TetatetSoundboardAccountSettle = defineTable<
+	TetatetSoundboardAccountSettleRow,
+	'bucket' | 'user_id',
+	'bucket'
+>({
+	name: 'tetatet_soundboard_account_settle',
+	columns: SETTLE_COLUMNS,
+	primaryKey: ['bucket', 'user_id'],
+	partitionKey: ['bucket'],
 });

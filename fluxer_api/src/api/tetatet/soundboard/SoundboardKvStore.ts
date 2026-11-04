@@ -26,6 +26,8 @@ export interface SoundboardKvStore {
 		guildId: string,
 		nowMs: number,
 	): Promise<Array<{soundId: string; lastMs: number; senderId: string | null}>>;
+	dropUserRevision(userId: string): Promise<void>;
+	dropQuotaScope(scope: string): Promise<void>;
 	bumpUserRevision(userId: string, epochCandidate: string): Promise<{epoch: string; revision: number}>;
 	getUserRevision(userId: string): Promise<{epoch: string; revision: number}>;
 	checkGuildChannelWindows(
@@ -70,8 +72,10 @@ export interface SoundboardKvStore {
 	checkChannelWindow(channelId: string, entryId: string, nowMs: number, limit: number): Promise<WindowResult>;
 	removeChannelEntry(channelId: string, entryId: string): Promise<void>;
 	writeReceipts(userIds: Array<string>, soundId: string): Promise<void>;
+	hasReceipt(userId: string, soundId: string): Promise<boolean>;
 	getRetentionDone(): Promise<string | null>;
 	setRetentionDone(day: string): Promise<void>;
+	rewindRetentionDone(day: string): Promise<void>;
 	markDeleting(soundId: string, nowMs: number): Promise<void>;
 	clearDeleting(soundId: string): Promise<void>;
 	listDeletingBefore(cutoffMs: number): Promise<Array<string>>;
@@ -118,6 +122,7 @@ redis.call('ZADD',KEYS[1],now,ARGV[5]); redis.call('PEXPIRE',KEYS[1],window)
 if cooldown > 0 then redis.call('DEL',KEYS[2]); redis.call('HSET',KEYS[2],'e',ARGV[5],'x',now+cooldown); redis.call('PEXPIRE',KEYS[2],cooldown) end
 return {0,0,0,0}`;
 const REMOVE_GUILD_WINDOW = `redis.call('ZREM',KEYS[1],ARGV[1]); if redis.call('HGET',KEYS[2],'e') == ARGV[1] then redis.call('DEL',KEYS[2]) end; return 1`;
+const REWIND_RETENTION = `local m=redis.call('GET',KEYS[1]); if m and m >= ARGV[1] then redis.call('SET',KEYS[1],ARGV[2]) end; return 1`;
 const DELETING_BEFORE = `return redis.call('ZRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[1])`;
 const TRENDING_PLAY = `redis.call('ZINCRBY',KEYS[1],1,ARGV[1]); redis.call('EXPIRE',KEYS[1],ARGV[3]); local last=redis.call('HGET',KEYS[2],ARGV[1]); if not last or tonumber(last) <= tonumber(ARGV[2]) then redis.call('HSET',KEYS[2],ARGV[1],ARGV[2]) end; redis.call('EXPIRE',KEYS[2],ARGV[3]); return 1`;
 const TRENDING_READ = `if tonumber(redis.call('EXISTS',KEYS[1])) == 0 then redis.call('ZUNIONSTORE',KEYS[1],168,unpack(KEYS,3)); redis.call('ZADD',KEYS[1],0,'_'); redis.call('PEXPIRE',KEYS[1],ARGV[1]) end
@@ -264,6 +269,15 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 	async isGuildPurging(guildId: string) {
 		return this.guard(async () => (await this.kv.get(keys.guildPurgingKey(guildId))) !== null);
 	}
+	async dropQuotaScope(scope: string) {
+		await this.guard(async () => {
+			await this.kv.srem(keys.quotaScopesKey(), scope);
+			await this.kv.del(...this.quotaKeys(scope));
+		});
+	}
+	async dropUserRevision(userId: string) {
+		await this.guard(() => this.kv.del(keys.userRevisionKey(userId)));
+	}
 	async seedQuota(scope: string, count: number) {
 		await this.guard(async () => {
 			await this.kv.sadd(keys.quotaScopesKey(), scope);
@@ -367,11 +381,20 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 			});
 		});
 	}
+	hasReceipt(userId: string, soundId: string) {
+		return this.guard(async () => (await this.kv.get(keys.heardKey(userId, soundId))) !== null);
+	}
 	getRetentionDone() {
 		return this.guard(() => this.kv.get(keys.retentionDoneKey()));
 	}
 	async setRetentionDone(day: string) {
 		await this.guard(() => this.kv.set(keys.retentionDoneKey(), day));
+	}
+	async rewindRetentionDone(day: string) {
+		const previous = new Date(Date.parse(`${day}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+		await this.guard(() =>
+			this.script('soundboardRewindRetention', REWIND_RETENTION, [keys.retentionDoneKey()], day, previous),
+		);
 	}
 	async markDeleting(soundId: string, nowMs: number) {
 		await this.guard(() => this.kv.zadd(keys.deletingKey(), nowMs, soundId));

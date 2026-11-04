@@ -557,3 +557,44 @@ export const SOUNDBOARD_BLOCKS_LOAD_ERROR_DESCRIPTOR = msg({
 	message: 'The blocked sounds could not be loaded.',
 	comment: 'Error shown in the community soundboard settings when the list of blocked sounds fails to load.',
 });
+export const SOUNDBOARD_REPORT_SOUND_ACTION_DESCRIPTOR = msg({
+	message: 'Report sound',
+	comment: 'Menu item on a sound in the soundboard picker that starts a report about the sound.',
+});
+export const SOUNDBOARD_REPORT_HEARD_SOUND_TITLE_DESCRIPTOR = msg({
+	message: 'Report a sound you heard',
+	comment: 'Button in the soundboard picker that opens the list of sounds the user heard, so they can report one.',
+});
+export const SOUNDBOARD_SOUNDS_YOU_HEARD_TITLE_DESCRIPTOR = msg({
+	message: 'Sounds you heard',
+	comment: "Title of the modal that lists sounds played in the user's calls so they can report one.",
+});
+export const SOUNDBOARD_SOUNDS_YOU_HEARD_HINT_DESCRIPTOR = msg({
+	message: 'Sounds played in your calls since you opened the app show up here.',
+	comment: 'Hint under the title of the sounds you heard modal. The list resets when the app is reopened.',
+});
+export const SOUNDBOARD_SOUNDS_YOU_HEARD_EMPTY_DESCRIPTOR = msg({
+	message: 'No sounds heard yet.',
+	comment: "Empty state of the sounds you heard modal when no sound has been played in the user's calls yet.",
+});
+export const SOUNDBOARD_PLAYED_BY_DESCRIPTOR = msg({
+	message: 'Played by {name}',
+	comment: 'Line under a sound in the sounds you heard modal. {name} is the person who played the sound in the call.',
+});
+export const SOUNDBOARD_REPORT_NOT_ALLOWED_ERROR_DESCRIPTOR = msg({
+	message: "You can report a sound after hearing it in a call, or if it belongs to a community you're in.",
+	comment:
+		'Error toast when the user tries to report a sound they never heard and that is not from one of their communities.',
+});
+export const SOUNDBOARD_REPORT_UNAVAILABLE_ERROR_DESCRIPTOR = msg({
+	message: 'This sound is no longer available to report.',
+	comment: 'Error toast when the user tries to report a sound that was deleted or purged.',
+});
+export const SOUNDBOARD_REPORT_OWN_SOUND_ERROR_DESCRIPTOR = msg({
+	message: "You can't report your own sound.",
+	comment: 'Error toast when the user tries to report a sound they uploaded themselves.',
+});
+export const SOUNDBOARD_REPORT_START_ERROR_DESCRIPTOR = msg({
+	message: 'The report could not be started. Try again in a moment.',
+	comment: 'Error toast when the report for a sound could not be started because of a temporary failure.',
+});

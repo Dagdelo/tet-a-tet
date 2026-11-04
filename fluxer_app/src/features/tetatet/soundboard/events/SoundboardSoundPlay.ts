@@ -7,6 +7,7 @@ import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/
 import {SOUNDBOARD_PLAYED_TOAST_DESCRIPTOR} from '@app/features/tetatet/soundboard/SoundboardMessages';
 import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import SoundboardListenerPrefs from '@app/features/tetatet/soundboard/state/SoundboardListenerPrefs';
+import SoundboardRecentlyHeard from '@app/features/tetatet/soundboard/state/SoundboardRecentlyHeard';
 import SoundboardSeenPlays from '@app/features/tetatet/soundboard/state/SoundboardSeenPlays';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
@@ -75,6 +76,17 @@ export async function handleSoundboardSoundPlay(data: unknown, _context: Gateway
 	if (!isCurrent()) return;
 	const receiveMs = SoundboardServerClock.serverNow() - (Date.now() - receivedAtLocal);
 	if (SoundboardServerClock.serverNow() - event.issued_at > SOUNDBOARD_PLAY_MAX_AGE_MS) return;
+
+	if (event.sender_id !== Users.currentUserId) {
+		SoundboardRecentlyHeard.record({
+			soundId: event.sound.id,
+			name: event.sound.name,
+			ownerKind: event.sound.owner_kind,
+			ownerId: event.sound.owner_id,
+			senderId: event.sender_id,
+			heardAt: SoundboardServerClock.serverNow(),
+		});
+	}
 
 	if (LocalVoiceState.getSelfDeaf()) return;
 	if (ParticipantVolume.isLocalMuted(event.sender_id)) return;

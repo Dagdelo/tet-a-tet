@@ -25042,6 +25042,11 @@ msgstr "Brak skrótu"
 msgid "No shortcuts match that search."
 msgstr "Brak skrótów pasujących do wyszukiwania."
 
+#. Empty state of the sounds you heard modal when no sound has been played in the user's calls yet.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "No sounds heard yet."
+msgstr "No sounds heard yet."
+
 #: src/features/auth/components/pages/oauth_authorize_page/OAuthScopesStep.tsx
 msgid "No specific scopes requested."
 msgstr "Nie zażądano żadnych konkretnych zakresów autoryzacji."
@@ -27921,6 +27926,11 @@ msgstr "Szybkość odtwarzania"
 msgid "Playback speed: {formattedRate}"
 msgstr "Szybkość odtwarzania: {formattedRate}"
 
+#. Line under a sound in the sounds you heard modal. {name} is the person who played the sound in the call.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Played by {name}"
+msgstr "Played by {name}"
+
 #. Description shown when an animation setting overrides reduced motion.
 #: src/features/user/components/modals/tabs/accessibility_tab/AnimationTab.tsx
 msgid "Playing despite reduced motion."
@@ -30226,6 +30236,11 @@ msgstr "Zgłoś społeczność"
 msgid "Report a message"
 msgstr "Zgłoś wiadomość"
 
+#. Button in the soundboard picker that opens the list of sounds the user heard, so they can report one.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Report a sound you heard"
+msgstr "Report a sound you heard"
+
 #. Report flow target option. Selects reporting another user account or profile. Keep tone plain and neutral.
 #: src/features/moderation/components/report/OptionDescriptors.ts
 msgid "Report a user profile"
@@ -30261,6 +30276,11 @@ msgstr "Zgłoś profil"
 #: src/features/moderation/components/report/ReportStepComplete.tsx
 msgid "Report sent"
 msgstr "Zgłoszenie wysłane"
+
+#. Menu item on a sound in the soundboard picker that starts a report about the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Report sound"
+msgstr "Report sound"
 
 #. Button or menu action label in the moderation report step selection. Keep it concise. Keep the tone plain and specific.
 #: src/features/moderation/components/report/ReportStepSelection.tsx
@@ -34847,6 +34867,16 @@ msgstr "Sounds from other communities turned off"
 msgid "Sounds from other communities turned on"
 msgstr "Sounds from other communities turned on"
 
+#. Hint under the title of the sounds you heard modal. The list resets when the app is reopened.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sounds played in your calls since you opened the app show up here."
+msgstr "Sounds played in your calls since you opened the app show up here."
+
+#. Title of the modal that lists sounds played in the user's calls so they can report one.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sounds you heard"
+msgstr "Sounds you heard"
+
 #. Screen share resolution token in the stream info pill on the sharing tile, used when the person asked for the original source resolution and the app does not know the source size. Matches the Source option in the stream settings menu.
 #. Short label in the video tab for the native source resolution option. Keep it concise.
 #: src/features/user/components/modals/tabs/UserVideoTab.tsx
@@ -37076,6 +37106,11 @@ msgstr "Podany adres redirect_uri musi używać protokołu HTTP lub HTTPS."
 msgid "The queue is full."
 msgstr "The queue is full."
 
+#. Error toast when the report for a sound could not be started because of a temporary failure.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The report could not be started. Try again in a moment."
+msgstr "The report could not be started. Try again in a moment."
+
 #. Report flow: toast shown when the report questions changed while the reporter was answering them.
 #: src/features/moderation/components/report_flow/ReportFlowCopy.ts
 msgid "The report form changed. Please start again."
@@ -38402,6 +38437,11 @@ msgstr "This sound is being changed. Try again in a moment."
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This sound is blocked in this community."
 msgstr "This sound is blocked in this community."
+
+#. Error toast when the user tries to report a sound that was deleted or purged.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This sound is no longer available to report."
+msgstr "This sound is no longer available to report."
 
 #. Label above the community a sticker comes from in the sticker info card.
 #: src/features/expressions/components/ExpressionInfoCard.tsx
@@ -43571,6 +43611,11 @@ msgstr "Możesz ponownie poprosić o zwrot środków po {cooldownEndsOn}. Skonta
 msgid "You can remove the <0>{readMessageHistoryPermissionLabel}</0> permission from the <1>{EVERYONE_MENTION}</1> role in <2>{rolesSettingsPath}</2> and grant it to one or more trusted roles instead."
 msgstr "Możesz usunąć uprawnienie <0>{readMessageHistoryPermissionLabel}</0> z roli <1>{EVERYONE_MENTION}</1> w <2>{rolesSettingsPath}</2> i zamiast tego przyznać je jednej lub większej liczbie zaufanych ról."
 
+#. Error toast when the user tries to report a sound they never heard and that is not from one of their communities.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You can report a sound after hearing it in a call, or if it belongs to a community you're in."
+msgstr "You can report a sound after hearing it in a call, or if it belongs to a community you're in."
+
 #. Body of the dialog that asks before signing one saved account out of this device.
 #: src/features/app/components/dialogs/components/LogoutModal.tsx
 #: src/features/auth/components/accounts/AccountSwitcherModal.tsx
@@ -43717,6 +43762,11 @@ msgstr "Nie możesz odebrać tego uprawnienia, ponieważ spowodowałoby to odebr
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 msgid "You can't rename this emoji"
 msgstr "Nie możesz zmienić nazwy tego emoji"
+
+#. Error toast when the user tries to report a sound they uploaded themselves.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You can't report your own sound."
+msgstr "You can't report your own sound."
 
 #. Body of the friend-request error modal when the target is the current user.
 #. Error toast when sending a friend request fails because the target is the current user.

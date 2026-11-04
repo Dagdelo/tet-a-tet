@@ -6,6 +6,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 const mocks = vi.hoisted(() => ({
 	logs: [] as Array<{level: string; args: Array<unknown>}>,
 	createToast: vi.fn(),
+	recordHeard: vi.fn(),
 	getNickname: vi.fn((u: {username: string}) => `nick-${u.username}`),
 	fetchSoundboardMe: vi.fn(),
 	flag: {on: true},
@@ -19,6 +20,9 @@ const mocks = vi.hoisted(() => ({
 	prefs: {mutedSounds: new Set<string>()},
 }));
 
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardRecentlyHeard', () => ({
+	default: {record: mocks.recordHeard},
+}));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardUserState', () => ({
 	default: {applyMe: vi.fn(), setRefetch: vi.fn(), volume: 100},
 }));
@@ -180,6 +184,7 @@ describe('handleSoundboardSoundPlay', () => {
 		vi.setSystemTime(1_000_000);
 		mocks.logs.length = 0;
 		mocks.createToast.mockReset();
+		mocks.recordHeard.mockReset();
 		mocks.getNickname.mockClear();
 		mocks.fetchSoundboardMe.mockReset();
 		mocks.flag.on = true;
@@ -384,6 +389,38 @@ describe('handleSoundboardSoundPlay', () => {
 		withSample();
 		mocks.prefs.mutedSounds.add('900');
 		await handleSoundboardSoundPlay(makeEvent(), CTX);
+		expect(startedCount()).toBe(0);
+	});
+
+	it('records a fresh event from another user once', async () => {
+		withSample();
+		const event = makeEvent();
+		await handleSoundboardSoundPlay(event, CTX);
+		await handleSoundboardSoundPlay(event, CTX);
+		expect(mocks.recordHeard).toHaveBeenCalledTimes(1);
+		expect(mocks.recordHeard).toHaveBeenCalledWith({
+			soundId: '900',
+			name: 'Airhorn',
+			ownerKind: 'user',
+			ownerId: '100',
+			senderId: '100',
+			heardAt: Date.now(),
+		});
+	});
+
+	it('does not record a stale, malformed or own event', async () => {
+		withSample();
+		await handleSoundboardSoundPlay(makeEvent({}, 2100), CTX);
+		await handleSoundboardSoundPlay({...makeEvent(), sound: undefined}, CTX);
+		await handleSoundboardSoundPlay(makeEvent({sender_id: '200'}), CTX);
+		expect(mocks.recordHeard).not.toHaveBeenCalled();
+	});
+
+	it('records a locally muted sender without playing it', async () => {
+		withSample();
+		mocks.local.mutedUsers.add('100');
+		await handleSoundboardSoundPlay(makeEvent(), CTX);
+		expect(mocks.recordHeard).toHaveBeenCalledTimes(1);
 		expect(startedCount()).toBe(0);
 	});
 

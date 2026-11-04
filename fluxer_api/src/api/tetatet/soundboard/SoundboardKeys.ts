@@ -2,6 +2,8 @@
 import {SOUNDBOARD_TRENDING_WINDOW_BUCKETS} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 
 export const soundboardObjectKey = (hash: string) => `soundboard/objects/${hash}.wav`;
+export const soundboardReportEvidenceKey = (reportId: bigint, hash: string) =>
+	`reports/${reportId}/soundboard/${hash}.wav`;
 export const soundboardTombstoneKey = (soundId: string) => `soundboard/tombstones/${soundId}`;
 export const playKey = (senderId: string, playId: string) => `sb:play:${senderId}:${playId}`;
 export const quotaCountKey = (scope: string) => `{sb:q:${scope}}:n`;

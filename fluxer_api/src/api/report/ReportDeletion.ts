@@ -76,6 +76,13 @@ async function storedObjectKeys(storageService: IStorageService, report: IARSubm
 	for (const object of listed) {
 		keys.add(object.key);
 	}
+	const soundboardObjects = await storageService.listObjects({
+		bucket: Config.s3.buckets.reports,
+		prefix: `reports/${report.reportId}/soundboard/`,
+	});
+	for (const object of soundboardObjects) {
+		keys.add(object.key);
+	}
 	return keys;
 }
 

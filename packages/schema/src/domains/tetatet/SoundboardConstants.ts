@@ -53,6 +53,7 @@ export const SoundboardErrorCodes = {
 	SOUND_BLOCKED: 'SOUNDBOARD_SOUND_BLOCKED',
 	INVALID_PIN: 'SOUNDBOARD_INVALID_PIN',
 	STATE_BUSY: 'SOUNDBOARD_STATE_BUSY',
+	REPORT_NOT_ALLOWED: 'SOUNDBOARD_REPORT_NOT_ALLOWED',
 } as const;
 export type SoundboardErrorCode = (typeof SoundboardErrorCodes)[keyof typeof SoundboardErrorCodes];
 export type SoundboardInvalidAudioReason = 'size' | 'format' | 'duration' | 'decode';
@@ -91,3 +92,11 @@ export const SOUNDBOARD_REFERENCE_LOCK_TTL_SECONDS = 10;
 export const SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS = 691_200_000;
 export const SOUNDBOARD_DELETE_FAVORITE_CLEANUP_LIMIT = 50;
 export const SOUNDBOARD_REFERENCE_SCAN_PAGE_SIZE = 500;
+
+export const SOUNDBOARD_REPORT_PIN_DAYS = 30;
+export const SOUNDBOARD_REPORT_SCAN_PAGE_SIZE = 500;
+export const SOUNDBOARD_REPORT_WRITE_ATTEMPTS = 3;
+export const SOUNDBOARD_REPORT_UNLINKED_GRACE_MINUTES = 10;
+export const SOUNDBOARD_RECENTLY_HEARD_LIMIT = 20;
+export const SoundboardReportEvidenceStates = ['pending', 'copied', 'lost', 'cleared'] as const;
+export type SoundboardReportEvidenceState = (typeof SoundboardReportEvidenceStates)[number];

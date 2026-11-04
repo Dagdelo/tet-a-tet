@@ -26,8 +26,10 @@ import {
 	fetchGuildSounds,
 	fetchSoundboardMe,
 	fetchSoundboardPicker,
+	fetchSoundboardReportTarget,
 	postSoundboardPlay,
 	removeSoundboardFavorite,
+	reportSoundboardSound,
 	setSoundboardPins,
 	toSoundboardError,
 	unblockGuildSound,
@@ -181,6 +183,23 @@ describe('SoundboardApi user state and blocks', () => {
 		await fetchGuildSoundBlocks('5');
 		expect(http.get).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/blocks');
 		expect(SoundboardServerClock.hasSample()).toBe(true);
+	});
+
+	it('GET report-target sends channel_id only when given', async () => {
+		http.get.mockResolvedValue({body: {sound: {id: '7'}}});
+		await fetchSoundboardReportTarget('7');
+		expect(http.get).toHaveBeenLastCalledWith('/tetatet/soundboard/sounds/7/report-target', undefined);
+		await expect(fetchSoundboardReportTarget('7', '300')).resolves.toEqual({sound: {id: '7'}});
+		expect(http.get).toHaveBeenLastCalledWith('/tetatet/soundboard/sounds/7/report-target', {
+			query: {channel_id: '300'},
+		});
+	});
+
+	it('POST report sends the body to the sound report route', async () => {
+		http.post.mockResolvedValue({body: {report_id: '1', status: 'pending', reported_at: 'now'}});
+		const body = {revision_hash: 'h', locale: 'en', steps: [], channel_id: '300'} as never;
+		await expect(reportSoundboardSound('7', body)).resolves.toMatchObject({report_id: '1'});
+		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/sounds/7/report', {body});
 	});
 
 	it('PUT and DELETE block use the guild and sound path', async () => {

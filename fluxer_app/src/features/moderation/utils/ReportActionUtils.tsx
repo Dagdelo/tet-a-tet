@@ -2,6 +2,7 @@
 
 import type {Message} from '@app/features/messaging/models/MessagingMessage';
 import {type ReportFlowContext, ReportFlowModal} from '@app/features/moderation/components/report_flow/ReportFlowModal';
+import type {ReportFlowSubmitOverride} from '@app/features/tetatet/soundboard/report/ReportFlowSubmitOverride';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import type {User} from '@app/features/user/models/User';
@@ -22,6 +23,10 @@ export function openReportMessageModal(message: Message, options: {onFinish?: ()
 	openReportModal({type: 'message', message}, options.onFinish);
 }
 
-export function openReportUserProfileModal(params: {user: User; guildId?: string}): void {
-	openReportModal({type: 'user', user: params.user, guildId: params.guildId});
+export function openReportUserProfileModal(params: {
+	user: User;
+	guildId?: string;
+	submit?: ReportFlowSubmitOverride;
+}): void {
+	openReportModal({type: 'user', user: params.user, guildId: params.guildId, submit: params.submit});
 }

@@ -62,6 +62,10 @@ import {reportGate, showReportRestrictionDialog} from '@app/features/moderation/
 import {HttpError} from '@app/features/platform/types/EndpointError';
 import {failureCode, failureMessage} from '@app/features/platform/utils/ResponseInspection';
 import Relationships from '@app/features/relationship/state/Relationships';
+import {
+	type ReportFlowSubmitOverride,
+	selectReportFlowSubmit,
+} from '@app/features/tetatet/soundboard/report/ReportFlowSubmitOverride';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
@@ -79,7 +83,9 @@ import {observer} from 'mobx-react-lite';
 import type React from 'react';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 
-export type ReportFlowContext = {type: 'message'; message: Message} | {type: 'user'; user: User; guildId?: string};
+export type ReportFlowContext =
+	| {type: 'message'; message: Message}
+	| {type: 'user'; user: User; guildId?: string; submit?: ReportFlowSubmitOverride};
 
 interface ReportFlowSession {
 	flow: ReportFlowResponse;
@@ -294,7 +300,9 @@ export const ReportFlowModal: React.FC<ReportFlowModalProps> = observer(({contex
 		if (showReportRestrictionDialog()) return;
 		setSubmitting(true);
 		setSubmitNote(null);
-		const submission = submitReportFlow(toSubmissionTarget(context), session.flow, session.walk.steps);
+		const submission = selectReportFlowSubmit(context, (flow, steps) =>
+			submitReportFlow(toSubmissionTarget(context), flow, steps),
+		)(session.flow, session.walk.steps);
 		submissionRef.current = submission;
 		try {
 			await submission;

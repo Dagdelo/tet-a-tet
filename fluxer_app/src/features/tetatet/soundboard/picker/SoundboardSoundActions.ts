@@ -15,7 +15,8 @@ export type SoundMenuItem =
 	| 'mute'
 	| 'unmute'
 	| 'rename'
-	| 'delete';
+	| 'delete'
+	| 'report';
 
 export const PICKER_REFETCH_COALESCE_MS = 250;
 
@@ -47,6 +48,7 @@ export function soundMenuItems(input: {
 	) {
 		items.push('rename', 'delete');
 	}
+	if (input.entry.creator_id !== input.currentUserId) items.push('report');
 	return items;
 }
 

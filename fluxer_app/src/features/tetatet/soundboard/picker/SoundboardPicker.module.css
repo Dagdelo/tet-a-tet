@@ -189,3 +189,57 @@
 	color: var(--text-primary);
 	cursor: pointer;
 }
+
+.footer {
+	display: flex;
+	justify-content: center;
+	padding-top: 0.25rem;
+	border-top: 0.0625rem solid var(--background-modifier-accent);
+}
+
+.footerAction {
+	padding: 0.25rem 0.5rem;
+	border: 0;
+	background: transparent;
+	color: var(--text-link);
+	font-size: 0.8125rem;
+	cursor: pointer;
+}
+
+.footerAction:hover {
+	text-decoration: underline;
+}
+
+.heardBody {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	padding: 0.5rem 0.25rem 0.25rem;
+}
+
+.heardRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+}
+
+.heardText {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.heardName {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.875rem;
+	font-weight: 600;
+	color: var(--text-primary);
+}
+
+.heardSender {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+}

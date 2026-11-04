@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {BatchBuilder, deleteOneOrMany, fetchMany, fetchOne, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {
+	BatchBuilder,
+	deleteOneOrMany,
+	executeConditional,
+	fetchMany,
+	fetchOne,
+	upsertOne,
+} from '@app/api/database/CassandraQueryExecution';
 import {
 	TetatetSound,
 	TetatetSoundByOwner,
 	type TetatetSoundByOwnerRow,
+	TetatetSoundboardAccountSettle,
+	type TetatetSoundboardAccountSettleRow,
 	TetatetSoundObjectRef,
 	type TetatetSoundObjectRefRow,
 	TetatetSoundRetention,
@@ -18,7 +27,42 @@ const ownerQuery = TetatetSoundByOwner.select({
 });
 const refsQuery = TetatetSoundObjectRef.select({where: TetatetSoundObjectRef.where.eq('hash')});
 const retentionQuery = TetatetSoundRetention.select({where: TetatetSoundRetention.where.eq('day')});
+const settleOneQuery = TetatetSoundboardAccountSettle.select({
+	where: [TetatetSoundboardAccountSettle.where.eq('bucket'), TetatetSoundboardAccountSettle.where.eq('user_id')],
+	limit: 1,
+});
 export class SoundboardRepository {
+	async upsertAccountSettle(row: TetatetSoundboardAccountSettleRow): Promise<void> {
+		await executeConditional(TetatetSoundboardAccountSettle.insertIfNotExists(row));
+	}
+	listAccountSettles(limit: number, afterUserId: bigint | null): Promise<Array<TetatetSoundboardAccountSettleRow>> {
+		const bucket = TetatetSoundboardAccountSettle.where.eq('bucket');
+		return fetchMany(
+			afterUserId === null
+				? TetatetSoundboardAccountSettle.select({where: bucket, limit}).bind({bucket: 'open'})
+				: TetatetSoundboardAccountSettle.select({
+						where: [bucket, TetatetSoundboardAccountSettle.where.gt('user_id')],
+						limit,
+					}).bind({bucket: 'open', user_id: afterUserId}),
+		);
+	}
+	async recordAccountSettleFailure(userId: bigint, message: string): Promise<void> {
+		const row = await fetchOne<TetatetSoundboardAccountSettleRow>(
+			settleOneQuery.bind({bucket: 'open', user_id: userId}),
+		);
+		if (row)
+			await upsertOne(
+				TetatetSoundboardAccountSettle.upsertAll({
+					...row,
+					attempts: row.attempts + 1,
+					last_error: message,
+					updated_at: new Date(),
+				}),
+			);
+	}
+	async deleteAccountSettle(userId: bigint): Promise<void> {
+		await deleteOneOrMany(TetatetSoundboardAccountSettle.deleteByPk({bucket: 'open', user_id: userId}));
+	}
 	getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
 		return fetchOne(soundQuery.bind({sound_id: soundId}));
 	}

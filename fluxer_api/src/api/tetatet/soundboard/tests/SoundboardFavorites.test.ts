@@ -7,6 +7,7 @@ import {
 	setupTestGuildWithMembers,
 } from '@app/api/guild/tests/GuildTestUtils';
 import {getGatewayService, setInjectedWorkerService} from '@app/api/middleware/ServiceRegistry';
+import {getUserRepository} from '@app/api/middleware/ServiceSingletons';
 import {createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {sharedTestLogger} from '@app/api/test/mocks/NoopLogger';
 import {RecordingWorkerService} from '@app/api/test/RecordingWorkerService';
@@ -17,7 +18,7 @@ import {SoundboardReferenceRepository} from '../SoundboardReferenceRepository';
 import {SoundboardRepository} from '../SoundboardRepository';
 import {registerSoundboardRoutes} from '../SoundboardRoutes';
 import {verifySoundboardUrl} from '../SoundboardUrlSigner';
-import {pruneUserReferences} from '../SoundboardUserStateService';
+import {pruneUserReferences, publishUserState} from '../SoundboardUserStateService';
 import {setupSoundboardGuild, uploadGuildSound} from '../testing/SoundboardGuildFixtures';
 import {installSoundboardTestServices, resetSoundboardTestServices} from '../testing/SoundboardTestServices';
 
@@ -343,6 +344,28 @@ describe('soundboard favorites and settings', () => {
 				expect.objectContaining({user_id: plain.userId, step: 'publish'}),
 				'soundboard user state publish failed',
 			);
+		} finally {
+			setInjectedWorkerService(undefined);
+			await harness.shutdown();
+		}
+	});
+	it('queues a retry when the publish fence read fails but not when the account is closed', async () => {
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			await installSoundboardTestServices(harness);
+			const {plain} = await setupSoundboardGuild(harness);
+			const worker = new RecordingWorkerService();
+			setInjectedWorkerService(worker);
+			const dispatch = vi.spyOn(getGatewayService(), 'dispatchPresence');
+			const find = vi.spyOn(getUserRepository(), 'findUnique').mockRejectedValueOnce(new Error('offline'));
+			expect(await publishUserState(BigInt(plain.userId))).toBeNull();
+			expect(dispatch).not.toHaveBeenCalled();
+			expect(worker.byTask('tetatetPublishSoundboardUserState')).toEqual([
+				{taskType: 'tetatetPublishSoundboardUserState', payload: {user_id: plain.userId}, options: {skipLedger: true}},
+			]);
+			find.mockResolvedValueOnce(null);
+			expect(await publishUserState(BigInt(plain.userId))).toBeNull();
+			expect(worker.byTask('tetatetPublishSoundboardUserState')).toHaveLength(1);
 		} finally {
 			setInjectedWorkerService(undefined);
 			await harness.shutdown();

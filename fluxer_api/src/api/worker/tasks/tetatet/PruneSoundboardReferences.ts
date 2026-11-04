@@ -1,22 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {createGuildID} from '@app/api/BrandedTypes';
+import {createGuildID, createReportID, createUserID} from '@app/api/BrandedTypes';
+import {Config} from '@app/api/Config';
 import {Logger} from '@app/api/Logger';
-import {blockLockKey} from '@app/api/tetatet/soundboard/SoundboardKeys';
+import {getReportRepository, getStorageService} from '@app/api/middleware/ServiceSingletons';
+import {forEachStoredReport} from '@app/api/report/ReportDeletion';
+import {type IARSubmission, ReportType} from '@app/api/report/ReportModels';
+import {blockLockKey, soundboardReportEvidenceKey} from '@app/api/tetatet/soundboard/SoundboardKeys';
 import {SoundboardReferenceRepository} from '@app/api/tetatet/soundboard/SoundboardReferenceRepository';
+import {SoundboardReportRepository} from '@app/api/tetatet/soundboard/SoundboardReportRepository';
+import {copySoundReportEvidence, writeSoundReportNote} from '@app/api/tetatet/soundboard/SoundboardReportService';
 import {SoundboardRepository} from '@app/api/tetatet/soundboard/SoundboardRepository';
 import {getSoundboardDeps} from '@app/api/tetatet/soundboard/SoundboardServices';
+import type {TetatetSoundReportRow} from '@app/api/tetatet/soundboard/SoundboardTables';
 import {pruneUserReferences} from '@app/api/tetatet/soundboard/SoundboardUserStateService';
 import {getWorkerDependencies} from '@app/api/worker/WorkerContext';
-import {SOUNDBOARD_REFERENCE_LOCK_TTL_SECONDS} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
+import {
+	SOUNDBOARD_REFERENCE_LOCK_TTL_SECONDS,
+	SOUNDBOARD_REPORT_UNLINKED_GRACE_MINUTES,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
 
-export async function runPruneSoundboardReferences(_now = new Date()): Promise<void> {
+export async function runPruneSoundboardReferences(now = new Date()): Promise<void> {
 	const {guildRepository} = getWorkerDependencies();
 	const {kv} = getSoundboardDeps();
 	const refs = new SoundboardReferenceRepository();
 	const sounds = new SoundboardRepository();
-	const counts = {users: 0, favoritesRemoved: 0, pinsCleared: 0, guilds: 0, blocksRemoved: 0, skipped: 0, errors: 0};
+	const counts = {
+		users: 0,
+		favoritesRemoved: 0,
+		pinsCleared: 0,
+		guilds: 0,
+		blocksRemoved: 0,
+		skipped: 0,
+		errors: 0,
+		reportRowsLinked: 0,
+		reportRowsRemoved: 0,
+		notesWritten: 0,
+		evidenceCopied: 0,
+		evidencePending: 0,
+		evidenceLost: 0,
+		evidenceCleared: 0,
+		reportRowErrors: 0,
+	};
 	for (const userId of await refs.listReferenceUserIds()) {
 		try {
 			counts.users++;
@@ -54,6 +80,143 @@ export async function runPruneSoundboardReferences(_now = new Date()): Promise<v
 			counts.errors++;
 			Logger.error({err, guild_id: String(guildId)}, 'Soundboard block prune failed');
 		}
+	}
+	const reports = new SoundboardReportRepository();
+	const upstream = getReportRepository();
+	const storage = getStorageService();
+	const grace = SOUNDBOARD_REPORT_UNLINKED_GRACE_MINUTES * 60_000;
+	const linkedIds = new Set<bigint>();
+	const unlinked: Array<{row: TetatetSoundReportRow; candidates: Array<bigint>; needsScan: boolean}> = [];
+	const matches = (row: TetatetSoundReportRow, report: IARSubmission) =>
+		report.reportType === ReportType.USER &&
+		report.reporterId === row.reporter_id &&
+		report.reportedUserId === row.reported_user_id &&
+		report.reportedAt.getTime() >= row.created_at.getTime() &&
+		report.reportedAt.getTime() <= row.created_at.getTime() + grace;
+	const remove = async (row: TetatetSoundReportRow) => {
+		if (row.report_id !== null)
+			await storage.deleteObject(Config.s3.buckets.reports, soundboardReportEvidenceKey(row.report_id, row.hash));
+		await sounds.deleteObjectRef(row.hash, row.pin_id);
+		await reports.deleteReportRow(row.pin_id);
+		counts.reportRowsRemoved++;
+	};
+	const process = async (row: TetatetSoundReportRow & {report_id: bigint}) => {
+		if (!(await upstream.getReport(createReportID(row.report_id)))) {
+			await remove(row);
+			return;
+		}
+		if (!row.note_written) {
+			await writeSoundReportNote(row, now);
+			counts.notesWritten++;
+		}
+		if (row.evidence_state === 'pending') {
+			if (now.getTime() >= row.pin_until.getTime()) {
+				await reports.setEvidenceState(row.pin_id, 'lost', now);
+				await sounds.deleteObjectRef(row.hash, row.pin_id);
+				Logger.error(
+					{report_id: String(row.report_id), sound_id: String(row.sound_id), reason: 'pin_expired'},
+					'Sound report pin expired',
+				);
+				counts.evidenceLost++;
+			} else {
+				const result = await copySoundReportEvidence(row, now);
+				if (result === 'report_gone') await remove(row);
+				else if (result === 'copied') counts.evidenceCopied++;
+				else if (result === 'lost') counts.evidenceLost++;
+				else counts.evidencePending++;
+			}
+		} else {
+			if (
+				row.evidence_state === 'copied' &&
+				!(await storage.getObjectMetadata(
+					Config.s3.buckets.reports,
+					soundboardReportEvidenceKey(row.report_id, row.hash),
+				))
+			) {
+				await reports.setEvidenceState(row.pin_id, 'cleared', now);
+				counts.evidenceCleared++;
+			}
+			await sounds.deleteObjectRef(row.hash, row.pin_id);
+		}
+	};
+	const isolated = async (row: TetatetSoundReportRow, fn: () => Promise<void>) => {
+		try {
+			await fn();
+		} catch (err) {
+			counts.reportRowErrors++;
+			Logger.error(
+				{err, pin_id: String(row.pin_id), report_id: row.report_id === null ? null : String(row.report_id)},
+				'Sound report prune failed',
+			);
+		}
+	};
+	let pageState: string | null = null;
+	do {
+		const page = await reports.listReportRowsPage(pageState);
+		pageState = page.pageState;
+		for (const row of page.rows) {
+			if (row.report_id !== null) {
+				linkedIds.add(row.report_id);
+				await isolated(row, () => process({...row, report_id: row.report_id!}));
+			} else if (now.getTime() - row.created_at.getTime() >= grace) {
+				await isolated(row, async () => {
+					const reservation = await reports.getUserReportReservation(
+						createUserID(row.reporter_id),
+						createUserID(row.reported_user_id),
+					);
+					let candidate: IARSubmission | null = null;
+					if (
+						reservation &&
+						reservation.reported_at.getTime() >= row.created_at.getTime() &&
+						reservation.reported_at.getTime() <= row.created_at.getTime() + grace
+					)
+						candidate = await upstream.getReport(createReportID(reservation.report_id));
+					const candidates = candidate && matches(row, candidate) ? [candidate.reportId] : [];
+					unlinked.push({row, candidates, needsScan: candidates.length === 0});
+				});
+			}
+		}
+	} while (pageState !== null);
+	const unresolved = unlinked.filter((item) => item.needsScan || item.candidates.some((id) => linkedIds.has(id)));
+	if (unresolved.length) {
+		try {
+			for (const item of unresolved) item.candidates = [];
+			await forEachStoredReport(upstream, (report) => {
+				if (!linkedIds.has(report.reportId))
+					for (const item of unresolved) if (matches(item.row, report)) item.candidates.push(report.reportId);
+			});
+		} catch (err) {
+			counts.reportRowErrors++;
+			Logger.error({err}, 'Sound report scan failed');
+			// A reservation match may also be a candidate for an unresolved row.
+			// Leave both for a complete scan so a failed scan cannot hide ambiguity.
+			unlinked.length = 0;
+		}
+	}
+	for (const item of unlinked) {
+		await isolated(item.row, async () => {
+			const candidates = item.candidates.filter((id) => !linkedIds.has(id));
+			const shared = candidates.some((id) => unlinked.some((other) => other !== item && other.candidates.includes(id)));
+			if (candidates.length !== 1 || shared) {
+				Logger.error(
+					{
+						pin_id: String(item.row.pin_id),
+						sound_id: String(item.row.sound_id),
+						reporter_id: String(item.row.reporter_id),
+						reported_user_id: String(item.row.reported_user_id),
+						reason: candidates.length > 1 || shared ? 'ambiguous' : 'unlinked',
+						report_ids: candidates.map(String),
+					},
+					'Unlinked sound report removed',
+				);
+				await remove(item.row);
+				return;
+			}
+			const reportId = candidates[0]!;
+			await reports.linkReport(item.row.pin_id, reportId, now);
+			counts.reportRowsLinked++;
+			await process({...item.row, report_id: reportId});
+		});
 	}
 	Logger.info(counts, 'Pruned soundboard references');
 }

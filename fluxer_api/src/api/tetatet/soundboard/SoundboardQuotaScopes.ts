@@ -26,13 +26,16 @@ export async function reserveQuotaSlot({
 	limit,
 	reservationId,
 	nowMs,
+	fence,
 }: {
 	scope: string;
 	limit: number;
 	reservationId: string;
 	nowMs: number;
+	fence?: {assertFresh(): void};
 }): Promise<'reserved' | 'full'> {
 	const {kv} = getSoundboardDeps();
+	fence?.assertFresh();
 	let result = await kv.reserveQuota(scope, limit, reservationId, nowMs);
 	if (result === 'missing') {
 		let locked = false;
@@ -41,6 +44,7 @@ export async function reserveQuotaSlot({
 				if ((await kv.getQuota(scope)) === null) {
 					const count = await countLiveForQuotaScope(scope);
 					if (count === null) throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+					fence?.assertFresh();
 					await kv.seedQuota(scope, count);
 				}
 			});
@@ -51,6 +55,7 @@ export async function reserveQuotaSlot({
 			if (i < 49) await new Promise((resolve) => setTimeout(resolve, 20));
 		}
 		if (!locked) throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+		fence?.assertFresh();
 		result = await kv.reserveQuota(scope, limit, reservationId, nowMs);
 	}
 	if (result !== 'reserved' && result !== 'full') throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);

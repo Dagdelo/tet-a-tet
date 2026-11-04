@@ -6,6 +6,7 @@ import {SoundboardGuildController} from './SoundboardGuildController';
 import {SoundboardLibraryController} from './SoundboardLibraryController';
 import {SoundboardPlayController} from './SoundboardPlayController';
 import {SoundboardPolicyController} from './SoundboardPolicyController';
+import {SoundboardReportController} from './SoundboardReportController';
 import {SoundboardUserStateController} from './SoundboardUserStateController';
 export function registerSoundboardRoutes(app: HonoApp): void {
 	SoundboardBlockController(app);
@@ -13,5 +14,6 @@ export function registerSoundboardRoutes(app: HonoApp): void {
 	SoundboardLibraryController(app);
 	SoundboardPlayController(app);
 	SoundboardPolicyController(app);
+	SoundboardReportController(app);
 	SoundboardUserStateController(app);
 }

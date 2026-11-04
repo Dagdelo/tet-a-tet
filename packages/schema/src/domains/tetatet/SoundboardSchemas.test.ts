@@ -7,6 +7,7 @@ import {
 	SOUNDBOARD_MAX_BASE64_CHARS,
 	SOUNDBOARD_POLICY_DEFAULTS,
 	SoundboardErrorCodes,
+	SoundboardReportEvidenceStates,
 } from './SoundboardConstants';
 import {
 	type SoundboardBlockParams,
@@ -21,6 +22,9 @@ import {
 	SoundboardPlayRequest,
 	SoundboardPolicy,
 	SoundboardPolicyUpdateRequest,
+	SoundboardReportRequest,
+	SoundboardReportTarget,
+	SoundboardReportTargetQuery,
 	SoundboardSettingsUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundPlayEvent,
@@ -29,6 +33,44 @@ import {
 } from './SoundboardSchemas';
 
 describe('soundboard contracts', () => {
+	it('validates report requests and targets', () => {
+		const steps = [
+			{screen_id: 'profile_intro'},
+			{screen_id: 'profile_parts', item_ids: ['name']},
+			{screen_id: 'root_user', option_id: 'spam'},
+			{screen_id: 'spam_profile', option_id: 'spam_profile'},
+		];
+		const request = {revision_hash: 'revision', steps};
+		expect(SoundboardReportRequest.parse(request)).toEqual(request);
+		expect(SoundboardReportRequest.parse({...request, channel_id: '123'})).toEqual({...request, channel_id: '123'});
+		for (const invalid of [
+			{...request, steps: []},
+			{...request, steps: Array(17).fill(steps[0])},
+			{steps},
+			{...request, channel_id: 'invalid'},
+		]) {
+			expect(SoundboardReportRequest.safeParse(invalid).success).toBe(false);
+		}
+		expect(SoundboardReportTargetQuery.parse({})).toEqual({});
+		expect(SoundboardReportTargetQuery.parse({channel_id: '123'})).toEqual({channel_id: '123'});
+		const target = {
+			sound: {id: '123', name: 'Hello', owner_kind: 'guild', owner_id: '456', deleted: true},
+			reported_user: {
+				id: '789',
+				username: 'user',
+				discriminator: '0001',
+				global_name: null,
+				avatar: null,
+				avatar_color: null,
+				flags: 0,
+			},
+		};
+		expect(SoundboardReportTarget.parse(target)).toEqual(target);
+	});
+
+	it('preserves report evidence states', () => {
+		expect(SoundboardReportEvidenceStates).toEqual(['pending', 'copied', 'lost', 'cleared']);
+	});
 	it('validates pin slots and unique sound IDs', () => {
 		const ref = {kind: 'personal', id: '1300000000000000001'};
 		expect(SoundboardPinsUpdateRequest.safeParse({slots: []}).success).toBe(true);
@@ -155,6 +197,7 @@ describe('soundboard contracts', () => {
 			SOUND_BLOCKED: 'SOUNDBOARD_SOUND_BLOCKED',
 			INVALID_PIN: 'SOUNDBOARD_INVALID_PIN',
 			STATE_BUSY: 'SOUNDBOARD_STATE_BUSY',
+			REPORT_NOT_ALLOWED: 'SOUNDBOARD_REPORT_NOT_ALLOWED',
 		});
 	});
 

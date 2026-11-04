@@ -5,6 +5,7 @@ import Redis from 'ioredis';
 import {afterAll, beforeEach, describe, expect, it} from 'vitest';
 import {
 	externalByKey,
+	heardKey,
 	quotaReleaseKey,
 	trendingAggregateKey,
 	trendingBucketKey,
@@ -32,6 +33,9 @@ const url = process.env.SOUNDBOARD_TEST_VALKEY_URL;
 	runSoundboardKvStoreContract(async () => new RedisSoundboardKvStore(client!), {injectedExpiry: false});
 	it('sets TTLs, caches empty windows, removes old senders and resets epochs', async () => {
 		const s = new RedisSoundboardKvStore(client!);
+		await s.writeReceipts(['u'], 's');
+		expect(await cleanup!.ttl(heardKey('u', 's'))).toBeGreaterThan(2591990);
+		expect(await cleanup!.ttl(heardKey('u', 's'))).toBeLessThanOrEqual(2592000);
 		await s.recordTrendingPlay('ttl', '1', 1000);
 		for (const key of [trendingBucketKey('ttl', 0), trendingLastKey('ttl')]) {
 			const ttl = await cleanup!.pttl(key);

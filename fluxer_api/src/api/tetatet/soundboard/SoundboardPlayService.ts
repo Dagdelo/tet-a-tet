@@ -30,6 +30,8 @@ import type {TetatetSoundRow} from './SoundboardTables';
 import {trendingScopeForPlay} from './SoundboardTrending';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
 
+export const PLAY_ISSUE_DEADLINE_MS = 5000;
+
 async function recordPlayStats({
 	sound,
 	senderId,
@@ -120,6 +122,7 @@ export async function play({
 				roster.sender === 'deafened' ? SoundboardErrorCodes.DEAFENED : SoundboardErrorCodes.NOT_IN_CALL,
 				403,
 			);
+		const readAt = now();
 		const sound = await new SoundboardRepository().getSound(soundId);
 		const policy = channel.guildId !== null ? await getSoundboardPolicyRepository().getPolicy(channel.guildId) : null;
 		const playability = evaluateSoundPlayability({
@@ -161,6 +164,7 @@ export async function play({
 				windowAt,
 			);
 		const issued = now();
+		if (issued - readAt > PLAY_ISSUE_DEADLINE_MS) throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
 		const urls = new Map(
 			roster.recipients.map((id) => [
 				id,

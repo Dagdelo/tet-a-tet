@@ -94,7 +94,11 @@ export function toUserState(
 		),
 	};
 }
-export async function publishUserStateOrThrow(userId: bigint): Promise<SoundboardUserState> {
+export async function publishUserStateOrThrow(
+	userId: bigint,
+	fence: {assertFresh(): void},
+): Promise<SoundboardUserState> {
+	fence.assertFresh();
 	await getSoundboardDeps().kv.bumpUserRevision(String(userId), randomUUID());
 	const state = toUserState(await loadUserState(userId), {});
 	await getGatewayService().dispatchPresence({
@@ -105,8 +109,25 @@ export async function publishUserStateOrThrow(userId: bigint): Promise<Soundboar
 	return state;
 }
 export async function publishUserState(userId: bigint): Promise<SoundboardUserState | null> {
+	const {openAccountWriteFence, settleIfAccountClosed} = await import('./SoundboardAccountDeletion');
+	let fence: Awaited<ReturnType<typeof openAccountWriteFence>> | null = null;
+	let fenceError: unknown = null;
 	try {
-		return await publishUserStateOrThrow(userId);
+		fence = await openAccountWriteFence(userId);
+	} catch (error) {
+		if (error instanceof SoundboardError && error.code === SoundboardErrorCodes.DISABLED) {
+			try {
+				await settleIfAccountClosed(userId);
+			} catch (settleError) {
+				Logger.error({error: settleError, user_id: String(userId)}, 'soundboard user state settle failed');
+			}
+			return null;
+		}
+		fenceError = error;
+	}
+	try {
+		if (fence === null) throw fenceError;
+		return await publishUserStateOrThrow(userId, fence);
 	} catch (error) {
 		Logger.error({error, user_id: String(userId), step: 'publish'}, 'soundboard user state publish failed');
 		try {
@@ -119,6 +140,12 @@ export async function publishUserState(userId: bigint): Promise<SoundboardUserSt
 			Logger.error({error: queueError, user_id: String(userId), step: 'queue'}, 'soundboard user state not delivered');
 		}
 		return null;
+	} finally {
+		try {
+			await settleIfAccountClosed(userId);
+		} catch (error) {
+			Logger.error({error, user_id: String(userId)}, 'soundboard user state settle failed');
+		}
 	}
 }
 const result = async (id: bigint) => (await publishUserState(id)) ?? toUserState(await loadUserState(id), {});
@@ -137,6 +164,8 @@ export async function addFavorite({
 	soundId: bigint;
 }): Promise<SoundboardUserState> {
 	await check(user, ipKey);
+	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
+	const fence = await openAccountWriteFence(user.id);
 	const sound = await sounds.getSound(soundId);
 	if (
 		sound?.state !== 'live' ||
@@ -156,11 +185,13 @@ export async function addFavorite({
 					limit: SOUNDBOARD_MAX_FAVORITES,
 					reservationId: reservation,
 					nowMs: getSoundboardDeps().now(),
+					fence,
 				})) === 'full'
 			)
 				return 'full' as const;
 			let inserted = false;
 			try {
+				fence.assertFresh();
 				await refs.insertFavorite({
 					user_id: user.id,
 					sound_id: soundId,
@@ -169,8 +200,10 @@ export async function addFavorite({
 				});
 				inserted = true;
 			} finally {
-				if (inserted) await kv.commitQuota(scope, reservation);
-				else await kv.releaseQuota(scope, reservation);
+				if (fence.isFresh()) {
+					if (inserted) await kv.commitQuota(scope, reservation);
+					else await kv.releaseQuota(scope, reservation);
+				}
 			}
 			return 'added' as const;
 		});
@@ -193,9 +226,13 @@ export async function removeFavorite({
 	soundId: bigint;
 }): Promise<SoundboardUserState> {
 	await check(user, ipKey);
+	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
+	const fence = await openAccountWriteFence(user.id);
 	const removed = await lock(favKey(user.id, soundId), async () => {
 		if (!(await refs.getFavorite(user.id, soundId))) return false;
+		fence.assertFresh();
 		await refs.deleteFavorite(user.id, soundId);
+		fence.assertFresh();
 		await getSoundboardDeps().kv.releaseQuota(favoritesQuotaScope(user.id), null);
 		return true;
 	});
@@ -204,7 +241,10 @@ export async function removeFavorite({
 		await lock(pinKey(user.id), async () => {
 			const {pins} = await refs.getUserSettings(user.id);
 			const next = pins.map((p) => (p?.kind === 'favorite' && p.id === String(soundId) ? null : p));
-			if (next.some((p, i) => p !== pins[i])) await refs.patchPins(user.id, next, new Date(getSoundboardDeps().now()));
+			if (next.some((p, i) => p !== pins[i])) {
+				fence.assertFresh();
+				await refs.patchPins(user.id, next, new Date(getSoundboardDeps().now()));
+			}
 		});
 	} catch (error) {
 		if (!(error instanceof SoundboardError && error.code === SoundboardErrorCodes.STATE_BUSY)) throw error;
@@ -221,6 +261,8 @@ export async function setPins({
 	slots: Array<SoundboardSoundRef | null>;
 }): Promise<SoundboardUserState> {
 	await check(user, ipKey);
+	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
+	const fence = await openAccountWriteFence(user.id);
 	await lock(pinKey(user.id), async () => {
 		const [favorites, guilds, settings] = await Promise.all([
 			refs.listFavorites(user.id),
@@ -246,6 +288,7 @@ export async function setPins({
 			else valid = own || guild;
 			if (!valid) throw new SoundboardError(SoundboardErrorCodes.INVALID_PIN, 400, {index});
 		}
+		fence.assertFresh();
 		await refs.patchPins(user.id, slots, new Date(getSoundboardDeps().now()));
 	});
 	return result(user.id);
@@ -260,6 +303,9 @@ export async function updateSettings({
 	volume: number;
 }): Promise<SoundboardUserState> {
 	await check(user, ipKey);
+	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
+	const fence = await openAccountWriteFence(user.id);
+	fence.assertFresh();
 	await refs.patchVolume(user.id, volume, new Date(getSoundboardDeps().now()));
 	return result(user.id);
 }

@@ -114,6 +114,15 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	async releasePlay(senderId: string, playId: string) {
 		this.plays.delete(`${senderId}:${playId}`);
 	}
+	dropQuotaScopeGap: (() => Promise<void>) | null = null;
+	async dropQuotaScope(scope: string) {
+		this.scopes.delete(scope);
+		await this.dropQuotaScopeGap?.();
+		this.quotas.delete(scope);
+	}
+	async dropUserRevision(userId: string) {
+		this.revisions.delete(userId);
+	}
 	async seedQuota(scope: string, count: number) {
 		this.scopes.add(scope);
 		const quota = this.quotas.get(scope);
@@ -250,11 +259,18 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	async writeReceipts(userIds: Array<string>, soundId: string) {
 		for (const id of userIds) this.receipts.set(`${id}:${soundId}`, this.now() + 2592000000);
 	}
+	async hasReceipt(userId: string, soundId: string) {
+		return (this.receipts.get(`${userId}:${soundId}`) ?? 0) > this.now();
+	}
 	async getRetentionDone() {
 		return this.retention;
 	}
 	async setRetentionDone(day: string) {
 		this.retention = day;
+	}
+	async rewindRetentionDone(day: string) {
+		if (this.retention && this.retention >= day)
+			this.retention = new Date(Date.parse(`${day}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
 	}
 	async markDeleting(soundId: string, nowMs: number) {
 		this.deleting.set(soundId, nowMs);

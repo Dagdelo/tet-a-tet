@@ -2,6 +2,7 @@
 
 import {http} from '@app/features/platform/transport/RestTransport';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
+import type {ReportResponse} from '@fluxer/schema/src/domains/report/ReportSchemas';
 import type {
 	SoundboardBlocksResponse,
 	SoundboardGuildSoundListResponse,
@@ -12,6 +13,8 @@ import type {
 	SoundboardPlayResponse,
 	SoundboardPolicy,
 	SoundboardPolicyUpdateRequest,
+	SoundboardReportRequest,
+	SoundboardReportTarget,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundEntry,
 	SoundboardSoundRef,
@@ -151,4 +154,21 @@ export async function blockGuildSound(guildId: string, soundId: string): Promise
 
 export async function unblockGuildSound(guildId: string, soundId: string): Promise<void> {
 	await http.delete(`${guildPath(guildId)}/blocks/${soundId}`);
+}
+
+export async function fetchSoundboardReportTarget(
+	soundId: string,
+	channelId?: string,
+): Promise<SoundboardReportTarget> {
+	const path = `/tetatet/soundboard/sounds/${soundId}/report-target`;
+	const response = await http.get<SoundboardReportTarget>(
+		path,
+		channelId ? {query: {channel_id: channelId}} : undefined,
+	);
+	return response.body;
+}
+
+export async function reportSoundboardSound(soundId: string, body: SoundboardReportRequest): Promise<ReportResponse> {
+	const response = await http.post<ReportResponse>(`/tetatet/soundboard/sounds/${soundId}/report`, {body});
+	return response.body;
 }

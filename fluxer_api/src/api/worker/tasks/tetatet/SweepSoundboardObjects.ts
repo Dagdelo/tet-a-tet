@@ -2,6 +2,7 @@
 
 import {Config} from '@app/api/Config';
 import {Logger} from '@app/api/Logger';
+import {runAccountSettlePass} from '@app/api/tetatet/soundboard/SoundboardAccountDeletion';
 import {
 	objectLockKey,
 	soundboardObjectKey,
@@ -14,6 +15,7 @@ import {
 	finishDelete,
 	quotaScopesForSound,
 	releaseSoundQuotas,
+	repairDeletedSound,
 } from '@app/api/tetatet/soundboard/SoundboardSoundService';
 import type {TetatetSoundObjectRefRow} from '@app/api/tetatet/soundboard/SoundboardTables';
 import {getWorkerDependencies} from '@app/api/worker/WorkerContext';
@@ -58,7 +60,24 @@ export async function runSweepSoundboardObjects(
 	const repo = new SoundboardRepository();
 	const bucket = Config.s3.buckets.cdn;
 	const time = now.getTime();
-	const counts = {deletions: 0, retained: 0, orphans: 0, errors: 0};
+	const counts = {
+		deletions: 0,
+		retained: 0,
+		orphans: 0,
+		errors: 0,
+		accountsSettled: 0,
+		accountsPending: 0,
+		accountSettleErrors: 0,
+	};
+	try {
+		const result = await runAccountSettlePass(now);
+		counts.accountsSettled = result.settled;
+		counts.accountsPending = result.pending;
+		counts.accountSettleErrors = result.errors;
+	} catch (error) {
+		counts.accountSettleErrors++;
+		Logger.error({error}, 'Soundboard account settle pass failed');
+	}
 	for (const id of await kv.listDeletingBefore(time - 600_000)) {
 		try {
 			const result = await kv.withLock(soundLockKey(id), 30, async () => {
@@ -66,25 +85,7 @@ export async function runSweepSoundboardObjects(
 				if (!sound || sound.state === 'live') {
 					await kv.clearDeleting(id);
 				} else if (sound.state === 'deleted') {
-					if (!sound.retain_until) throw new Error('Deleted sound has no retention deadline');
-					await repo.upsertObjectRef({
-						hash: sound.hash,
-						sound_id: sound.sound_id,
-						retain_until: sound.retain_until,
-						pending_since: null,
-					});
-					await repo.upsertRetention({
-						day: sound.retain_until.toISOString().slice(0, 10),
-						sound_id: sound.sound_id,
-						hash: sound.hash,
-						retain_until: sound.retain_until,
-					});
-					const day = sound.retain_until.toISOString().slice(0, 10);
-					const marker = await kv.getRetentionDone();
-					if (marker && marker >= day) {
-						await kv.setRetentionDone(new Date(Date.parse(`${day}T00:00:00Z`) - DAY).toISOString().slice(0, 10));
-					}
-					await kv.clearDeleting(id);
+					await repairDeletedSound(sound);
 				} else if (sound.state === 'deleting') {
 					await releaseSoundQuotas(sound);
 					await finishDelete(sound.sound_id);

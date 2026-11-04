@@ -240,6 +240,7 @@ describe('soundboard reference prune', () => {
 				created_at: new Date(),
 			});
 			setSoundboardDepsForTesting({kv: new InMemorySoundboardKvStore()});
+			vi.spyOn(getUserRepository(), 'findUnique').mockResolvedValue({flags: 0n, deletionStartedAt: null} as never);
 			vi.spyOn(getUserRepository(), 'getUserGuildIds')
 				.mockRejectedValueOnce(new Error('item failure'))
 				.mockResolvedValue([]);

@@ -14,7 +14,14 @@ import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/Soun
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 function entry(overrides: Partial<SoundboardSoundEntry> = {}): SoundboardSoundEntry {
-	return {id: '1', name: 'x', owner_kind: 'guild', owner_id: '900', ...overrides} as SoundboardSoundEntry;
+	return {
+		id: '1',
+		name: 'x',
+		owner_kind: 'guild',
+		owner_id: '900',
+		creator_id: '901',
+		...overrides,
+	} as SoundboardSoundEntry;
 }
 
 const base = {
@@ -31,10 +38,28 @@ describe('soundMenuItems', () => {
 	it('gives a personal tile rename, delete and pin but no favorite', () => {
 		const items = soundMenuItems({
 			...base,
-			entry: entry({owner_kind: 'user', owner_id: '200'}),
+			entry: entry({owner_kind: 'user', owner_id: '200', creator_id: '200'}),
 			section: 'personal',
 		});
 		expect(items).toEqual(['preview', 'pin', 'mute', 'rename', 'delete']);
+	});
+
+	it("puts report last for another user's community or personal tile in every section", () => {
+		const sections = ['pinned', 'trending', 'defaults', 'favorites', 'personal'] as const;
+		const others = [entry(), entry({owner_kind: 'user', owner_id: '201', creator_id: '201'})];
+		for (const other of others) {
+			for (const section of sections) {
+				const items = soundMenuItems({...base, entry: other, section});
+				expect(items[items.length - 1]).toBe('report');
+			}
+		}
+	});
+
+	it("gives no report for the viewer's own sounds", () => {
+		const own = entry({owner_kind: 'user', owner_id: '200', creator_id: '200'});
+		for (const section of ['pinned', 'favorites', 'personal'] as const) {
+			expect(soundMenuItems({...base, entry: own, section})).not.toContain('report');
+		}
 	});
 
 	it('gives no rename or delete for a personal sound outside the personal section or of another user', () => {
