@@ -7,14 +7,26 @@ import {
 	TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR,
 } from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {Logger} from '@app/features/platform/utils/AppLogger';
-import {deleteSoundboardSound, updateSoundboardSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
+import {
+	deleteSoundboardSound,
+	fetchSoundboardPicker,
+	updateSoundboardSound,
+} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {openSoundboardEditorModal} from '@app/features/tetatet/soundboard/editor/SoundboardEditorModal';
 import styles from '@app/features/tetatet/soundboard/picker/SoundboardPicker.module.css';
 import {loadSoundboardPickerPolicy} from '@app/features/tetatet/soundboard/picker/SoundboardPickerLoad';
+import {
+	buildPickerSections,
+	type ChannelPickerResponse,
+	pickerEntryUrl,
+	pickerResponseFor,
+	pickerView,
+} from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
 import {playSoundboardSound} from '@app/features/tetatet/soundboard/picker/SoundboardPlayFlow';
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
 import {
 	SOUNDBOARD_ADD_SOUND_DESCRIPTOR,
+	SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR,
 	SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR,
 	SOUNDBOARD_DELETE_DESCRIPTOR,
 	SOUNDBOARD_EMPTY_DESCRIPTOR,
@@ -34,20 +46,26 @@ import {Spinner} from '@app/features/ui/components/Spinner';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import {SOUNDBOARD_NAME_MAX_LENGTH} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
-import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import type {
+	SoundboardPickerResponse,
+	SoundboardSoundEntry,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import {useLingui} from '@lingui/react/macro';
 import {DotsThreeIcon, PlusIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {observer} from 'mobx-react-lite';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 
 const logger = new Logger('SoundboardPicker');
 
 const LONG_PRESS_MS = 500;
 
-async function previewSound(sound: SoundboardSoundEntry): Promise<void> {
+async function previewSound(
+	sound: SoundboardSoundEntry,
+	resolveUrl: (sound: SoundboardSoundEntry) => Promise<string | null>,
+): Promise<void> {
 	SoundboardPlaybackEngine.ensureContext();
-	const url = await SoundboardLibrary.urlFor(sound.id);
+	const url = await resolveUrl(sound);
 	if (!url) return;
 	await SoundboardPlaybackEngine.play({hash: sound.hash, url, issuedAt: SoundboardServerClock.serverNow()});
 }
@@ -71,11 +89,15 @@ function confirmDelete(sound: SoundboardSoundEntry, title: string, deleteLabel: 
 	);
 }
 
+const resolvePersonalUrl = (sound: SoundboardSoundEntry): Promise<string | null> => SoundboardLibrary.urlFor(sound.id);
+
 interface SoundTileProps {
 	sound: SoundboardSoundEntry;
+	isDefault?: boolean;
+	onRefetchPicker?: () => Promise<SoundboardPickerResponse | null>;
 }
 
-const SoundTile = observer(({sound}: SoundTileProps) => {
+const SoundTile = observer(({sound, isDefault = false, onRefetchPicker}: SoundTileProps) => {
 	const {i18n} = useLingui();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [renaming, setRenaming] = useState(false);
@@ -114,8 +136,22 @@ const SoundTile = observer(({sound}: SoundTileProps) => {
 			longPressed.current = false;
 			return;
 		}
-		void playSoundboardSound(sound);
+		void (async () => {
+			const outcome = await playSoundboardSound(sound);
+			if (isDefault && outcome === 'not_playable') await onRefetchPicker?.();
+		})();
 	};
+
+	const resolveDefaultUrl = useCallback(
+		async (entry: SoundboardSoundEntry): Promise<string | null> => {
+			const url = pickerEntryUrl(entry, SoundboardServerClock.serverNow());
+			if (url) return url;
+			const refreshed = await onRefetchPicker?.();
+			const fresh = refreshed?.defaults.find((candidate) => candidate.id === entry.id);
+			return fresh ? pickerEntryUrl(fresh, SoundboardServerClock.serverNow()) : null;
+		},
+		[onRefetchPicker],
+	);
 
 	return (
 		<div className={styles.tileWrap} data-flx="tetatet.soundboard.picker.tile-wrap">
@@ -195,42 +231,46 @@ const SoundTile = observer(({sound}: SoundTileProps) => {
 						className={styles.menuItem}
 						onClick={() => {
 							setMenuOpen(false);
-							void previewSound(sound);
+							void previewSound(sound, isDefault ? resolveDefaultUrl : resolvePersonalUrl);
 						}}
 						data-flx="tetatet.soundboard.picker.menu.preview"
 					>
 						{i18n._(SOUNDBOARD_PREVIEW_DESCRIPTOR)}
 					</button>
-					<button
-						type="button"
-						role="menuitem"
-						className={styles.menuItem}
-						onClick={() => {
-							setMenuOpen(false);
-							setDraft(sound.name);
-							setRenaming(true);
-						}}
-						data-flx="tetatet.soundboard.picker.menu.rename"
-					>
-						{i18n._(SOUNDBOARD_RENAME_DESCRIPTOR)}
-					</button>
-					<button
-						type="button"
-						role="menuitem"
-						className={clsx(styles.menuItem, styles.menuItemDanger)}
-						onClick={() => {
-							setMenuOpen(false);
-							confirmDelete(
-								sound,
-								i18n._(SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR, {name: sound.name}),
-								i18n._(SOUNDBOARD_DELETE_DESCRIPTOR),
-								i18n._(CANCEL_DESCRIPTOR),
-							);
-						}}
-						data-flx="tetatet.soundboard.picker.menu.delete"
-					>
-						{i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
-					</button>
+					{isDefault ? null : (
+						<>
+							<button
+								type="button"
+								role="menuitem"
+								className={styles.menuItem}
+								onClick={() => {
+									setMenuOpen(false);
+									setDraft(sound.name);
+									setRenaming(true);
+								}}
+								data-flx="tetatet.soundboard.picker.menu.rename"
+							>
+								{i18n._(SOUNDBOARD_RENAME_DESCRIPTOR)}
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								className={clsx(styles.menuItem, styles.menuItemDanger)}
+								onClick={() => {
+									setMenuOpen(false);
+									confirmDelete(
+										sound,
+										i18n._(SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR, {name: sound.name}),
+										i18n._(SOUNDBOARD_DELETE_DESCRIPTOR),
+										i18n._(CANCEL_DESCRIPTOR),
+									);
+								}}
+								data-flx="tetatet.soundboard.picker.menu.delete"
+							>
+								{i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
+							</button>
+						</>
+					)}
 				</div>
 			) : null}
 		</div>
@@ -241,26 +281,47 @@ SoundTile.displayName = 'SoundTile';
 
 export const SoundboardPicker = observer(() => {
 	const {i18n} = useLingui();
-	const [pickerFailed, setPickerFailed] = useState(false);
 	const channelId = MediaEngine.channelId;
 	const connectionId = MediaEngine.connectionId;
+	const isGuild = MediaEngine.guildId !== null;
+	// Keyed by channel so a switch to another call never renders or previews the previous call's sounds.
+	const [storedPicker, setStoredPicker] = useState<ChannelPickerResponse | null>(null);
+	const [pickerFailedFor, setPickerFailedFor] = useState<string | null>(null);
+	const pickerResponse = pickerResponseFor(storedPicker, channelId);
+	const pickerFailed = channelId !== null && pickerFailedFor === channelId;
+	const channelRef = useRef(channelId);
+	channelRef.current = channelId;
+
+	const refetchPicker = useCallback(async (): Promise<SoundboardPickerResponse | null> => {
+		if (!channelId) return null;
+		try {
+			const refreshed = await fetchSoundboardPicker(channelId);
+			if (channelRef.current !== channelId) return null;
+			setStoredPicker({channelId, response: refreshed});
+			return refreshed;
+		} catch (error) {
+			logger.warn('Soundboard picker refetch failed', {error_name: error instanceof Error ? error.name : undefined});
+			return null;
+		}
+	}, [channelId]);
 
 	const load = useCallback(
 		async (force: boolean) => {
-			setPickerFailed(false);
+			setPickerFailedFor(null);
 			SoundboardPlaybackEngine.ensureContext();
 			const library = SoundboardLibrary.load(force);
-			const result = await loadSoundboardPickerPolicy(channelId);
+			const result = await loadSoundboardPickerPolicy(channelId, {isGuild});
 			if (result.stale) return;
+			setStoredPicker(result.picker && channelId ? {channelId, response: result.picker} : null);
 			if (result.failed) {
 				logger.warn('Soundboard picker load failed', {
 					error_name: result.error instanceof Error ? result.error.name : undefined,
 				});
-				setPickerFailed(true);
+				setPickerFailedFor(channelId);
 			}
 			await library;
 		},
-		[channelId],
+		[channelId, isGuild],
 	);
 
 	useEffect(() => {
@@ -269,7 +330,18 @@ export const SoundboardPicker = observer(() => {
 	}, [load, connectionId]);
 
 	const sounds = SoundboardLibrary.sounds;
-	const failed = SoundboardLibrary.error !== null || pickerFailed;
+	const sections = buildPickerSections(
+		{defaults: pickerResponse?.defaults, personal: sounds},
+		{isGuild, personalAllowed: SoundboardPickerState.personalAllowed},
+	);
+	const {view, personal: personalStatus} = pickerView({
+		hasDefaults: sections.some((section) => section.key === 'defaults'),
+		pickerFailed,
+		personalAllowed: SoundboardPickerState.personalAllowed,
+		libraryLoaded: SoundboardLibrary.loaded,
+		libraryFailed: SoundboardLibrary.error !== null,
+		personalCount: sounds.length,
+	});
 
 	if (SoundboardPickerState.missingPermission) {
 		return (
@@ -281,7 +353,7 @@ export const SoundboardPicker = observer(() => {
 		);
 	}
 
-	if (failed && sounds.length === 0) {
+	if (view === 'error') {
 		return (
 			<div className={styles.state} data-flx="tetatet.soundboard.picker.error">
 				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text">
@@ -299,7 +371,7 @@ export const SoundboardPicker = observer(() => {
 		);
 	}
 
-	if (!SoundboardLibrary.loaded) {
+	if (view === 'loading') {
 		return (
 			<div className={styles.state} data-flx="tetatet.soundboard.picker.loading">
 				<Spinner data-flx="tetatet.soundboard.picker.spinner" />
@@ -307,42 +379,78 @@ export const SoundboardPicker = observer(() => {
 		);
 	}
 
-	if (!SoundboardPickerState.personalAllowed) {
-		return (
-			<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
-				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--4">
-					{i18n._(SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR)}
-				</p>
-			</div>
-		);
-	}
-
 	return (
 		<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
-			<div className={styles.sectionHeader} data-flx="tetatet.soundboard.picker.soundboard-picker.section-header">
-				{i18n._(SOUNDBOARD_YOUR_SOUNDS_DESCRIPTOR)}
-			</div>
-			{sounds.length === 0 ? (
-				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--2">
-					{i18n._(SOUNDBOARD_EMPTY_DESCRIPTOR)}
-				</p>
-			) : null}
-			<div className={styles.grid} data-flx="tetatet.soundboard.picker.soundboard-picker.grid">
-				{sounds.map((sound) => (
-					<SoundTile key={sound.id} sound={sound} data-flx="tetatet.soundboard.picker.sound-tile" />
-				))}
-				<button
-					type="button"
-					className={clsx(styles.tile, styles.addTile)}
-					onClick={() => openSoundboardEditorModal()}
-					data-flx="tetatet.soundboard.picker.add-tile"
-				>
-					<PlusIcon weight="bold" className={styles.addIcon} data-flx="tetatet.soundboard.picker.add-icon" />
-					<span className={styles.tileName} data-flx="tetatet.soundboard.picker.soundboard-picker.tile-name">
-						{i18n._(SOUNDBOARD_ADD_SOUND_DESCRIPTOR)}
-					</span>
-				</button>
-			</div>
+			{sections.map((section) => (
+				<Fragment key={section.key}>
+					<div className={styles.sectionHeader} data-flx="tetatet.soundboard.picker.soundboard-picker.section-header">
+						{i18n._(
+							section.key === 'defaults'
+								? SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR
+								: SOUNDBOARD_YOUR_SOUNDS_DESCRIPTOR,
+						)}
+					</div>
+					{section.disabled ? (
+						<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--4">
+							{i18n._(SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR)}
+						</p>
+					) : null}
+					{!section.disabled && section.key === 'personal' && personalStatus === 'loading' ? (
+						<div className={styles.state} data-flx="tetatet.soundboard.picker.personal-loading">
+							<Spinner data-flx="tetatet.soundboard.picker.personal-spinner" />
+						</div>
+					) : null}
+					{!section.disabled && section.key === 'personal' && personalStatus === 'failed' ? (
+						<div className={styles.state} data-flx="tetatet.soundboard.picker.personal-error">
+							<p className={styles.stateText} data-flx="tetatet.soundboard.picker.personal-error.text">
+								{i18n._(TRY_AGAIN_IN_A_MOMENT_DESCRIPTOR)}
+							</p>
+							<button
+								type="button"
+								className={styles.retry}
+								onClick={() => void SoundboardLibrary.load(true)}
+								data-flx="tetatet.soundboard.picker.personal-retry"
+							>
+								{i18n._(TRY_AGAIN_DESCRIPTOR)}
+							</button>
+						</div>
+					) : null}
+					{!section.disabled &&
+					section.key === 'personal' &&
+					personalStatus === 'ready' &&
+					section.sounds.length === 0 ? (
+						<p className={styles.stateText} data-flx="tetatet.soundboard.picker.soundboard-picker.state-text--2">
+							{i18n._(SOUNDBOARD_EMPTY_DESCRIPTOR)}
+						</p>
+					) : null}
+					{section.key === 'personal' && personalStatus !== 'ready' ? null : (
+						<div className={styles.grid} data-flx="tetatet.soundboard.picker.soundboard-picker.grid">
+							{section.sounds.map((sound) => (
+								<SoundTile
+									key={sound.id}
+									sound={sound}
+									isDefault={section.key === 'defaults'}
+									onRefetchPicker={refetchPicker}
+									data-flx="tetatet.soundboard.picker.sound-tile"
+								/>
+							))}
+							{section.allowAdd ? (
+								<button
+									type="button"
+									className={clsx(styles.tile, styles.addTile)}
+									onClick={() => openSoundboardEditorModal()}
+									data-flx="tetatet.soundboard.picker.add-tile"
+								>
+									<PlusIcon weight="bold" className={styles.addIcon} data-flx="tetatet.soundboard.picker.add-icon" />
+									<span className={styles.tileName} data-flx="tetatet.soundboard.picker.soundboard-picker.tile-name">
+										{i18n._(SOUNDBOARD_ADD_SOUND_DESCRIPTOR)}
+									</span>
+								</button>
+							) : null}
+						</div>
+					)}
+				</Fragment>
+			))}
 		</div>
 	);
 });

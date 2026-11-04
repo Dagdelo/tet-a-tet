@@ -240,4 +240,30 @@ describe('playSoundboardSound', () => {
 		expect(mocks.postSoundboardPlay).not.toHaveBeenCalled();
 		expect(mocks.createToast).not.toHaveBeenCalled();
 	});
+
+	describe('outcome', () => {
+		it('returns played on a success', async () => {
+			mocks.postSoundboardPlay.mockResolvedValue(response());
+			expect(await playSoundboardSound(SOUND)).toBe('played');
+		});
+
+		it('returns skipped without a call connection and for a stale duplicate', async () => {
+			mocks.media.connected = false;
+			expect(await playSoundboardSound(SOUND)).toBe('skipped');
+			mocks.media.connected = true;
+			mocks.postSoundboardPlay.mockResolvedValue(response({duplicate: true, issued_at: 10_000 - 2_100}));
+			expect(await playSoundboardSound(SOUND)).toBe('skipped');
+		});
+
+		it('returns not_playable on SOUNDBOARD_SOUND_NOT_PLAYABLE and still shows the play-failed toast', async () => {
+			mocks.postSoundboardPlay.mockRejectedValue({code: 'SOUNDBOARD_SOUND_NOT_PLAYABLE', status: 403});
+			expect(await playSoundboardSound(SOUND)).toBe('not_playable');
+			expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'play_failed'});
+		});
+
+		it('returns failed on a 429', async () => {
+			mocks.postSoundboardPlay.mockRejectedValue({code: 'RATE_LIMITED', status: 429});
+			expect(await playSoundboardSound(SOUND)).toBe('failed');
+		});
+	});
 });

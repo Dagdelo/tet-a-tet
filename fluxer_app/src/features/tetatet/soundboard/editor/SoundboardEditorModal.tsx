@@ -7,6 +7,7 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
 import {uploadSoundboardSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {decodeSoundboardSource} from '@app/features/tetatet/soundboard/editor/SoundboardDecode';
 import {
+	createGuildEditorDeps,
 	type SoundboardEditorErrorKey,
 	SoundboardEditorFlow,
 	type SoundboardPreviewPlayer,
@@ -58,6 +59,7 @@ const ERROR_DESCRIPTORS = {
 	unreadable: SOUNDBOARD_FILE_UNREADABLE_DESCRIPTOR,
 	duration: SOUNDBOARD_DURATION_RANGE_DESCRIPTOR,
 	max_sounds: SOUNDBOARD_MAX_SOUNDS_DESCRIPTOR,
+	permission: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	save_failed: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 } satisfies Record<SoundboardEditorErrorKey, unknown>;
 
@@ -114,20 +116,25 @@ function createBrowserPreviewPlayer(): SoundboardPreviewPlayer {
 	};
 }
 
-function createFlow(): SoundboardEditorFlow {
+export type SoundboardEditorTarget = {kind: 'personal'} | {kind: 'guild'; guildId: string};
+
+function createFlow(target: SoundboardEditorTarget): SoundboardEditorFlow {
+	const targetDeps =
+		target.kind === 'guild'
+			? createGuildEditorDeps(target.guildId)
+			: {upload: uploadSoundboardSound, library: SoundboardLibrary};
 	return new SoundboardEditorFlow({
 		decode: (file) => decodeSoundboardSource(file),
 		render: renderSoundboardClip,
-		upload: uploadSoundboardSound,
-		library: SoundboardLibrary,
 		createPreviewPlayer: createBrowserPreviewPlayer,
+		...targetDeps,
 	});
 }
 
-const SoundboardEditorModal: React.FC = observer(() => {
+const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observer(({target}) => {
 	const {i18n} = useLingui();
 	const flowRef = useRef<SoundboardEditorFlow | null>(null);
-	flowRef.current ??= createFlow();
+	flowRef.current ??= createFlow(target);
 	const flow = flowRef.current;
 	const view = useSyncExternalStore(flow.subscribe, flow.getSnapshot);
 	const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -284,7 +291,7 @@ const SoundboardEditorModal: React.FC = observer(() => {
 					{body}
 					{view.errorKey ? (
 						<p className={styles.errorText} data-flx="tetatet.soundboard.editor.error">
-							{i18n._(ERROR_DESCRIPTORS[view.errorKey])}
+							{i18n._(view.errorMessage ?? ERROR_DESCRIPTORS[view.errorKey])}
 						</p>
 					) : null}
 				</div>
@@ -309,10 +316,10 @@ const SoundboardEditorModal: React.FC = observer(() => {
 
 SoundboardEditorModal.displayName = 'SoundboardEditorModal';
 
-export function openSoundboardEditorModal(): void {
+export function openSoundboardEditorModal(target: SoundboardEditorTarget = {kind: 'personal'}): void {
 	ModalCommands.push(
 		ModalCommands.modal(() => (
-			<SoundboardEditorModal data-flx="tetatet.soundboard.editor.open.soundboard-editor-modal" />
+			<SoundboardEditorModal target={target} data-flx="tetatet.soundboard.editor.open.soundboard-editor-modal" />
 		)),
 	);
 }

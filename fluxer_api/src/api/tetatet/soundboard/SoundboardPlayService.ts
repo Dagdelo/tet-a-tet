@@ -21,6 +21,7 @@ import {fanOut} from './SoundboardFanout';
 import {assertSoundboardEnabled} from './SoundboardFlag';
 import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
 import {checkSoundboardIpLimit} from './SoundboardIpLimits';
+import {evaluateSoundPlayability} from './SoundboardPlayability';
 import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
@@ -97,10 +98,16 @@ export async function play({
 				403,
 			);
 		const sound = await new SoundboardRepository().getSound(soundId);
-		if (sound?.state !== 'live' || sound.owner_kind !== 'user' || sound.owner_id !== user.id)
-			throw new SoundboardError(SoundboardErrorCodes.SOUND_NOT_PLAYABLE, 403);
 		const policy = channel.guildId !== null ? await getSoundboardPolicyRepository().getPolicy(channel.guildId) : null;
-		if (policy && !policy.allow_personal) throw new SoundboardError(SoundboardErrorCodes.PERSONAL_DISABLED, 403);
+		const playability = evaluateSoundPlayability({
+			sound,
+			senderId,
+			guildId: channel.guildId === null ? null : String(channel.guildId),
+			allowPersonal: policy?.allow_personal ?? true,
+		});
+		if (playability === 'not_playable' || !sound)
+			throw new SoundboardError(SoundboardErrorCodes.SOUND_NOT_PLAYABLE, 403);
+		if (playability === 'personal_disabled') throw new SoundboardError(SoundboardErrorCodes.PERSONAL_DISABLED, 403);
 		const windowAt = now();
 		memberTouched = true;
 		const member = await kv

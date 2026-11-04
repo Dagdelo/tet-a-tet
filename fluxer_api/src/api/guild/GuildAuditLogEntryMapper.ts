@@ -63,6 +63,7 @@ const CREATOR_CHANGE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
 	AuditLogActionType.WEBHOOK_DELETE,
 	AuditLogActionType.EMOJI_DELETE,
 	AuditLogActionType.STICKER_DELETE,
+	AuditLogActionType.TETATET_SOUNDBOARD_SOUND_DELETE,
 ]);
 
 const OVERWRITE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([

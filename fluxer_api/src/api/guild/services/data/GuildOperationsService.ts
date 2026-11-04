@@ -60,6 +60,7 @@ import {
 	ThreadOnlyChannelsByGuild,
 	ThreadParentConfig as ThreadParentConfigTable,
 } from '@app/api/Tables';
+import {purgeSoundboardGuildSounds} from '@app/api/tetatet/soundboard/SoundboardGuildSoundService';
 import {assertTierAllows, NO_TIER_CONTEXT} from '@app/api/user/AccountTier';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {mapUserSettingsToResponse} from '@app/api/user/UserMappers';
@@ -889,6 +890,7 @@ export class GuildOperationsService {
 			await this.channelRepository.threads.purgeGuild(guildId);
 			await getKVThreadAutoArchiveQueue().removeGuild(guildId);
 		}
+		await purgeSoundboardGuildSounds(guildId);
 		await this.guildRepository.delete(guildId, guild.ownerId);
 		await this.gatewayService.stopGuild(guildId);
 		const guildSearchService = getGuildSearchService();

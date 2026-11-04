@@ -22,7 +22,7 @@ export class SoundboardRepository {
 	getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
 		return fetchOne(soundQuery.bind({sound_id: soundId}));
 	}
-	listByOwner(ownerKind: 'user', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
+	listByOwner(ownerKind: 'user' | 'guild', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
 		return fetchMany(ownerQuery.bind({owner_kind: ownerKind, owner_id: ownerId}));
 	}
 	async insertSound(row: TetatetSoundRow): Promise<void> {
@@ -45,7 +45,7 @@ export class SoundboardRepository {
 			.addPrepared(TetatetSoundByOwner.upsertAll(owner))
 			.execute();
 	}
-	async deleteSoundRows(soundId: bigint, ownerKind: 'user', ownerId: bigint): Promise<void> {
+	async deleteSoundRows(soundId: bigint, ownerKind: 'user' | 'guild', ownerId: bigint): Promise<void> {
 		await new BatchBuilder()
 			.addPrepared(TetatetSound.deleteByPk({sound_id: soundId}))
 			.addPrepared(TetatetSoundByOwner.deleteByPk({sound_id: soundId, owner_kind: ownerKind, owner_id: ownerId}))

@@ -5,13 +5,36 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@app/features/platform/transport/RestTransport', () => ({http: {}}));
 vi.mock('@app/features/app/state/ResettableStates', () => ({ResettableStates: {register: vi.fn()}}));
 vi.mock('@app/features/platform/utils/AppLogger', () => ({Logger: class {}}));
+vi.mock('@lingui/core/macro', () => ({
+	msg: (descriptor: {message: string}) => ({id: descriptor.message, message: descriptor.message}),
+}));
+const guildApi = vi.hoisted(() => ({
+	uploadGuildSound: vi.fn(),
+	upsert: vi.fn(),
+	personalAdd: vi.fn(),
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardGuildSounds', () => ({
+	default: {upsert: guildApi.upsert},
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardLibrary', () => ({
+	default: {add: guildApi.personalAdd},
+}));
+vi.mock('@app/features/tetatet/soundboard/api/SoundboardApi', async (importOriginal) => ({
+	...(await importOriginal<typeof import('@app/features/tetatet/soundboard/api/SoundboardApi')>()),
+	uploadGuildSound: guildApi.uploadGuildSound,
+}));
 
 import {
+	createGuildEditorDeps,
 	type SoundboardEditorDeps,
 	SoundboardEditorFlow,
 	type SoundboardPreviewPlayer,
 } from '@app/features/tetatet/soundboard/editor/SoundboardEditorFlow';
 import {renderSoundboardClip} from '@app/features/tetatet/soundboard/editor/SoundboardRender';
+import {
+	SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
+	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+} from '@app/features/tetatet/soundboard/SoundboardMessages';
 import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 
 const entry = {id: '1300000000000000001', name: 'boom'} as SoundboardSoundEntry;
@@ -243,5 +266,64 @@ describe('SoundboardEditorFlow', () => {
 		await first;
 		expect(upload).not.toHaveBeenCalled();
 		expect(player.played).toHaveLength(0);
+	});
+});
+
+describe('SoundboardEditorFlow guild target', () => {
+	beforeEach(() => vi.clearAllMocks());
+
+	it('uploads through the guild function and upserts into the guild store, never the personal library', async () => {
+		guildApi.uploadGuildSound.mockResolvedValue(entry);
+		const {flow} = await readyFlow(createGuildEditorDeps('g1'));
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(guildApi.uploadGuildSound).toHaveBeenCalledTimes(1);
+		expect(guildApi.uploadGuildSound.mock.calls[0]?.[0]).toBe('g1');
+		expect(guildApi.upsert).toHaveBeenCalledWith('g1', entry);
+		expect(guildApi.personalAdd).not.toHaveBeenCalled();
+		expect(flow.getSnapshot().saved).toBe(true);
+	});
+
+	it('adds the saved entry to the guild store', () => {
+		createGuildEditorDeps('g1').library.add(entry);
+		expect(guildApi.upsert).toHaveBeenCalledWith('g1', entry);
+	});
+
+	it('maps MAX_SOUNDBOARD_SOUNDS to the community message', async () => {
+		const {flow} = await readyFlow({
+			...createGuildEditorDeps('g1'),
+			upload: async () => {
+				throw {status: 400, body: {code: 'MAX_SOUNDBOARD_SOUNDS'}};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(flow.getSnapshot().errorKey).toBe('max_sounds');
+		expect(flow.getSnapshot().errorMessage).toBe(SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR);
+	});
+
+	it('maps SOUNDBOARD_MISSING_PERMISSION to the permission message', async () => {
+		const {flow} = await readyFlow({
+			...createGuildEditorDeps('g1'),
+			upload: async () => {
+				throw {status: 403, body: {code: 'SOUNDBOARD_MISSING_PERMISSION'}};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(flow.getSnapshot().errorKey).toBe('permission');
+		expect(flow.getSnapshot().errorMessage).toBe(SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR);
+	});
+
+	it('leaves the personal target on the generic messages', async () => {
+		const {flow} = await readyFlow({
+			upload: async () => {
+				throw {status: 403, body: {code: 'SOUNDBOARD_MISSING_PERMISSION'}};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(flow.getSnapshot().errorKey).toBe('save_failed');
+		expect(flow.getSnapshot().errorMessage).toBeNull();
 	});
 });

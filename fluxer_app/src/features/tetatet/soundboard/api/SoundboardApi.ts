@@ -3,10 +3,14 @@
 import {http} from '@app/features/platform/transport/RestTransport';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import type {
+	SoundboardGuildSoundListResponse,
+	SoundboardGuildSoundUpdateRequest,
 	SoundboardMeResponse,
 	SoundboardPickerResponse,
 	SoundboardPlayRequest,
 	SoundboardPlayResponse,
+	SoundboardPolicy,
+	SoundboardPolicyUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundEntry,
 	SoundboardSoundUpdateRequest,
@@ -62,6 +66,46 @@ export async function updateSoundboardSound(
 
 export async function deleteSoundboardSound(id: string): Promise<void> {
 	await http.delete(`${SOUNDS_PATH}/${id}`);
+}
+
+const guildPath = (guildId: string) => `/tetatet/soundboard/guilds/${guildId}`;
+
+export function fetchGuildSounds(guildId: string): Promise<SoundboardGuildSoundListResponse> {
+	return timed(() => http.get<SoundboardGuildSoundListResponse>(`${guildPath(guildId)}/sounds`));
+}
+
+export async function uploadGuildSound(
+	guildId: string,
+	req: SoundboardSoundCreateRequest,
+): Promise<SoundboardSoundEntry> {
+	const response = await http.post<SoundboardSoundEntry>(`${guildPath(guildId)}/sounds`, {body: req});
+	return response.body;
+}
+
+export async function updateGuildSound(
+	guildId: string,
+	soundId: string,
+	req: SoundboardGuildSoundUpdateRequest,
+): Promise<SoundboardSoundEntry> {
+	const response = await http.patch<SoundboardSoundEntry>(`${guildPath(guildId)}/sounds/${soundId}`, {body: req});
+	return response.body;
+}
+
+export async function deleteGuildSound(guildId: string, soundId: string): Promise<void> {
+	await http.delete(`${guildPath(guildId)}/sounds/${soundId}`);
+}
+
+export async function fetchGuildPolicy(guildId: string): Promise<SoundboardPolicy> {
+	const response = await http.get<SoundboardPolicy>(`${guildPath(guildId)}/policy`);
+	return response.body;
+}
+
+export async function updateGuildPolicy(
+	guildId: string,
+	req: SoundboardPolicyUpdateRequest,
+): Promise<SoundboardPolicy> {
+	const response = await http.patch<SoundboardPolicy>(`${guildPath(guildId)}/policy`, {body: req});
+	return response.body;
 }
 
 export function fetchSoundboardPicker(channelId: string): Promise<SoundboardPickerResponse> {

@@ -14,12 +14,18 @@ vi.mock('@app/features/platform/utils/AppLogger', () => ({
 }));
 
 import {
+	deleteGuildSound,
 	deleteSoundboardSound,
+	fetchGuildPolicy,
+	fetchGuildSounds,
 	fetchSoundboardMe,
 	fetchSoundboardPicker,
 	postSoundboardPlay,
 	toSoundboardError,
+	updateGuildPolicy,
+	updateGuildSound,
 	updateSoundboardSound,
+	uploadGuildSound,
 	uploadSoundboardSound,
 } from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
@@ -75,6 +81,47 @@ describe('SoundboardApi', () => {
 		await postSoundboardPlay('42', req);
 		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/channels/42/plays', {body: req});
 		expect(SoundboardServerClock.hasSample()).toBe(true);
+	});
+
+	it('GET guild sounds hands server_time to the clock', async () => {
+		http.get.mockResolvedValue({body: {server_time: Date.now() + 5000, sounds: []}});
+		const body = await fetchGuildSounds('5');
+		expect(http.get).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/sounds');
+		expect(body.sounds).toEqual([]);
+		expect(SoundboardServerClock.hasSample()).toBe(true);
+		expect(SoundboardServerClock.serverNow() - Date.now()).toBeGreaterThan(4000);
+	});
+
+	it('POST guild upload sends the body', async () => {
+		http.post.mockResolvedValue({body: {id: '1'}});
+		const req = {name: 'Hi', emoji: null, audio: 'AAAA'};
+		await expect(uploadGuildSound('5', req)).resolves.toEqual({id: '1'});
+		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/sounds', {body: req});
+	});
+
+	it('PATCH guild sound sends the body', async () => {
+		http.patch.mockResolvedValue({body: {id: '7'}});
+		await updateGuildSound('5', '7', {is_default: true});
+		expect(http.patch).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/sounds/7', {body: {is_default: true}});
+	});
+
+	it('DELETE guild sound sends no body', async () => {
+		http.delete.mockResolvedValue({body: undefined});
+		await deleteGuildSound('5', '7');
+		expect(http.delete).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/sounds/7');
+	});
+
+	it('GET guild policy returns the body', async () => {
+		const policy = {cooldown_s: 3, channel_limit_per_min: 10, allow_personal: true, allow_external: false};
+		http.get.mockResolvedValue({body: policy});
+		await expect(fetchGuildPolicy('5')).resolves.toEqual(policy);
+		expect(http.get).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/policy');
+	});
+
+	it('PATCH guild policy sends only the given fields', async () => {
+		http.patch.mockResolvedValue({body: {cooldown_s: 0}});
+		await updateGuildPolicy('5', {cooldown_s: 0});
+		expect(http.patch).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/policy', {body: {cooldown_s: 0}});
 	});
 
 	it('toSoundboardError reads code, status and retry_after', () => {

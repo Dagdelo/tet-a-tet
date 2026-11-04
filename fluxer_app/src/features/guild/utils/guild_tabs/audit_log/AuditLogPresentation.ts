@@ -59,6 +59,7 @@ import {
 	presentThreadUpdate,
 } from '@app/features/guild/utils/guild_tabs/audit_log/AuditLogThreadPresentation';
 import {actorPlaceholder, decodeAuditReason} from '@app/features/guild/utils/guild_tabs/audit_log/AuditLogValues';
+import {TETATET_SOUNDBOARD_AUDIT_PRESENTERS} from '@app/features/tetatet/soundboard/audit/SoundboardAuditLogPresentation';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import type {GuildAuditLogEntryResponse} from '@fluxer/schema/src/domains/guild/GuildAuditLogSchemas';
 
@@ -101,6 +102,7 @@ const PRESENTERS = {
 	[AuditLogActionType.THREAD_CREATE]: presentThreadCreate,
 	[AuditLogActionType.THREAD_UPDATE]: presentThreadUpdate,
 	[AuditLogActionType.THREAD_DELETE]: presentThreadDelete,
+	...TETATET_SOUNDBOARD_AUDIT_PRESENTERS,
 } satisfies Record<AuditLogActionType, AuditLogPresenter>;
 
 function presentUnknownAction(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {

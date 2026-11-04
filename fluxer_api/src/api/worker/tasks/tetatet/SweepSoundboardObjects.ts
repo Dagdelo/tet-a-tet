@@ -10,7 +10,11 @@ import {
 } from '@app/api/tetatet/soundboard/SoundboardKeys';
 import {SoundboardRepository} from '@app/api/tetatet/soundboard/SoundboardRepository';
 import {getSoundboardDeps} from '@app/api/tetatet/soundboard/SoundboardServices';
-import {finishDelete} from '@app/api/tetatet/soundboard/SoundboardSoundService';
+import {
+	finishDelete,
+	quotaScopesForSound,
+	releaseSoundQuotas,
+} from '@app/api/tetatet/soundboard/SoundboardSoundService';
 import type {TetatetSoundObjectRefRow} from '@app/api/tetatet/soundboard/SoundboardTables';
 import {getWorkerDependencies} from '@app/api/worker/WorkerContext';
 import type {WorkerTaskHandler} from '@pkgs/worker/src/contracts/WorkerTask';
@@ -82,6 +86,7 @@ export async function runSweepSoundboardObjects(
 					}
 					await kv.clearDeleting(id);
 				} else if (sound.state === 'deleting') {
+					await releaseSoundQuotas(sound);
 					await finishDelete(sound.sound_id);
 				}
 			});
@@ -101,6 +106,9 @@ export async function runSweepSoundboardObjects(
 				if (row.retain_until.getTime() > time) continue;
 				try {
 					const sound = await repo.getSound(row.sound_id);
+					if (sound) {
+						for (const scope of quotaScopesForSound(sound)) await kv.clearQuotaRelease(scope, String(row.sound_id));
+					}
 					await repo.deleteObjectRef(row.hash, row.sound_id);
 					if (sound) await repo.deleteSoundRows(row.sound_id, sound.owner_kind, sound.owner_id);
 					await storage.deleteObject(bucket, soundboardTombstoneKey(String(row.sound_id)));

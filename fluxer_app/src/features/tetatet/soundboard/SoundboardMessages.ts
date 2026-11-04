@@ -144,3 +144,274 @@ export const SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR = msg({
 	comment:
 		'Soundboard error toast when a community administrator disabled playing personal sounds in its voice channels.',
 });
+export const SOUNDBOARD_SETTINGS_TAB_DESCRIPTOR = msg({
+	message: 'Soundboard',
+	context: 'community-settings-tab',
+	comment:
+		"Community settings tab for managing the sounds members can play in the community's voice channels and the soundboard rules.",
+});
+export const SOUNDBOARD_COMMUNITY_SOUNDS_DESCRIPTOR = msg({
+	message: 'Community sounds',
+	comment:
+		'Heading in the community soundboard settings for the list of sounds that belong to the community, not to one member.',
+});
+export const SOUNDBOARD_COMMUNITY_SOUNDS_COUNT_DESCRIPTOR = msg({
+	message: '{count} of {max} sounds',
+	comment:
+		'Counter in the community soundboard settings. {count} is how many sounds the community has and {max} is the most it can have.',
+});
+export const SOUNDBOARD_DEFAULT_SOUNDS_COUNT_DESCRIPTOR = msg({
+	message: '{count} of {max} default sounds',
+	comment:
+		'Counter in the community soundboard settings. {count} is how many sounds are marked as default and {max} is the most that can be.',
+});
+export const SOUNDBOARD_UPLOAD_SOUND_DESCRIPTOR = msg({
+	message: 'Upload sound',
+	comment: 'Button in the community soundboard settings that opens the editor to add a sound to the community.',
+});
+export const SOUNDBOARD_DEFAULT_BADGE_DESCRIPTOR = msg({
+	message: 'Default',
+	comment: 'Small badge next to a community sound that is marked as a default sound.',
+});
+export const SOUNDBOARD_MAKE_DEFAULT_DESCRIPTOR = msg({
+	message: 'Make default',
+	comment: 'Button or menu item in the community soundboard settings that marks a sound as a default sound.',
+});
+export const SOUNDBOARD_REMOVE_FROM_DEFAULTS_DESCRIPTOR = msg({
+	message: 'Remove from defaults',
+	comment:
+		'Button or menu item in the community soundboard settings that stops a sound from being a default sound. The sound stays in the community.',
+});
+export const SOUNDBOARD_DEFAULTS_EXPLANATION_DESCRIPTOR = msg({
+	message: "Default sounds show up for every member in this community's voice channels.",
+	comment: 'Help text in the community soundboard settings that explains what a default sound is.',
+});
+export const SOUNDBOARD_COMMUNITY_EMPTY_DESCRIPTOR = msg({
+	message: 'No community sounds yet.',
+	comment: 'Empty state in the community soundboard settings when the community has no sounds.',
+});
+export const SOUNDBOARD_UPLOADED_BY_DESCRIPTOR = msg({
+	message: 'Uploaded by {name}',
+	comment:
+		'Caption under a community sound in the soundboard settings. {name} is the display name of the member who uploaded it.',
+});
+export const SOUNDBOARD_POLICY_HEADING_DESCRIPTOR = msg({
+	message: 'Soundboard settings',
+	comment:
+		"Heading in the community soundboard settings for the rules that apply to everyone who plays sounds in the community's voice channels.",
+});
+export const SOUNDBOARD_POLICY_COOLDOWN_LABEL_DESCRIPTOR = msg({
+	message: 'Cooldown per member (seconds)',
+	comment: 'Label of the number field that sets how many seconds a member must wait between two sounds they play.',
+});
+export const SOUNDBOARD_POLICY_COOLDOWN_HINT_DESCRIPTOR = msg({
+	message: 'From 0 to 60. 0 turns the cooldown off.',
+	comment: 'Hint under the cooldown field. The value is in seconds. 0 means members can play sounds back to back.',
+});
+export const SOUNDBOARD_POLICY_CHANNEL_LIMIT_LABEL_DESCRIPTOR = msg({
+	message: 'Plays per minute in a channel',
+	comment:
+		'Label of the number field that sets how many sounds all members together can play in one voice channel each minute.',
+});
+export const SOUNDBOARD_POLICY_CHANNEL_LIMIT_HINT_DESCRIPTOR = msg({
+	message: 'From 1 to 30.',
+	comment: 'Hint under the plays-per-minute field. It gives the lowest and highest value allowed.',
+});
+export const SOUNDBOARD_POLICY_ALLOW_PERSONAL_LABEL_DESCRIPTOR = msg({
+	message: 'Allow personal sounds',
+	comment:
+		"Label of the switch that lets members play sounds from their own library in the community's voice channels.",
+});
+export const SOUNDBOARD_POLICY_ALLOW_PERSONAL_HINT_DESCRIPTOR = msg({
+	message: "Members can play sounds from their own library in this community's voice channels.",
+	comment: 'Hint under the allow-personal-sounds switch.',
+});
+export const SOUNDBOARD_POLICY_SAVE_DESCRIPTOR = msg({
+	message: 'Save changes',
+	comment: 'Button in the community soundboard settings that saves the cooldown, the channel limit and the switches.',
+});
+export const SOUNDBOARD_POLICY_SAVED_DESCRIPTOR = msg({
+	message: 'Settings saved.',
+	comment: 'Toast shown after the community soundboard settings were saved.',
+});
+export const SOUNDBOARD_POLICY_SAVE_FAILED_DESCRIPTOR = msg({
+	message: 'The settings could not be saved.',
+	comment:
+		'Error toast when saving the community soundboard settings fails for a reason other than another admin saving at the same time.',
+});
+export const SOUNDBOARD_POLICY_BUSY_DESCRIPTOR = msg({
+	message: 'Someone else is changing these settings. Try again.',
+	comment:
+		'Error toast when saving the community soundboard settings fails because another person is saving them at the same moment.',
+});
+export const SOUNDBOARD_COMMUNITY_LOAD_FAILED_DESCRIPTOR = msg({
+	message: 'The sounds could not be loaded.',
+	comment: 'Error shown in the community soundboard settings when the list of community sounds cannot be loaded.',
+});
+export const SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR = msg({
+	message: 'This community has 100 sounds. Delete one to add another.',
+	comment: 'Soundboard editor error when the community already has the maximum of 100 sounds.',
+});
+export const SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR = msg({
+	message: 'This community has 16 default sounds. Remove one from the defaults first.',
+	comment:
+		'Error toast when marking a sound as default fails because the community already has the maximum of 16 default sounds.',
+});
+export const SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR = msg({
+	message: "You don't have permission to do that in this community.",
+	comment:
+		'Error toast when the user lacks the permission to add, change or delete community sounds or to change the soundboard settings.',
+});
+export const SOUNDBOARD_SOUND_BUSY_DESCRIPTOR = msg({
+	message: 'This sound is being changed. Try again in a moment.',
+	comment: 'Error toast when a sound cannot be changed because someone else is changing it at the same moment.',
+});
+export const SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR = msg({
+	message: 'Default sounds',
+	comment: 'Soundboard picker section heading for the sounds the community marked as default.',
+});
+export const SOUNDBOARD_AUDIT_SOUND_ADDED_DESCRIPTOR = msg({
+	message: 'Sound added',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was added to the community. Word it as a short label like "Emoji created".',
+});
+export const SOUNDBOARD_AUDIT_SOUND_UPDATED_DESCRIPTOR = msg({
+	message: 'Sound updated',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was renamed, got a new emoji or was made or unmade a default sound.',
+});
+export const SOUNDBOARD_AUDIT_SOUND_DELETED_DESCRIPTOR = msg({
+	message: 'Sound deleted',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was deleted from the community.',
+});
+export const SOUNDBOARD_AUDIT_SETTINGS_UPDATED_DESCRIPTOR = msg({
+	message: 'Soundboard settings updated',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where the community soundboard rules, such as the cooldown, were changed.',
+});
+export const SOUNDBOARD_AUDIT_SOUND_BLOCKED_DESCRIPTOR = msg({
+	message: 'Sound blocked',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound from another community was blocked in this community.',
+});
+export const SOUNDBOARD_AUDIT_SOUND_UNBLOCKED_DESCRIPTOR = msg({
+	message: 'Sound unblocked',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a blocked soundboard sound was allowed again in this community.',
+});
+export const SOUNDBOARD_AUDIT_CREATE_SUMMARY = msg({
+	message: '{actor} added the sound {sound}',
+	comment:
+		'Activity log summary for a soundboard sound that was added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_CREATE_UNNAMED_SUMMARY = msg({
+	message: '{actor} added a sound',
+	comment:
+		'Activity log summary for a soundboard sound that was added to the community when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_UPDATE_SUMMARY = msg({
+	message: '{actor} updated the sound {sound}',
+	comment:
+		'Activity log summary for a soundboard sound that was edited. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_UPDATE_UNNAMED_SUMMARY = msg({
+	message: '{actor} updated a sound',
+	comment:
+		'Activity log summary for a soundboard sound that was edited when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_DELETE_SUMMARY = msg({
+	message: '{actor} deleted the sound {sound}',
+	comment:
+		'Activity log summary for a soundboard sound that was deleted from the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_DELETE_UNNAMED_SUMMARY = msg({
+	message: '{actor} deleted a sound',
+	comment:
+		'Activity log summary for a soundboard sound that was deleted when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_POLICY_SUMMARY = msg({
+	message: '{actor} updated the soundboard settings',
+	comment:
+		'Activity log summary for a change to the community soundboard rules, such as the cooldown. The changed values are listed in the lines under it. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_BLOCK_SUMMARY = msg({
+	message: '{actor} blocked the sound {sound} in this community',
+	comment:
+		'Activity log summary for a soundboard sound from another community that was blocked here. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_BLOCK_UNNAMED_SUMMARY = msg({
+	message: '{actor} blocked a sound in this community',
+	comment:
+		'Activity log summary for a soundboard sound from another community that was blocked here, when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_UNBLOCK_SUMMARY = msg({
+	message: '{actor} unblocked the sound {sound}',
+	comment:
+		'Activity log summary for a blocked soundboard sound that was allowed again. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_UNBLOCK_UNNAMED_SUMMARY = msg({
+	message: '{actor} unblocked a sound',
+	comment:
+		'Activity log summary for a blocked soundboard sound that was allowed again, when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_RENAMED_ROW = msg({
+	message: 'Renamed from {oldName} to {newName}',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {oldName} is the previous sound name and {newName} is the new one, both shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_EMOJI_SET_ROW = msg({
+	message: 'Emoji set to {emoji}',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {emoji} is the emoji now shown next to the sound name.',
+});
+export const SOUNDBOARD_AUDIT_EMOJI_REMOVED_ROW = msg({
+	message: 'Emoji removed',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The sound no longer has an emoji.',
+});
+export const SOUNDBOARD_AUDIT_MADE_DEFAULT_ROW = msg({
+	message: 'Made a default sound',
+	comment:
+		"Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Default sounds show up for every member in the community's voice channels.",
+});
+export const SOUNDBOARD_AUDIT_REMOVED_DEFAULT_ROW = msg({
+	message: 'Removed from the default sounds',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The sound stays in the community but is no longer a default sound.',
+});
+export const SOUNDBOARD_AUDIT_UPLOADER_ROW = msg({
+	message: 'Uploaded by {user}',
+	comment:
+		'Activity log detail line under a deleted soundboard sound, shown only when someone other than the person who deleted it had uploaded it. {user} is the user who uploaded the sound, shown as a clickable user chip.',
+});
+export const SOUNDBOARD_AUDIT_COOLDOWN_ROW = msg({
+	message: 'Cooldown changed from {oldValue} s to {newValue} s',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The cooldown is the wait between two sounds played by the same member. {oldValue} and {newValue} are numbers of seconds. The s is the unit symbol for seconds.',
+});
+export const SOUNDBOARD_AUDIT_CHANNEL_LIMIT_ROW = msg({
+	message: 'Channel limit changed from {oldValue} to {newValue} plays a minute',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The channel limit is how many sounds can be played in one voice channel each minute. {oldValue} and {newValue} are numbers.',
+});
+export const SOUNDBOARD_AUDIT_PERSONAL_ON_ROW = msg({
+	message: 'Personal sounds turned on',
+	comment:
+		"Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can now play sounds from their own library in the community's voice channels.",
+});
+export const SOUNDBOARD_AUDIT_PERSONAL_OFF_ROW = msg({
+	message: 'Personal sounds turned off',
+	comment:
+		"Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer play sounds from their own library in the community's voice channels.",
+});
+export const SOUNDBOARD_AUDIT_EXTERNAL_ON_ROW = msg({
+	message: 'Sounds from other communities turned on',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can now play sounds that other communities shared with them.',
+});
+export const SOUNDBOARD_AUDIT_EXTERNAL_OFF_ROW = msg({
+	message: 'Sounds from other communities turned off',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer play sounds that other communities shared with them.',
+});

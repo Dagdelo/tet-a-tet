@@ -44,6 +44,9 @@ export const SoundboardErrorCodes = {
 	MUTED: 'SOUNDBOARD_MUTED',
 	TIMED_OUT: 'SOUNDBOARD_TIMED_OUT',
 	PERSONAL_DISABLED: 'SOUNDBOARD_PERSONAL_DISABLED',
+	UNKNOWN_GUILD: 'SOUNDBOARD_UNKNOWN_GUILD',
+	MAX_DEFAULTS: 'MAX_SOUNDBOARD_DEFAULTS',
+	POLICY_BUSY: 'SOUNDBOARD_POLICY_BUSY',
 } as const;
 export type SoundboardErrorCode = (typeof SoundboardErrorCodes)[keyof typeof SoundboardErrorCodes];
 export type SoundboardInvalidAudioReason = 'size' | 'format' | 'duration' | 'decode';
@@ -61,3 +64,8 @@ export const SOUNDBOARD_MAX_COOLDOWN_SECONDS = 60;
 export const SOUNDBOARD_MIN_CHANNEL_PLAYS_PER_MINUTE = 1;
 export const SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE = 30;
 export const SOUNDBOARD_PERMISSION_BACKFILL_NAME = 'soundboard_perm';
+
+export const SOUNDBOARD_MAX_GUILD_SOUNDS = 100;
+export const SOUNDBOARD_MAX_DEFAULT_SOUNDS = 16;
+export const SOUNDBOARD_POLICY_LOCK_TTL_SECONDS = 10;
+export type SoundboardManagePermission = 'CREATE_EXPRESSIONS' | 'MANAGE_EXPRESSIONS' | 'MANAGE_GUILD';

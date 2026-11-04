@@ -16,6 +16,21 @@ export function runSoundboardKvStoreContract(makeStore: () => Promise<Soundboard
 		await s.releasePlay('a', 'p');
 		expect(await s.claimPlay('a', 'p')).toEqual({state: 'claimed'});
 	});
+	it('releases a quota slot once per sound and tracks guild purges', async () => {
+		const s = await makeStore();
+		await s.seedQuota('guild:1', 3);
+		await s.releaseQuotaOnce('guild:1', '10');
+		await s.releaseQuotaOnce('guild:1', '10');
+		expect(await s.getQuota('guild:1')).toBe(2);
+		await s.releaseQuotaOnce('guild:1', '11');
+		expect(await s.getQuota('guild:1')).toBe(1);
+		await s.clearQuotaRelease('guild:1', '10');
+		await s.releaseQuotaOnce('guild:1', '10');
+		expect(await s.getQuota('guild:1')).toBe(0);
+		expect(await s.isGuildPurging('1')).toBe(false);
+		await s.markGuildPurging('1');
+		expect(await s.isGuildPurging('1')).toBe(true);
+	});
 	it('enforces and reconciles the quota ledger', async () => {
 		const s = await makeStore();
 		expect(await s.reserveQuota('user:q', 100, 'x', 0)).toBe('missing');

@@ -91,3 +91,40 @@ it('checks visibility before channel type and soundboard permission', async () =
 		await harness.shutdown();
 	}
 });
+
+it('returns only live defaults in creation and ID order', async () => {
+	const {uploadGuildSound} = await import('../testing/SoundboardGuildFixtures');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		const deps = await installSoundboardTestServices(harness);
+		const ctx = await setupGuildCall(harness);
+		const start = Date.now();
+		deps.setNow(start);
+		const sounds: Array<{id: string}> = [];
+		for (let i = 0; i < 5; i++) {
+			if (i === 2) deps.setNow(start + 1000);
+			const response = await uploadGuildSound(harness, ctx.owner.token, ctx.guild.id);
+			expect(response.status).toBe(201);
+			sounds.push((await response.json()) as {id: string});
+		}
+		const mutate = (id: string, method: 'PATCH' | 'DELETE', body?: object) =>
+			harness.requestJson({
+				path: `/tetatet/soundboard/guilds/${ctx.guild.id}/sounds/${id}`,
+				method,
+				headers: {authorization: ctx.owner.token},
+				...(body ? {body} : {}),
+			});
+		for (const sound of sounds.slice(0, 4))
+			expect((await mutate(sound.id, 'PATCH', {is_default: true})).status).toBe(200);
+		expect((await mutate(sounds[2].id, 'DELETE')).status).toBe(204);
+		const picker = await (await ctx.picker()).json();
+		expect(picker).toMatchObject({
+			defaults: [{id: sounds[0].id}, {id: sounds[1].id}, {id: sounds[3].id}],
+			pinned: [],
+			trending: [],
+			favorites: [],
+		});
+	} finally {
+		await harness.shutdown();
+	}
+});

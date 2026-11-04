@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	isTetatetGuildSettingsTabEnabled,
+	SOUNDBOARD_GUILD_SETTINGS_TAB_DESCRIPTOR,
+} from '@app/features/tetatet/soundboard/settings/SoundboardSettingsTabRegistration';
+import {
 	EXPRESSIONS_DESCRIPTOR as EXPRESSIONS_CATEGORY_DESCRIPTOR,
 	INTEGRATIONS_DESCRIPTOR as INTEGRATIONS_CATEGORY_DESCRIPTOR,
 } from '@app/features/user/components/settings_utils/section_registry/SharedDescriptors';
@@ -99,7 +103,8 @@ export type GuildSettingsTabType =
 	| 'discovery'
 	| 'members'
 	| 'invites'
-	| 'bans';
+	| 'bans'
+	| 'soundboard';
 export type GuildSettingsTabCategories =
 	| 'guild_settings'
 	| 'expressions'
@@ -172,6 +177,7 @@ const GUILD_SETTINGS_TABS_DESCRIPTORS: Array<GuildSettingsTabDescriptor> = [
 		icon: StickerIcon,
 		permission: [Permissions.CREATE_EXPRESSIONS, Permissions.MANAGE_EXPRESSIONS],
 	},
+	SOUNDBOARD_GUILD_SETTINGS_TAB_DESCRIPTOR,
 	{
 		type: 'discovery',
 		category: 'community',
@@ -257,7 +263,7 @@ export function formatGuildSettingsPath(i18n: I18n, tabType: GuildSettingsTabTyp
 }
 
 export const getGuildSettingsTabs = (i18n: I18n): Array<GuildSettingsTab> => {
-	return GUILD_SETTINGS_TABS_DESCRIPTORS.map((tab) => ({
+	return GUILD_SETTINGS_TABS_DESCRIPTORS.filter((tab) => isTetatetGuildSettingsTabEnabled(tab.type)).map((tab) => ({
 		...tab,
 		label: getGuildSettingsTabLabel(i18n, tab.type),
 	}));

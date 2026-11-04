@@ -25,6 +25,7 @@ import {
 import {SoundboardError} from './SoundboardErrors';
 import {SoundboardEnabled} from './SoundboardFlag';
 import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
+import {getSoundboardGuildSoundService} from './SoundboardGuildSoundService';
 import {checkSoundboardIpLimit, soundboardIpKey} from './SoundboardIpLimits';
 import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {toSoundEntry} from './SoundboardSerializers';
@@ -153,7 +154,7 @@ export function SoundboardLibraryController(app: HonoApp): void {
 		SoundboardEnabled,
 		RateLimitMiddleware(RateLimitConfigs.TETATET_SOUNDBOARD_READ),
 		Validator('param', ChannelIdParam),
-		OpenAPI(metadata('tetatet_soundboard_picker', 'List sounds for a DM', SoundboardPickerResponse, 200)),
+		OpenAPI(metadata('tetatet_soundboard_picker', 'List sounds for a call', SoundboardPickerResponse, 200)),
 		async (ctx) => {
 			const user = ctx.get('user');
 			await checkSoundboardIpLimit('mint', soundboardIpKey(ctx.get('apiContext').request.clientIp));
@@ -162,9 +163,11 @@ export function SoundboardLibraryController(app: HonoApp): void {
 			);
 			if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
 			let personalAllowed: boolean | undefined;
+			let defaults: Array<TetatetSoundRow> = [];
 			if (channel.guildId !== null) {
 				await resolveGuildSoundboardAccess({userId: user.id, channel, now: getSoundboardDeps().now(), picker: true});
 				personalAllowed = (await getSoundboardPolicyRepository().getPolicy(channel.guildId)).allow_personal;
+				defaults = await getSoundboardGuildSoundService().listLiveDefaults(channel.guildId);
 			} else {
 				if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
 					throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
@@ -176,7 +179,7 @@ export function SoundboardLibraryController(app: HonoApp): void {
 					server_time: getSoundboardDeps().now(),
 					pinned: [],
 					trending: [],
-					defaults: [],
+					defaults: defaults.map((row) => entry(row, user.id)),
 					favorites: [],
 					personal: sounds.map((row) => entry(row, user.id)),
 					...(personalAllowed === undefined ? {} : {personal_allowed: personalAllowed}),

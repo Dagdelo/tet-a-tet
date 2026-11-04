@@ -34,14 +34,16 @@ function wait(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<void> {
-	if (!MediaEngine.connected) return;
+export type SoundboardPlayOutcome = 'played' | 'skipped' | 'not_playable' | 'failed';
+
+export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<SoundboardPlayOutcome> {
+	if (!MediaEngine.connected) return 'skipped';
 	const channelId = MediaEngine.channelId;
 	const connectionId = MediaEngine.connectionId;
-	if (channelId === null) return;
+	if (channelId === null) return 'skipped';
 	if (connectionId === null) {
 		showError(SOUNDBOARD_JOIN_CALL_DESCRIPTOR);
-		return;
+		return 'skipped';
 	}
 
 	SoundboardPlaybackEngine.ensureContext();
@@ -65,7 +67,7 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 			response = await postSoundboardPlay(channelId, request);
 		}
 		const fresh = SoundboardServerClock.serverNow() - response.issued_at < SOUNDBOARD_PLAY_MAX_AGE_MS;
-		if (response.duplicate && !fresh) return;
+		if (response.duplicate && !fresh) return 'skipped';
 		await SoundboardPlaybackEngine.play({
 			hash: sound.hash,
 			url: response.url,
@@ -73,6 +75,7 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 			playId,
 			isCurrent,
 		});
+		return 'played';
 	} catch (error) {
 		const {code, status} = toSoundboardError(error);
 		logger.debug('Soundboard play failed', {play_id: playId, code, status});
@@ -86,5 +89,6 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 			showError(SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR);
 		} else if (status === 429 || code === 'RATE_LIMITED') showError(SOUNDBOARD_RATE_LIMITED_DESCRIPTOR);
 		else showError(SOUNDBOARD_PLAY_FAILED_DESCRIPTOR);
+		return code === SoundboardErrorCodes.SOUND_NOT_PLAYABLE ? 'not_playable' : 'failed';
 	}
 }

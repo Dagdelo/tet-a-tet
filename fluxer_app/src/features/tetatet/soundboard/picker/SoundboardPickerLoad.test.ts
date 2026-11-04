@@ -16,6 +16,10 @@ vi.mock('@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine', ()
 }));
 
 import {loadSoundboardPickerPolicy} from '@app/features/tetatet/soundboard/picker/SoundboardPickerLoad';
+import {
+	type ChannelPickerResponse,
+	pickerResponseFor,
+} from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
 import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
 
 function deferred<T>() {
@@ -59,7 +63,7 @@ describe('loadSoundboardPickerPolicy', () => {
 		const a = loadSoundboardPickerPolicy('300');
 		const b = loadSoundboardPickerPolicy('301');
 		second.resolve(picker(true));
-		expect(await b).toEqual({stale: false, failed: false});
+		expect(await b).toMatchObject({stale: false, failed: false});
 		first.resolve(picker(false));
 		expect((await a).stale).toBe(true);
 		expect(SoundboardPickerState.personalAllowed).toBe(true);
@@ -91,5 +95,28 @@ describe('loadSoundboardPickerPolicy', () => {
 		const result = await loadSoundboardPickerPolicy('300');
 		expect(result.failed).toBe(true);
 		expect(SoundboardPickerState.missingPermission).toBe(true);
+	});
+
+	it('never exposes guild A defaults while guild B is loading', async () => {
+		const withDefault = (id: string) =>
+			({
+				personal_allowed: true,
+				personal: [],
+				defaults: [{id, name: id, hash: 'a'.repeat(64), url: `https://cdn/${id}`, url_expires_at: 1e15}],
+			}) as never;
+		mocks.fetchSoundboardPicker.mockResolvedValueOnce(withDefault('a1'));
+		const a = await loadSoundboardPickerPolicy('300', {isGuild: true});
+		let stored: ChannelPickerResponse | null = {channelId: '300', response: a.picker!};
+		expect(pickerResponseFor(stored, '300')?.defaults?.[0]?.id).toBe('a1');
+
+		const b = deferred<never>();
+		mocks.fetchSoundboardPicker.mockReturnValueOnce(b.promise);
+		const pending = loadSoundboardPickerPolicy('301', {isGuild: true});
+		expect(pickerResponseFor(stored, '301')).toBeNull();
+		b.resolve(withDefault('b1'));
+		const result = await pending;
+		stored = {channelId: '301', response: result.picker!};
+		expect(pickerResponseFor(stored, '301')?.defaults?.[0]?.id).toBe('b1');
+		expect(pickerResponseFor(stored, '300')).toBeNull();
 	});
 });

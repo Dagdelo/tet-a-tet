@@ -52,3 +52,40 @@ describe('soundboard policy repository', () => {
 		}
 	});
 });
+
+describe('policy compare and set', () => {
+	const repo = new SoundboardPolicyRepository();
+	const guild = createGuildID(11n);
+	const other = createGuildID(12n);
+	const actor = createUserID(13n);
+	const now = new Date('2026-01-01');
+	beforeEach(() => setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor()));
+	afterEach(() => setCassandraQueryExecutorForTesting(null));
+	it('reads defaults and raw rows, and compares the entire row', async () => {
+		expect(await repo.getPolicyForWrite(guild)).toEqual({policy: SOUNDBOARD_POLICY_DEFAULTS, row: null});
+		const next = {...SOUNDBOARD_POLICY_DEFAULTS, cooldown_s: 7};
+		expect(await repo.compareAndSetPolicy(guild, null, next, actor, now)).toBe(true);
+		expect(await repo.compareAndSetPolicy(guild, null, next, actor, now)).toBe(false);
+		const snapshot = await repo.getPolicyForWrite(guild);
+		expect(snapshot.policy).toEqual(next);
+		expect(snapshot.row).toMatchObject({...next, guild_id: guild, updated_at: now, updated_by: actor});
+		const changed = {...next, allow_personal: false};
+		expect(await repo.compareAndSetPolicy(guild, snapshot.row, changed, actor, now)).toBe(true);
+		expect(await repo.compareAndSetPolicy(guild, snapshot.row, next, actor, now)).toBe(false);
+		expect(await repo.getPolicy(guild)).toEqual(changed);
+		const stale = await repo.getPolicyForWrite(guild);
+		await repo.upsertPolicy(guild, next, null, now);
+		expect(await repo.compareAndSetPolicy(guild, stale.row, changed, actor, now)).toBe(false);
+		expect(await repo.getPolicy(guild)).toEqual(next);
+		await expect(repo.compareAndSetPolicy(other, null, {...next, cooldown_s: 61}, actor, now)).rejects.toThrow();
+		await expect(repo.compareAndSetPolicy(guild, stale.row, {...next, cooldown_s: 61}, actor, now)).rejects.toThrow();
+		expect(await repo.getPolicyForWrite(other)).toEqual({policy: SOUNDBOARD_POLICY_DEFAULTS, row: null});
+		expect(await repo.getPolicy(guild)).toEqual(next);
+		await upsertOne(
+			TetatetSoundboardPolicy.upsertAll({guild_id: guild, ...next, cooldown_s: 90, updated_at: now, updated_by: null}),
+		);
+		const clamped = await repo.getPolicyForWrite(guild);
+		expect(clamped.policy.cooldown_s).toBe(60);
+		expect(clamped.row?.cooldown_s).toBe(90);
+	});
+});

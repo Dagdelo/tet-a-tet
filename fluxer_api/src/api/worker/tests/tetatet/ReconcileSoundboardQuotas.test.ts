@@ -36,6 +36,24 @@ describe('soundboard quota worker', () => {
 		await runReconcileSoundboardQuotas(new Date(now));
 		expect(await kv.getQuota('user:3')).toBe(3);
 	});
+	it('reconciles guild and default scopes and skips unknown scopes', async () => {
+		const kv = new InMemorySoundboardKvStore();
+		setSoundboardDepsForTesting({kv});
+		vi.spyOn(SoundboardRepository.prototype, 'listByOwner').mockResolvedValue(
+			Array.from(
+				{length: 4},
+				(_, i) =>
+					({state: 'live', is_default: i < 2}) as Awaited<ReturnType<SoundboardRepository['listByOwner']>>[number],
+			),
+		);
+		await kv.seedQuota('guild:1', 9);
+		await kv.seedQuota('def:1', 5);
+		await kv.seedQuota('foo:1', 7);
+		await runReconcileSoundboardQuotas();
+		expect(await kv.getQuota('guild:1')).toBe(4);
+		expect(await kv.getQuota('def:1')).toBe(2);
+		expect(await kv.getQuota('foo:1')).toBe(7);
+	});
 	it('rejects a count read before a reservation and commit', async () => {
 		const kv = new InMemorySoundboardKvStore();
 		setSoundboardDepsForTesting({kv});

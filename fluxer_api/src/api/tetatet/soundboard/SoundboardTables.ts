@@ -4,7 +4,7 @@ import {defineTable} from '@app/api/database/CassandraTableDsl';
 
 export interface TetatetSoundRow {
 	sound_id: bigint;
-	owner_kind: 'user';
+	owner_kind: 'user' | 'guild';
 	owner_id: bigint;
 	creator_id: bigint;
 	name: string;
@@ -21,7 +21,7 @@ export interface TetatetSoundRow {
 	retain_until: Date | null;
 }
 export interface TetatetSoundByOwnerRow {
-	owner_kind: 'user';
+	owner_kind: 'user' | 'guild';
 	owner_id: bigint;
 	sound_id: bigint;
 	name: string;

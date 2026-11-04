@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {createFriendship, createGroupDmChannel} from '@app/api/channel/tests/ChannelTestUtils';
+import {addMemberRole, getRoles, removeMemberRole} from '@app/api/guild/tests/GuildTestUtils';
 import {getGuildRepository} from '@app/api/middleware/ServiceSingletons';
 import {createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -9,6 +10,7 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {getSoundboardPolicyRepository} from '../SoundboardPolicyRepository';
 import {registerSoundboardRoutes} from '../SoundboardRoutes';
 import {setupGuildCall} from '../testing/SoundboardCallGateway';
+import {setupSoundboardGuild, uploadGuildSound} from '../testing/SoundboardGuildFixtures';
 import {installSoundboardTestServices, resetSoundboardTestServices} from '../testing/SoundboardTestServices';
 import {makeTestWav} from '../testing/SoundboardWavFixtures';
 
@@ -165,12 +167,138 @@ describe("someone else's personal sound", () => {
 	});
 });
 
-describe('future sound and operation authorization', () => {
-	it.todo("This community's sound (Slice 3)");
+describe('community and operation authorization', () => {
+	it('allows this community sound and rejects it in a DM or another community', async () => {
+		const {harness, ctx, playDm} = await setup();
+		try {
+			const uploaded = await uploadGuildSound(harness, ctx.owner.token, ctx.guild.id);
+			expect(uploaded.status).toBe(201);
+			const sound = (await uploaded.json()) as {id: string};
+			expect((await ctx.play(ctx.sender, 'c0', 'own-guild-000000001', sound.id)).status).toBe(200);
+			expect(await (await playDm('dm', sound.id)).json()).toMatchObject({code: 'SOUNDBOARD_SOUND_NOT_PLAYABLE'});
+			const other = await setupSoundboardGuild(harness);
+			const foreign = (await (await uploadGuildSound(harness, other.owner.token, other.guild.id)).json()) as {
+				id: string;
+			};
+			expect(await (await ctx.play(ctx.sender, 'c0', 'other-guild-0000001', foreign.id)).json()).toMatchObject({
+				code: 'SOUNDBOARD_SOUND_NOT_PLAYABLE',
+			});
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it.todo('(Slice 4) blocked here');
 	it.todo('Favorite owned by another community (Slice 4)');
-	it.todo('Any other community sound (Slice 3)');
-	it.todo('Personal sound CRUD (Slice 3)');
-	it.todo('Create or edit and delete own community sound (Slice 3)');
-	it.todo('Edit or delete others, flag defaults, block a sound (Slice 3)');
-	it.todo('Change policy (Slice 3)');
+	it.todo('(Slice 4) block a sound');
+
+	it('rejects personal update and delete by a non-owner', async () => {
+		const {harness, ctx} = await setup();
+		try {
+			for (const method of ['PATCH', 'DELETE'] as const) {
+				const response = await harness.requestJson({
+					path: `/tetatet/soundboard/@me/sounds/${ctx.sound.id}`,
+					method,
+					headers: {authorization: ctx.members[1].token},
+					...(method === 'PATCH' ? {body: {name: 'no'}} : {}),
+				});
+				expect(response.status).toBe(404);
+			}
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it('requires CREATE_EXPRESSIONS for creation and own edits and deletion', async () => {
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			await installSoundboardTestServices(harness);
+			const {guild, creator, plain, owner} = await setupSoundboardGuild(harness);
+			expect((await uploadGuildSound(harness, plain.token, guild.id)).status).toBe(403);
+			const response = await uploadGuildSound(harness, creator.token, guild.id);
+			expect(response.status).toBe(201);
+			const sound = (await response.json()) as {id: string};
+			const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`;
+			expect(
+				(
+					await harness.requestJson({
+						path,
+						method: 'PATCH',
+						headers: {authorization: creator.token},
+						body: {name: 'updated'},
+					})
+				).status,
+			).toBe(200);
+			const role = (await getRoles(harness, owner.token, guild.id)).find((r) => r.name === 'sound-0')!;
+			await removeMemberRole(harness, owner.token, guild.id, creator.userId, role.id);
+			for (const method of ['PATCH', 'DELETE'] as const) {
+				const denied = await harness.requestJson({
+					path,
+					method,
+					headers: {authorization: creator.token},
+					...(method === 'PATCH' ? {body: {name: 'denied'}} : {}),
+				});
+				expect(denied.status).toBe(403);
+				expect(await denied.json()).toMatchObject({permission: 'CREATE_EXPRESSIONS'});
+			}
+			await addMemberRole(harness, owner.token, guild.id, creator.userId, role.id);
+			expect(
+				(await harness.requestJson({path, method: 'DELETE', headers: {authorization: creator.token}})).status,
+			).toBe(204);
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it('requires MANAGE_EXPRESSIONS for others and defaults', async () => {
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			await installSoundboardTestServices(harness);
+			const {guild, creator, manager, owner} = await setupSoundboardGuild(harness);
+			const sound = (await (await uploadGuildSound(harness, creator.token, guild.id)).json()) as {id: string};
+			const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`;
+			for (const body of [{is_default: true}, {name: 'other'}]) {
+				const token = 'is_default' in body ? creator.token : owner.token;
+				if ('is_default' in body)
+					expect(
+						await (await harness.requestJson({path, method: 'PATCH', headers: {authorization: token}, body})).json(),
+					).toMatchObject({permission: 'MANAGE_EXPRESSIONS'});
+				expect(
+					(await harness.requestJson({path, method: 'PATCH', headers: {authorization: manager.token}, body})).status,
+				).toBe(200);
+			}
+			const other = (await (await uploadGuildSound(harness, owner.token, guild.id)).json()) as {id: string};
+			const otherPath = `/tetatet/soundboard/guilds/${guild.id}/sounds/${other.id}`;
+			for (const method of ['PATCH', 'DELETE'] as const) {
+				const response = await harness.requestJson({
+					path: otherPath,
+					method,
+					headers: {authorization: creator.token},
+					...(method === 'PATCH' ? {body: {name: 'no'}} : {}),
+				});
+				expect(await response.json()).toMatchObject({permission: 'MANAGE_EXPRESSIONS'});
+			}
+			expect(
+				(await harness.requestJson({path: otherPath, method: 'DELETE', headers: {authorization: manager.token}}))
+					.status,
+			).toBe(204);
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it('requires MANAGE_GUILD for policy changes', async () => {
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			await installSoundboardTestServices(harness);
+			const {guild, manager, governor} = await setupSoundboardGuild(harness);
+			const patch = (token: string) =>
+				harness.requestJson({
+					path: `/tetatet/soundboard/guilds/${guild.id}/policy`,
+					method: 'PATCH',
+					headers: {authorization: token},
+					body: {cooldown_s: 10},
+				});
+			expect(await (await patch(manager.token)).json()).toMatchObject({permission: 'MANAGE_GUILD'});
+			expect((await patch(governor.token)).status).toBe(200);
+		} finally {
+			await harness.shutdown();
+		}
+	});
 });

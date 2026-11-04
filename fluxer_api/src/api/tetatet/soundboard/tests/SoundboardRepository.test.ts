@@ -59,6 +59,14 @@ describe('soundboard repository', () => {
 		expect(await repo.getSound(1n)).toBeNull();
 		expect(await repo.listByOwner('user', 2n)).toEqual([]);
 	});
+	it('separates guild and user ownership and removes guild rows', async () => {
+		await repo.insertSound({...row, owner_kind: 'guild'});
+		expect(await repo.listByOwner('guild', 2n)).toHaveLength(1);
+		expect(await repo.listByOwner('user', 2n)).toEqual([]);
+		await repo.deleteSoundRows(1n, 'guild', 2n);
+		expect(await repo.getSound(1n)).toBeNull();
+		expect(await repo.listByOwner('guild', 2n)).toEqual([]);
+	});
 	it('does not write either table when the batch fails', async () => {
 		vi.spyOn(executor, 'executeBatch').mockRejectedValue(new Error('batch failed'));
 		await expect(repo.insertSound(row)).rejects.toThrow('batch failed');

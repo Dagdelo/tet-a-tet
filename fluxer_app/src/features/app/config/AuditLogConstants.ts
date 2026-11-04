@@ -1,3 +1,4 @@
+import {TETATET_SOUNDBOARD_AUDIT_LOG_ACTIONS} from '@app/features/tetatet/soundboard/audit/SoundboardAuditLogActions';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import type {ValueOf} from '@fluxer/constants/src/ValueOf';
 import type {I18n, MessageDescriptor} from '@lingui/core';
@@ -326,6 +327,7 @@ export const AUDIT_LOG_ACTIONS: ReadonlyArray<AuditLogActionDefinition> = [
 		label: MESSAGE_UNPINNED_DESCRIPTOR,
 		targetType: AUDIT_LOG_TARGET_TYPES.MESSAGE,
 	},
+	...TETATET_SOUNDBOARD_AUDIT_LOG_ACTIONS,
 ];
 
 const THREAD_CREATED_DESCRIPTOR = msg({

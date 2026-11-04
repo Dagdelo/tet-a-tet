@@ -103,6 +103,11 @@ msgstr "{actor} agregó permisos específicos para @everyone en {channel}"
 msgid "{actor} added a permission override for the role {role} in {channel}"
 msgstr "{actor} agregó permisos específicos para el rol {role} en {channel}"
 
+#. Activity log summary for a soundboard sound that was added to the community when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} added a sound"
+msgstr "{actor} added a sound"
+
 #. Activity log summary for a sticker that was added to the community when its name was not recorded. {actor} is the member who added it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} added a sticker"
@@ -128,6 +133,11 @@ msgstr "{actor} agregó al bot {target} como miembro temporal"
 msgid "{actor} added the emoji {emoji}"
 msgstr "{actor} agregó el emoji {emoji}"
 
+#. Activity log summary for a soundboard sound that was added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} added the sound {sound}"
+msgstr "{actor} added the sound {sound}"
+
 #. Activity log summary for a sticker that was uploaded or copied to the community. {actor} is the member who added it, shown as a clickable user chip, or the word System. {name} is the sticker name, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} added the sticker {name}"
@@ -142,6 +152,16 @@ msgstr "{actor} baneó a {target}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} banned {target} for {duration}"
 msgstr "{actor} baneó a {target} por {duration}"
+
+#. Activity log summary for a soundboard sound from another community that was blocked here, when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} blocked a sound in this community"
+msgstr "{actor} blocked a sound in this community"
+
+#. Activity log summary for a soundboard sound from another community that was blocked here. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} blocked the sound {sound} in this community"
+msgstr "{actor} blocked the sound {sound} in this community"
 
 #. Activity log summary for a block on a member that was already running and was given a new end. The block stops the member from sending messages, reacting and joining voice, and it lifts on its own at the new end. Spell the effect out the way the English does. Do not name it with a word for a ban, a kick, a mute, a suspension or a waiting period, and do not say that time ran out. Keep the three things that are blocked. This is a past tense record of an action that already happened, never an instruction to the reader. {actor} is the member who moved the end of the block, shown as a clickable user chip, or the word System. {target} is the blocked member, shown as a clickable user chip. {date} is the new end of the block, shown as a formatted date and time.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
@@ -343,6 +363,11 @@ msgstr "{actor} eliminó un mensaje"
 msgid "{actor} deleted a message in {channel}"
 msgstr "{actor} eliminó un mensaje en {channel}"
 
+#. Activity log summary for a soundboard sound that was deleted when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} deleted a sound"
+msgstr "{actor} deleted a sound"
+
 #. Activity log summary for a sticker that was deleted when its name was not recorded. {actor} is the member who deleted it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} deleted a sticker"
@@ -417,6 +442,11 @@ msgstr "{actor} eliminó el canal multimedia {channel}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogRoleMessages.ts
 msgid "{actor} deleted the role {role}"
 msgstr "{actor} eliminó el rol {role}"
+
+#. Activity log summary for a soundboard sound that was deleted from the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} deleted the sound {sound}"
+msgstr "{actor} deleted the sound {sound}"
 
 #. Activity log summary for a sticker that was deleted from the community. {actor} is the member who deleted it, shown as a clickable user chip, or the word System. {name} is the name of the deleted sticker, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -788,6 +818,16 @@ msgstr "{actor} desactivó el micrófono de {target} en esta comunidad"
 msgid "{actor} unbanned {target}"
 msgstr "{actor} desbaneó a {target}"
 
+#. Activity log summary for a blocked soundboard sound that was allowed again, when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} unblocked a sound"
+msgstr "{actor} unblocked a sound"
+
+#. Activity log summary for a blocked soundboard sound that was allowed again. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} unblocked the sound {sound}"
+msgstr "{actor} unblocked the sound {sound}"
+
 #. Activity log summary for a message that was unpinned when the channel was not recorded. Unpinned means the message was taken off the pinned messages of its channel. It is the opposite of pinned. The message was not deleted. {actor} is the member who unpinned it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
 msgid "{actor} unpinned a message"
@@ -802,6 +842,11 @@ msgstr "{actor} desfijó un mensaje en {channel}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} updated {target}"
 msgstr "{actor} actualizó a {target}"
+
+#. Activity log summary for a soundboard sound that was edited when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} updated a sound"
+msgstr "{actor} updated a sound"
 
 #. Activity log summary for a sticker that was edited when the sticker name is not known. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -887,6 +932,16 @@ msgstr "{actor} actualizó el rol {role}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} updated the roles of {target}"
 msgstr "{actor} actualizó los roles de {target}"
+
+#. Activity log summary for a soundboard sound that was edited. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} updated the sound {sound}"
+msgstr "{actor} updated the sound {sound}"
+
+#. Activity log summary for a change to the community soundboard rules, such as the cooldown. The changed values are listed in the lines under it. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} updated the soundboard settings"
+msgstr "{actor} updated the soundboard settings"
 
 #. Activity log summary for a sticker that was edited. The changes are listed as detail lines below it. {actor} is the member who edited it, shown as a clickable user chip, or the word System. {name} is the sticker name, shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogExpressionMessageMessages.ts
@@ -1448,6 +1503,16 @@ msgstr "{count, plural, one {Alcanzaste el número máximo de comunidades a las 
 #: src/features/premium/components/modals/OperatorPassCheckoutPresentation.tsx
 msgid "{count} × {price}, including tax, paid once."
 msgstr "{count} × {price}, impuestos incluidos, pago único."
+
+#. Counter in the community soundboard settings. {count} is how many sounds are marked as default and {max} is the most that can be.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{count} of {max} default sounds"
+msgstr "{count} of {max} default sounds"
+
+#. Counter in the community soundboard settings. {count} is how many sounds the community has and {max} is the most it can have.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{count} of {max} sounds"
+msgstr "{count} of {max} sounds"
 
 #. Custom status clear-time label. dayLabel is a relative day such as "today" or a formatted date; timeString is the localized time.
 #: src/features/user/components/modals/CustomStatusModal.tsx
@@ -4423,6 +4488,11 @@ msgstr "Permitir micrófono"
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/GuildVisitsSection.tsx
 msgid "Allow people to preview this community before joining"
 msgstr "Permitir que las personas vean una vista previa de esta comunidad antes de unirse"
+
+#. Label of the switch that lets members play sounds from their own library in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Allow personal sounds"
+msgstr "Allow personal sounds"
 
 #. Settings search entry description. One-line summary of what the settings search entry controls.
 #: src/features/user/components/settings_utils/search_index/AccessibilityIndex.ts
@@ -8017,6 +8087,11 @@ msgstr "ID del canal copiado"
 msgid "Channel ID copied to clipboard"
 msgstr "ID del canal copiado al portapapeles"
 
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The channel limit is how many sounds can be played in one voice channel each minute. {oldValue} and {newValue} are numbers.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Channel limit changed from {oldValue} to {newValue} plays a minute"
+msgstr "Channel limit changed from {oldValue} to {newValue} plays a minute"
+
 #. Short label in the messaging mention renderer. Keep it concise.
 #. Type chip suffix in tooltips for inline rendered channel mentions. Lowercase because it follows the channel name.
 #: src/features/messaging/components/markdown/renderers/LinkRenderer.tsx
@@ -9548,6 +9623,11 @@ msgstr "Registro de la comunidad"
 msgid "Community settings"
 msgstr "Configuración de la comunidad"
 
+#. Heading in the community soundboard settings for the list of sounds that belong to the community, not to one member.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Community sounds"
+msgstr "Community sounds"
+
 #. Short label in the app layout guild layout.
 #: src/features/app/components/layout/GuildLayout.tsx
 msgid "Community temporarily unavailable"
@@ -10387,6 +10467,16 @@ msgstr "Convertir este canal a un canal de texto eliminará todos los canales qu
 #: src/features/user/components/modals/tabs/notifications_tab/TextToSpeech.tsx
 msgid "Converts incoming content to speech, regardless of whether it came from /tts."
 msgstr "Convierte el contenido entrante en voz, sin importar si proviene de /tts."
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The cooldown is the wait between two sounds played by the same member. {oldValue} and {newValue} are numbers of seconds. The s is the unit symbol for seconds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Cooldown changed from {oldValue} s to {newValue} s"
+msgstr "Cooldown changed from {oldValue} s to {newValue} s"
+
+#. Label of the number field that sets how many seconds a member must wait between two sounds they play.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Cooldown per member (seconds)"
+msgstr "Cooldown per member (seconds)"
 
 #. Generic short status label confirming a value was copied to the clipboard.
 #: src/features/auth/flow/HandoffCodeDisplay.tsx
@@ -12554,9 +12644,11 @@ msgstr "Divisor decorativo"
 #. Option label representing the default value.
 #. Pill rendered next to the default value of a filter (e.g. sort:timestamp). Title Case.
 #. Short label in the markdown tab. Keep it concise.
+#. Small badge next to a community sound that is marked as a default sound.
 #. Unread badges option in the community notification settings modal. Means inherit from the community notification level. Short standalone label.
 #: src/features/channel/components/message_search_bar/ValuesSection.tsx
 #: src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/ui/action_menu/items/SearchMenuData.tsx
 #: src/features/ui/action_menu/items/SearchProviderMenuItems.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/MarkdownTab.tsx
@@ -12658,6 +12750,16 @@ msgstr "Tono de piel predeterminado"
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Default sort order"
 msgstr "Orden de clasificación predeterminado"
+
+#. Soundboard picker section heading for the sounds the community marked as default.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Default sounds"
+msgstr "Default sounds"
+
+#. Help text in the community soundboard settings that explains what a default sound is.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Default sounds show up for every member in this community's voice channels."
+msgstr "Default sounds show up for every member in this community's voice channels."
 
 #. Label of the slowmode copied onto new threads in a text channel.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
@@ -14975,6 +15077,16 @@ msgstr "Los nombres de los emojis deben tener al menos 2 caracteres y pueden usa
 #: src/features/user/components/settings_utils/section_registry/ChatSettingsSections.ts
 msgid "Emoji picker"
 msgstr "Selector de emojis"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The sound no longer has an emoji.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Emoji removed"
+msgstr "Emoji removed"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {emoji} is the emoji now shown next to the sound name.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Emoji set to {emoji}"
+msgstr "Emoji set to {emoji}"
 
 #: src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
 msgid "Emoji slots"
@@ -17537,6 +17649,16 @@ msgstr "Desde el {start}"
 #: src/features/channel/components/emoji_picker/EmojiPickerInspector.tsx
 msgid "from <0>{0}</0>"
 msgstr "de <0>{0}</0>"
+
+#. Hint under the cooldown field. The value is in seconds. 0 means members can play sounds back to back.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "From 0 to 60. 0 turns the cooldown off."
+msgstr "From 0 to 60. 0 turns the cooldown off."
+
+#. Hint under the plays-per-minute field. It gives the lowest and highest value allowed.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "From 1 to 30."
+msgstr "From 1 to 30."
 
 #. Label for the email address outgoing email is sent from.
 #: src/features/app/components/setup/SetupEmailSteps.tsx
@@ -21755,6 +21877,11 @@ msgstr "Predeterminado de macOS"
 msgid "macOS permissions"
 msgstr "Permisos de macOS"
 
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Default sounds show up for every member in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Made a default sound"
+msgstr "Made a default sound"
+
 #. Activity log detail row under an updated channel whose Mature content override setting was set to Inherit. The channel no longer has a choice of its own and takes the setting from its category, or from the community when the channel has no category. Mature content means content for adults only. Keep the channel as the thing that changed and do not say the channel was created. It continues the entry summary, so it has no subject. It is a past tense record of an action that already happened, never an instruction to the reader. Do not write it as a command, a button label or in first or second person.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogChannelMessages.ts
 msgid "Made the channel inherit its mature content setting"
@@ -21790,6 +21917,11 @@ msgstr "Mantenimiento programado para las {localizedTime}. Duración estimada: {
 #: src/features/ui/action_menu/GroupDMContextMenu.tsx
 msgid "Make {userName} the group owner? You'll lose owner privileges."
 msgstr "¿Quieres que {userName} sea el propietario del grupo? Perderás los privilegios de propietario."
+
+#. Button or menu item in the community soundboard settings that marks a sound as a default sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Make default"
+msgstr "Make default"
 
 #. Group DM action that transfers ownership of the group to the selected member.
 #. Group DM action that transfers ownership of the group to the selected member.
@@ -22480,6 +22612,11 @@ msgstr "Los miembros se eliminan cuando están desconectados, a menos que se les
 #: src/features/channel/components/shared/MemberListUnavailableFallback.tsx
 msgid "Members are visible after you join."
 msgstr "Podrás ver a los miembros cuando te unas."
+
+#. Hint under the allow-personal-sounds switch.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Members can play sounds from their own library in this community's voice channels."
+msgstr "Members can play sounds from their own library in this community's voice channels."
 
 #. Help text of the moderated switch in the forum tag editor.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
@@ -24481,6 +24618,11 @@ msgstr "Aún no hay comunidades"
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/fields/GuildBannerUploadField.tsx
 msgid "No community banner"
 msgstr "Sin banner de comunidad"
+
+#. Empty state in the community soundboard settings when the community has no sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "No community sounds yet."
+msgstr "No community sounds yet."
 
 #: src/features/user/components/modals/tabs/LinkedAccountsTab.tsx
 msgid "No connections yet"
@@ -27330,6 +27472,16 @@ msgstr "Notas personales"
 msgid "Personal notes were already empty"
 msgstr "Las notas personales ya estaban vacías"
 
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer play sounds from their own library in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Personal sounds turned off"
+msgstr "Personal sounds turned off"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can now play sounds from their own library in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Personal sounds turned on"
+msgstr "Personal sounds turned on"
+
 #. Keyboard shortcut keycap label for Page Down. Keep the abbreviation compact.
 #: src/features/ui/keybind_hint/KeybindHint.tsx
 msgid "PgDn"
@@ -27709,6 +27861,11 @@ msgstr "Reproduciendo a pesar del movimiento reducido."
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Playing in another view"
 msgstr "Playing in another view"
+
+#. Label of the number field that sets how many sounds all members together can play in one voice channel each minute.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Plays per minute in a channel"
+msgstr "Plays per minute in a channel"
 
 #. Body of the error modal shown when an action is rate limited.
 #. Body of the error modal shown when joining a community from Explore is rate limited.
@@ -29461,6 +29618,11 @@ msgstr "Quitar filtro"
 msgid "Remove friend"
 msgstr "Eliminar amigo"
 
+#. Button or menu item in the community soundboard settings that stops a sound from being a default sound. The sound stays in the community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Remove from defaults"
+msgstr "Remove from defaults"
+
 #. Textarea right-click context menu item that removes the selected misspelled word from the personal dictionary.
 #: src/features/channel/components/textarea/TextareaContextMenu.tsx
 msgid "Remove from dictionary"
@@ -29626,6 +29788,11 @@ msgstr "Eliminado del grupo"
 #: src/features/expressions/commands/FavoriteMemeCommands.tsx
 msgid "Removed from saved media"
 msgstr "Eliminado del contenido multimedia guardado"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. The sound stays in the community but is no longer a default sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Removed from the default sounds"
+msgstr "Removed from the default sounds"
 
 #. Activity log detail line under a community settings update, shown when the community stopped having an AFK channel, the voice channel idle members are moved to. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogGuildMessages.ts
@@ -29830,6 +29997,11 @@ msgstr "Renombrar emoji"
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 msgid "Rename passkey {passkeyName}"
 msgstr "Renombrar passkey {passkeyName}"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {oldName} is the previous sound name and {newName} is the new one, both shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Renamed from {oldName} to {newName}"
+msgstr "Renamed from {oldName} to {newName}"
 
 #. Activity log detail line under a community settings update, shown when the community name changed. It continues the entry summary, so it has no subject. It is a past tense record of a change the actor in the summary already made, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {oldName} is the previous community name and {newName} is the new community name, both shown in bold. The app adds the bold, so do not add ** or <b>.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogGuildMessages.ts
@@ -31050,8 +31222,10 @@ msgstr "Guardar fondo"
 msgid "Save banner"
 msgstr "Guardar banner"
 
+#. Button in the community soundboard settings that saves the cooldown, the channel limit and the switches.
 #. Primary button in the privacy setup modal after the user picks a different setting.
 #: src/features/app/components/dialogs/shared/UnsavedChangesBannerContent.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/modals/PrivacySetupModal.tsx
 msgid "Save changes"
 msgstr "Guardar cambios"
@@ -32895,6 +33069,11 @@ msgstr "enlace de configuración"
 msgid "Settings opened."
 msgstr "Configuración abierta."
 
+#. Toast shown after the community soundboard settings were saved.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Settings saved."
+msgstr "Settings saved."
+
 #. ARIA label for the section navigation inside a settings modal.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "Settings sections"
@@ -34319,6 +34498,11 @@ msgstr "No se pueden agregar algunos usuarios"
 msgid "Someone"
 msgstr "Someone"
 
+#. Error toast when saving the community soundboard settings fails because another person is saving them at the same moment.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Someone else is changing these settings. Try again."
+msgstr "Someone else is changing these settings. Try again."
+
 #. Plutonium page hero subtitle for gifted members. date is a formatted calendar date.
 #: src/features/premium/components/plutonium_page/PlutoniumPageMessages.ts
 msgid "Someone gifted you {premiumProductName}. Your perks stay active until {date}."
@@ -34498,6 +34682,21 @@ msgstr "Modo de ordenación: {label}"
 msgid "Sort results by"
 msgstr "Ordenar resultados por"
 
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was added to the community. Word it as a short label like "Emoji created".
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound added"
+msgstr "Sound added"
+
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound from another community was blocked in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound blocked"
+msgstr "Sound blocked"
+
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was deleted from the community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound deleted"
+msgstr "Sound deleted"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/NotificationsSections.ts
 msgid "Sound effect"
@@ -34508,6 +34707,16 @@ msgstr "Efecto de sonido"
 msgid "Sound for this scope"
 msgstr "Sonido para este ámbito"
 
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a blocked soundboard sound was allowed again in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound unblocked"
+msgstr "Sound unblocked"
+
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was renamed, got a new emoji or was made or unmade a default sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound updated"
+msgstr "Sound updated"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Sound volume"
@@ -34517,6 +34726,22 @@ msgstr "Volumen del sonido"
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Soundboard"
 msgstr "Soundboard"
+
+#. Community settings tab for managing the sounds members can play in the community's voice channels and the soundboard rules.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgctxt "community-settings-tab"
+msgid "Soundboard"
+msgstr "Soundboard"
+
+#. Heading in the community soundboard settings for the rules that apply to everyone who plays sounds in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Soundboard settings"
+msgstr "Soundboard settings"
+
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where the community soundboard rules, such as the cooldown, were changed.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Soundboard settings updated"
+msgstr "Soundboard settings updated"
 
 #. Section heading / tab label for the notification-sounds area.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
@@ -34530,6 +34755,16 @@ msgstr "Sonidos"
 msgctxt "notifications-settings-section"
 msgid "Sounds"
 msgstr "Sonidos"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer play sounds that other communities shared with them.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sounds from other communities turned off"
+msgstr "Sounds from other communities turned off"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can now play sounds that other communities shared with them.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sounds from other communities turned on"
+msgstr "Sounds from other communities turned on"
 
 #. Screen share resolution token in the stream info pill on the sharing tile, used when the person asked for the original source resolution and the app does not know the source size. Matches the Source option in the stream settings menu.
 #. Short label in the video tab for the native source resolution option. Keep it concise.
@@ -36771,6 +37006,11 @@ msgctxt "screen-share"
 msgid "The screen share source stopped sending video, so your screen share was stopped."
 msgstr "La fuente de uso compartido de pantalla dejó de enviar video, por lo que se detuvo el uso compartido de pantalla."
 
+#. Error toast when saving the community soundboard settings fails for a reason other than another admin saving at the same time.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The settings could not be saved."
+msgstr "The settings could not be saved."
+
 #. Setup wizard body explaining what the setup token is for.
 #: src/features/app/components/setup/SetupTokenStep.tsx
 msgid "The setup token shows that you're the person who installed this instance."
@@ -36815,6 +37055,11 @@ msgstr "The sound could not be played."
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "The sound could not be saved."
 msgstr "The sound could not be saved."
+
+#. Error shown in the community soundboard settings when the list of community sounds cannot be loaded.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The sounds could not be loaded."
+msgstr "The sounds could not be loaded."
 
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
@@ -37370,6 +37615,16 @@ msgstr "Esta comunidad aún no tiene enlaces de invitación. Ve a un canal y cre
 #: src/features/guild/components/modals/guild_tabs/GuildWebhooksTab.tsx
 msgid "This community doesn't have any webhooks yet. Go to {channelWebhooksSettingsPath} to create one."
 msgstr "Esta comunidad aún no tiene webhooks. Ve a {channelWebhooksSettingsPath} para crear uno."
+
+#. Soundboard editor error when the community already has the maximum of 100 sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has 100 sounds. Delete one to add another."
+msgstr "This community has 100 sounds. Delete one to add another."
+
+#. Error toast when marking a sound as default fails because the community already has the maximum of 16 default sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has 16 default sounds. Remove one from the defaults first."
+msgstr "This community has 16 default sounds. Remove one from the defaults first."
 
 #. Invite page notice shown when community admins have paused invites.
 #: src/features/invite/utils/InviteMessageDescriptors.ts
@@ -38036,6 +38291,11 @@ msgstr "Este enlace de inicio de sesión expiró o ya se usó."
 #: src/features/auth/flow/auth_login_core/useDesktopHandoffFlow.ts
 msgid "This sign-in request expired or was cancelled in the {productName} app. Start again from the app."
 msgstr "Esta solicitud de inicio de sesión expiró o fue cancelada en la aplicación {productName}. Inténtalo de nuevo desde la aplicación."
+
+#. Error toast when a sound cannot be changed because someone else is changing it at the same moment.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This sound is being changed. Try again in a moment."
+msgstr "This sound is being changed. Try again in a moment."
 
 #. Label above the community a sticker comes from in the sticker info card.
 #: src/features/expressions/components/ExpressionInfoCard.tsx
@@ -40351,7 +40611,9 @@ msgstr "Sube nuevos emojis y stickers, y administra tus propias creaciones."
 msgid "Upload preview frames for screen shares."
 msgstr "Subir fotogramas de vista previa de la pantalla compartida."
 
+#. Button in the community soundboard settings that opens the editor to add a sound to the community.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/section_registry/NotificationsSections.ts
 msgid "Upload sound"
 msgstr "Subir sonido"
@@ -40391,6 +40653,16 @@ msgstr "Solo archivos de audio subidos"
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 msgid "Uploaded by"
 msgstr "Subido por"
+
+#. Caption under a community sound in the soundboard settings. {name} is the display name of the member who uploaded it.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Uploaded by {name}"
+msgstr "Uploaded by {name}"
+
+#. Activity log detail line under a deleted soundboard sound, shown only when someone other than the person who deleted it had uploaded it. {user} is the user who uploaded the sound, shown as a clickable user chip.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Uploaded by {user}"
+msgstr "Uploaded by {user}"
 
 #. Description text under the has:image option in the mobile content-type filter sheet.
 #: src/features/search/components/search/HasFilterSheet.tsx
@@ -43467,6 +43739,11 @@ msgstr "No tienes permiso para eliminar este canal."
 #: src/features/emoji/components/emojis/EmojiListItem.tsx
 msgid "You don't have permission to delete this emoji."
 msgstr "No tienes permiso para eliminar este emoji."
+
+#. Error toast when the user lacks the permission to add, change or delete community sounds or to change the soundboard settings.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You don't have permission to do that in this community."
+msgstr "You don't have permission to do that in this community."
 
 #. Body of the error modal shown when a voice moderation action is blocked by missing permissions.
 #: src/features/app/components/alerts/VoiceMemberModerationFailedModal.tsx

@@ -116,6 +116,29 @@ export const SoundboardPolicy = z.object({
 	allow_external: z.boolean(),
 });
 
+export const SoundboardGuildSoundParams = z.object({guild_id: SnowflakeType, sound_id: SnowflakeType});
+export const SoundboardGuildSoundUpdateRequest = z
+	.object({
+		name: createStringType(1, SOUNDBOARD_NAME_MAX_LENGTH).optional(),
+		emoji: z.string().min(1).max(SOUNDBOARD_EMOJI_MAX_LENGTH).nullable().optional(),
+		is_default: z.boolean().optional(),
+	})
+	.refine((v) => v.name !== undefined || v.emoji !== undefined || v.is_default !== undefined, {
+		message: 'Nothing to update',
+	});
+export const SoundboardGuildSoundListResponse = z.object({
+	server_time: UnixMs,
+	sounds: z.array(SoundboardSoundEntry),
+});
+export const SoundboardPolicyUpdateRequest = SoundboardPolicy.partial().refine(
+	(v) => Object.values(v).some((value) => value !== undefined),
+	{message: 'Nothing to update'},
+);
+
+export type SoundboardGuildSoundParams = z.infer<typeof SoundboardGuildSoundParams>;
+export type SoundboardGuildSoundUpdateRequest = z.infer<typeof SoundboardGuildSoundUpdateRequest>;
+export type SoundboardGuildSoundListResponse = z.infer<typeof SoundboardGuildSoundListResponse>;
+export type SoundboardPolicyUpdateRequest = z.infer<typeof SoundboardPolicyUpdateRequest>;
 export type SoundboardPolicy = z.infer<typeof SoundboardPolicy>;
 export type SoundboardOwnerKind = z.infer<typeof SoundboardOwnerKind>;
 export type SoundboardSoundEntry = z.infer<typeof SoundboardSoundEntry>;

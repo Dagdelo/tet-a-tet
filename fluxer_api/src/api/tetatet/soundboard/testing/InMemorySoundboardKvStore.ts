@@ -13,6 +13,8 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	private deleting = new Map<string, number>();
 	private receipts = new Map<string, number>();
 	private retention: string | null = null;
+	private releases = new Set<string>();
+	private purging = new Set<string>();
 	constructor(private readonly now: () => number = Date.now) {}
 	async claimPlay(senderId: string, playId: string) {
 		const key = `${senderId}:${playId}`;
@@ -60,6 +62,21 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 			q.version++;
 			if (reservationId !== null) q.pending.delete(reservationId);
 		}
+	}
+	async releaseQuotaOnce(scope: string, soundId: string) {
+		const marker = `${scope}|${soundId}`;
+		if (this.releases.has(marker)) return;
+		this.releases.add(marker);
+		await this.releaseQuota(scope, null);
+	}
+	async clearQuotaRelease(scope: string, soundId: string) {
+		this.releases.delete(`${scope}|${soundId}`);
+	}
+	async markGuildPurging(guildId: string) {
+		this.purging.add(guildId);
+	}
+	async isGuildPurging(guildId: string) {
+		return this.purging.has(guildId);
 	}
 	async getQuota(scope: string) {
 		return this.quotas.get(scope)?.count ?? null;

@@ -405,3 +405,56 @@ it('serializes orphan deletion with uploads in both orders', async () => {
 		await harness.shutdown();
 	}
 });
+
+it('retains a deleted guild sound for 30 days and then purges it', async () => {
+	const {createApiTestHarness} = await import('@app/api/test/ApiTestHarness');
+	const {registerSoundboardRoutes} = await import('@app/api/tetatet/soundboard/SoundboardRoutes');
+	const {setupSoundboardGuild, uploadGuildSound} = await import(
+		'@app/api/tetatet/soundboard/testing/SoundboardGuildFixtures'
+	);
+	const {installSoundboardTestServices, resetSoundboardTestServices} = await import(
+		'@app/api/tetatet/soundboard/testing/SoundboardTestServices'
+	);
+	const {soundboardTombstoneKey} = await import('@app/api/tetatet/soundboard/SoundboardKeys');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		const deps = await installSoundboardTestServices(harness);
+		setWorkerDependenciesForTest({storageService: harness.storageService});
+		const start = Date.parse('2026-11-02T12:00:00Z');
+		deps.setNow(start);
+		const {guild, owner} = await setupSoundboardGuild(harness);
+		const response = await uploadGuildSound(harness, owner.token, guild.id);
+		expect(response.status).toBe(201);
+		const sound = (await response.json()) as {id: string; hash: string};
+		expect(
+			(
+				await harness.requestJson({
+					path: `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`,
+					method: 'DELETE',
+					headers: {authorization: owner.token},
+				})
+			).status,
+		).toBe(204);
+		const repo = new SoundboardRepository();
+		const bucket = Config.s3.buckets.cdn;
+		deps.setNow(start + 29 * day);
+		await runSweepSoundboardObjects(new Date(start + 29 * day));
+		expect(await repo.getSound(BigInt(sound.id))).not.toBeNull();
+		expect(await repo.listObjectRefs(sound.hash)).toHaveLength(1);
+		expect(await harness.storageService.getObjectMetadata(bucket, soundboardObjectKey(sound.hash))).not.toBeNull();
+		expect(await harness.storageService.getObjectMetadata(bucket, soundboardTombstoneKey(sound.id))).not.toBeNull();
+		const clearMarker = vi.spyOn(deps.kv, 'clearQuotaRelease');
+		deps.setNow(start + 31 * day);
+		await runSweepSoundboardObjects(new Date(start + 31 * day));
+		expect(clearMarker).toHaveBeenCalledWith(`guild:${guild.id}`, sound.id);
+		expect(await repo.getSound(BigInt(sound.id))).toBeNull();
+		expect(await repo.listObjectRefs(sound.hash)).toEqual([]);
+		expect(await repo.listRetention(new Date(start + 30 * day).toISOString().slice(0, 10))).toEqual([]);
+		expect(await harness.storageService.getObjectMetadata(bucket, soundboardObjectKey(sound.hash))).toBeNull();
+		expect(await harness.storageService.getObjectMetadata(bucket, soundboardTombstoneKey(sound.id))).toBeNull();
+	} finally {
+		resetSoundboardTestServices();
+		clearWorkerDependencies();
+		await harness.shutdown();
+	}
+});

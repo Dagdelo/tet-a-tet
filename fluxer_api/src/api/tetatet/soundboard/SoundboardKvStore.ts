@@ -34,6 +34,10 @@ export interface SoundboardKvStore {
 	): Promise<'reserved' | 'full' | 'missing'>;
 	commitQuota(scope: string, reservationId: string): Promise<void>;
 	releaseQuota(scope: string, reservationId: string | null): Promise<void>;
+	releaseQuotaOnce(scope: string, soundId: string): Promise<void>;
+	clearQuotaRelease(scope: string, soundId: string): Promise<void>;
+	markGuildPurging(guildId: string): Promise<void>;
+	isGuildPurging(guildId: string): Promise<boolean>;
 	seedQuota(scope: string, count: number): Promise<void>;
 	getQuota(scope: string): Promise<number | null>;
 	getQuotaVersion(scope: string): Promise<number>;
@@ -64,6 +68,7 @@ export interface SoundboardKvStore {
 type ScriptProvider = IKVProvider & {
 	evalScript(command: string, script: string, keyCount: number, ...args: Array<string | number>): Promise<unknown>;
 };
+const GUILD_PURGING_TTL_SECONDS = 7 * 86400;
 const RESERVE = `if redis.call('EXISTS',KEYS[1]) == 0 then return -1 end
 if tonumber(redis.call('GET',KEYS[1])) >= tonumber(ARGV[1]) then return -2 end
 local n=redis.call('INCR',KEYS[1]); redis.call('INCR',KEYS[3]); redis.call('ZADD',KEYS[2],ARGV[3],ARGV[2]); return n`;
@@ -71,6 +76,12 @@ const COMMIT = `redis.call('ZREM',KEYS[2],ARGV[1]); redis.call('INCR',KEYS[3]); 
 const RELEASE = `if redis.call('EXISTS',KEYS[1]) == 0 then return -1 end
 local n=tonumber(redis.call('GET',KEYS[1])); if n > 0 then redis.call('DECR',KEYS[1]) end
 redis.call('INCR',KEYS[3]); if ARGV[1] ~= '' then redis.call('ZREM',KEYS[2],ARGV[1]) end; return 1`;
+const RELEASE_ONCE = `if redis.call('EXISTS',KEYS[4]) == 1 then return 0 end
+redis.call('SET',KEYS[4],'1')
+if redis.call('EXISTS',KEYS[1]) == 1 then
+ local n=tonumber(redis.call('GET',KEYS[1])); if n > 0 then redis.call('DECR',KEYS[1]) end; redis.call('INCR',KEYS[3])
+end
+return 1`;
 const RECONCILE = `local v=tonumber(redis.call('GET',KEYS[3]) or '0'); if v ~= tonumber(ARGV[2]) then return 2 end
 redis.call('ZREMRANGEBYSCORE',KEYS[2],'-inf','(' .. (tonumber(ARGV[3])-tonumber(ARGV[4])))
 if redis.call('ZCARD',KEYS[2]) > 0 then return 1 end
@@ -139,6 +150,23 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 	}
 	async releaseQuota(scope: string, reservationId: string | null) {
 		await this.guard(() => this.script('soundboardRelease', RELEASE, this.quotaKeys(scope), reservationId ?? ''));
+	}
+	async releaseQuotaOnce(scope: string, soundId: string) {
+		await this.guard(() =>
+			this.script('soundboardReleaseOnce', RELEASE_ONCE, [
+				...this.quotaKeys(scope),
+				keys.quotaReleaseKey(scope, soundId),
+			]),
+		);
+	}
+	async clearQuotaRelease(scope: string, soundId: string) {
+		await this.guard(() => this.kv.del(keys.quotaReleaseKey(scope, soundId)));
+	}
+	async markGuildPurging(guildId: string) {
+		await this.guard(() => this.kv.setex(keys.guildPurgingKey(guildId), GUILD_PURGING_TTL_SECONDS, '1'));
+	}
+	async isGuildPurging(guildId: string) {
+		return this.guard(async () => (await this.kv.get(keys.guildPurgingKey(guildId))) !== null);
 	}
 	async seedQuota(scope: string, count: number) {
 		await this.guard(async () => {

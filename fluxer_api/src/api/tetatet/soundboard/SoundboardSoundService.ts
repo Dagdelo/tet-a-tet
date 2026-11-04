@@ -18,6 +18,7 @@ import {SoundboardError} from './SoundboardErrors';
 import {assertSoundboardEnabled} from './SoundboardFlag';
 import {checkDecodeFailures, checkSoundboardIpLimit, recordDecodeFailure} from './SoundboardIpLimits';
 import * as keys from './SoundboardKeys';
+import {defaultsQuotaScope, guildQuotaScope, personalQuotaScope, reserveQuotaSlot} from './SoundboardQuotaScopes';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 import type {TetatetSoundRow} from './SoundboardTables';
@@ -26,7 +27,7 @@ import {parseStrictPcmWav} from './SoundboardWav';
 const repository = new SoundboardRepository();
 const unavailable = () => new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
 const unknown = () => new SoundboardError(SoundboardErrorCodes.UNKNOWN_SOUND, 404);
-async function retryLock<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+export async function retryLock<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
 	for (let i = 0; i < 50; i++) {
 		const result = await getSoundboardDeps().kv.withLock(key, ttl, fn);
 		if (result.locked) return result.value;
@@ -49,22 +50,28 @@ export async function listPersonal(userId: bigint): Promise<Array<TetatetSoundRo
 		.filter((row): row is TetatetSoundRow => row !== null && row.state === 'live')
 		.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
 }
-export async function upload({
+export async function createSoundForOwner({
 	user,
 	ipKey,
 	name,
 	emoji,
 	base64,
+	owner,
+	quota: quotaSpec,
+	ipBucketChecked = false,
 }: {
 	user: User;
 	ipKey: string | null;
 	name: string;
 	emoji?: string | null;
 	base64: string;
+	owner: {kind: 'user' | 'guild'; id: bigint};
+	quota: {scope: string; limit: number};
+	ipBucketChecked?: boolean;
 }): Promise<TetatetSoundRow> {
 	assertSoundboardEnabled(user);
 	assertAccountNotLimited(user);
-	await checkSoundboardIpLimit('upload', ipKey);
+	if (!ipBucketChecked) await checkSoundboardIpLimit('upload', ipKey);
 	await checkDecodeFailures(user.id.toString(), ipKey);
 	const bytes = Buffer.from(base64, 'base64');
 	if (!bytes.length || bytes.length > SOUNDBOARD_MAX_AUDIO_BYTES)
@@ -85,27 +92,18 @@ export async function upload({
 		throw new SoundboardError(SoundboardErrorCodes.INVALID_AUDIO, 400, {reason: 'decode'});
 	}
 	const hash = createHash('sha256').update(bytes).digest('hex');
-	const scope = `user:${user.id}`;
+	const scope = quotaSpec.scope;
 	const reservation = randomUUID();
-	let quota = await deps.kv.reserveQuota(scope, SOUNDBOARD_MAX_PERSONAL_SOUNDS, reservation, deps.now());
-	if (quota === 'missing') {
-		await retryLock(keys.quotaLockKey(scope), 10, async () => {
-			if ((await deps.kv.getQuota(scope)) === null)
-				await deps.kv.seedQuota(scope, (await listPersonal(user.id)).length);
-		});
-		quota = await deps.kv.reserveQuota(scope, SOUNDBOARD_MAX_PERSONAL_SOUNDS, reservation, deps.now());
-	}
-	if (quota === 'full')
-		throw new SoundboardError(SoundboardErrorCodes.MAX_SOUNDS, 400, {max: SOUNDBOARD_MAX_PERSONAL_SOUNDS});
-	if (quota !== 'reserved') throw unavailable();
+	const quota = await reserveQuotaSlot({scope, limit: quotaSpec.limit, reservationId: reservation, nowMs: deps.now()});
+	if (quota === 'full') throw new SoundboardError(SoundboardErrorCodes.MAX_SOUNDS, 400, {max: quotaSpec.limit});
 	const id = generateSnowflake();
 	const now = new Date(deps.now());
 	let inserted = false;
 	let refCreated = false;
 	const row: TetatetSoundRow = {
 		sound_id: id,
-		owner_kind: 'user',
-		owner_id: user.id,
+		owner_kind: owner.kind,
+		owner_id: owner.id,
 		creator_id: user.id,
 		name,
 		emoji: emoji ?? null,
@@ -130,15 +128,24 @@ export async function upload({
 				body: bytes,
 				contentType: 'audio/wav',
 			});
-			await repository.insertSound(row);
-			inserted = true;
+			if (owner.kind === 'guild') {
+				await withGuildLifecycleLock(owner.id, async () => {
+					if (await deps.kv.isGuildPurging(String(owner.id)))
+						throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_GUILD, 404);
+					await repository.insertSound(row);
+					inserted = true;
+				});
+			} else {
+				await repository.insertSound(row);
+				inserted = true;
+			}
 			await repository.upsertObjectRef({hash, sound_id: id, retain_until: null, pending_since: null});
 		});
 	} catch (error) {
 		if (!inserted && refCreated) await repository.deleteObjectRef(hash, id).catch(() => {});
 		if (!inserted) {
 			await deps.kv.releaseQuota(scope, reservation);
-			throw unavailable();
+			throw error instanceof SoundboardError ? error : unavailable();
 		}
 		// The sound row is committed, so report success; the sweep repairs a stale pending reference.
 		Logger.error({error, soundId: String(id)}, 'Soundboard upload cleanup failed after insert');
@@ -149,6 +156,47 @@ export async function upload({
 				.catch((error) => Logger.error({error}, 'Soundboard quota commit failed'));
 	}
 	return row;
+}
+export async function upload(input: {
+	user: User;
+	ipKey: string | null;
+	name: string;
+	emoji?: string | null;
+	base64: string;
+}): Promise<TetatetSoundRow> {
+	return createSoundForOwner({
+		...input,
+		owner: {kind: 'user', id: input.user.id},
+		quota: {scope: personalQuotaScope(input.user.id), limit: SOUNDBOARD_MAX_PERSONAL_SOUNDS},
+	});
+}
+export async function withSoundLock<T>(soundId: bigint, fn: (row: TetatetSoundRow | null) => Promise<T>): Promise<T> {
+	const result = await getSoundboardDeps().kv.withLock(keys.soundLockKey(String(soundId)), 30, async () =>
+		fn(await repository.getSound(soundId)),
+	);
+	if (!result.locked) throw new SoundboardError(SoundboardErrorCodes.SOUND_BUSY, 409);
+	return result.value;
+}
+export const withGuildLifecycleLock = <T>(guildId: bigint, fn: () => Promise<T>) =>
+	retryLock(keys.guildLifecycleLockKey(String(guildId)), 10, fn);
+export function quotaScopesForSound(row: TetatetSoundRow): Array<string> {
+	if (row.owner_kind === 'user') return [personalQuotaScope(row.owner_id)];
+	return [guildQuotaScope(row.owner_id), ...(row.is_default ? [defaultsQuotaScope(row.owner_id)] : [])];
+}
+// Each release carries a per-sound marker, so replaying a half-finished deletion never decrements a scope twice.
+export async function releaseSoundQuotas(row: TetatetSoundRow): Promise<void> {
+	const deps = getSoundboardDeps();
+	for (const scope of quotaScopesForSound(row)) await deps.kv.releaseQuotaOnce(scope, String(row.sound_id));
+}
+export async function markDeleting(row: TetatetSoundRow): Promise<void> {
+	if (row.state === 'deleting') return;
+	const deps = getSoundboardDeps();
+	await deps.kv.markDeleting(String(row.sound_id), deps.now());
+	await repository.updateSound({...row, state: 'deleting', updated_at: new Date(deps.now())});
+}
+export async function beginDelete(row: TetatetSoundRow): Promise<void> {
+	await markDeleting(row);
+	await releaseSoundQuotas(row);
 }
 export async function update({
 	userId,
@@ -166,9 +214,8 @@ export async function update({
 	await checkSoundboardIpLimit('mutate', ipKey);
 	await assertEnabledForUserId(userId);
 	const deps = getSoundboardDeps();
-	const result = await deps.kv.withLock(keys.soundLockKey(String(soundId)), 30, async () => {
-		const row = await repository.getSound(soundId);
-		if (!row || row.owner_id !== userId || row.state !== 'live') throw unknown();
+	return withSoundLock(soundId, async (row) => {
+		if (row?.owner_kind !== 'user' || row.owner_id !== userId || row.state !== 'live') throw unknown();
 		const next = {
 			...row,
 			...(name !== undefined ? {name} : {}),
@@ -178,8 +225,6 @@ export async function update({
 		await repository.updateSound(next);
 		return next;
 	});
-	if (!result.locked) throw new SoundboardError(SoundboardErrorCodes.SOUND_BUSY, 409);
-	return result.value;
 }
 export async function finishDelete(soundId: bigint): Promise<void> {
 	const deps = getSoundboardDeps();
@@ -218,18 +263,10 @@ export async function deleteSound({
 }): Promise<void> {
 	await checkSoundboardIpLimit('mutate', ipKey);
 	await assertEnabledForUserId(userId);
-	const deps = getSoundboardDeps();
-	const result = await deps.kv.withLock(keys.soundLockKey(String(soundId)), 30, async () => {
-		const row = await repository.getSound(soundId);
-		if (!row || row.owner_id !== userId) throw unknown();
+	await withSoundLock(soundId, async (row) => {
+		if (row?.owner_kind !== 'user' || row.owner_id !== userId) throw unknown();
 		if (row.state === 'deleted') return;
-		if (row.state === 'live') {
-			// The marker goes first so the sweep can always find a row left in 'deleting'.
-			await deps.kv.markDeleting(String(soundId), deps.now());
-			await repository.updateSound({...row, state: 'deleting', updated_at: new Date(deps.now())});
-			await deps.kv.releaseQuota(`user:${userId}`, null);
-		}
+		await beginDelete(row);
 		await finishDelete(soundId);
 	});
-	if (!result.locked) throw new SoundboardError(SoundboardErrorCodes.SOUND_BUSY, 409);
 }

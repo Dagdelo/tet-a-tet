@@ -2,7 +2,8 @@
 
 import {KVClient} from '@pkgs/kv_client/src/KVClient';
 import Redis from 'ioredis';
-import {afterAll, beforeEach, describe} from 'vitest';
+import {afterAll, beforeEach, describe, expect, it} from 'vitest';
+import {quotaReleaseKey} from '../SoundboardKeys';
 import {RedisSoundboardKvStore} from '../SoundboardKvStore';
 import {runSoundboardKvStoreContract} from './SoundboardKvStore.test';
 
@@ -22,4 +23,14 @@ const url = process.env.SOUNDBOARD_TEST_VALKEY_URL;
 		cleanup?.disconnect();
 	});
 	runSoundboardKvStoreContract(async () => new RedisSoundboardKvStore(client!));
+	it('keeps a release marker without a TTL, so a deletion retried for weeks releases once', async () => {
+		const s = new RedisSoundboardKvStore(client!);
+		await s.seedQuota('guild:9', 2);
+		await s.releaseQuotaOnce('guild:9', '90');
+		expect(await cleanup!.ttl(quotaReleaseKey('guild:9', '90'))).toBe(-1);
+		await s.releaseQuotaOnce('guild:9', '90');
+		expect(await s.getQuota('guild:9')).toBe(1);
+		await s.clearQuotaRelease('guild:9', '90');
+		expect(await cleanup!.exists(quotaReleaseKey('guild:9', '90'))).toBe(0);
+	});
 });

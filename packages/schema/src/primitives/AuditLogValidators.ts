@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
+import {TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPE_PAIRS} from '@fluxer/schema/src/domains/tetatet/SoundboardAuditLog';
 import {createInt32EnumType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 
 const AUDIT_LOG_ACTION_TYPE_PAIRS = [
@@ -48,13 +49,17 @@ const THREAD_AUDIT_LOG_ACTION_TYPE_PAIRS = [
 ] as const;
 
 export const AuditLogActionTypeSchema = createInt32EnumType(
-	[...AUDIT_LOG_ACTION_TYPE_PAIRS, ...THREAD_AUDIT_LOG_ACTION_TYPE_PAIRS],
+	[
+		...AUDIT_LOG_ACTION_TYPE_PAIRS,
+		...TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPE_PAIRS,
+		...THREAD_AUDIT_LOG_ACTION_TYPE_PAIRS,
+	],
 	'The type of action that occurred',
 	'AuditLogActionType',
 );
 
 export const AuditLogActionTypeFilterSchema = createInt32EnumType(
-	[...AUDIT_LOG_ACTION_TYPE_PAIRS],
+	[...AUDIT_LOG_ACTION_TYPE_PAIRS, ...TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPE_PAIRS],
 	'The type of action that occurred',
 	'AuditLogActionTypeFilter',
 );

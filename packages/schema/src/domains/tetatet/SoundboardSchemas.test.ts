@@ -10,9 +10,13 @@ import {
 } from './SoundboardConstants';
 import {
 	SoundboardEvictRequest,
+	SoundboardGuildSoundListResponse,
+	type SoundboardGuildSoundParams,
+	SoundboardGuildSoundUpdateRequest,
 	SoundboardPickerResponse,
 	SoundboardPlayRequest,
 	SoundboardPolicy,
+	SoundboardPolicyUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundPlayEvent,
 	SoundboardSoundUpdateRequest,
@@ -38,9 +42,8 @@ describe('soundboard contracts', () => {
 		});
 	});
 
-	it('preserves the Slice 1 error codes', () => {
-		const {MISSING_PERMISSION, MUTED, TIMED_OUT, PERSONAL_DISABLED, ...slice1} = SoundboardErrorCodes;
-		expect(slice1).toEqual({
+	it('preserves all error codes', () => {
+		expect(SoundboardErrorCodes).toEqual({
 			DISABLED: 'SOUNDBOARD_DISABLED',
 			INVALID_AUDIO: 'SOUNDBOARD_INVALID_AUDIO',
 			MAX_SOUNDS: 'MAX_SOUNDBOARD_SOUNDS',
@@ -53,14 +56,59 @@ describe('soundboard contracts', () => {
 			PLAY_IN_PROGRESS: 'SOUNDBOARD_PLAY_IN_PROGRESS',
 			SOUND_BUSY: 'SOUNDBOARD_SOUND_BUSY',
 			UNAVAILABLE: 'SOUNDBOARD_UNAVAILABLE',
-		});
-		expect({MISSING_PERMISSION, MUTED, TIMED_OUT, PERSONAL_DISABLED}).toEqual({
 			MISSING_PERMISSION: 'SOUNDBOARD_MISSING_PERMISSION',
 			MUTED: 'SOUNDBOARD_MUTED',
 			TIMED_OUT: 'SOUNDBOARD_TIMED_OUT',
 			PERSONAL_DISABLED: 'SOUNDBOARD_PERSONAL_DISABLED',
+			UNKNOWN_GUILD: 'SOUNDBOARD_UNKNOWN_GUILD',
+			MAX_DEFAULTS: 'MAX_SOUNDBOARD_DEFAULTS',
+			POLICY_BUSY: 'SOUNDBOARD_POLICY_BUSY',
 		});
 	});
+
+	it('validates guild sound updates and parameters', () => {
+		expectTypeOf<SoundboardGuildSoundParams['guild_id']>().toEqualTypeOf<bigint>();
+		for (const update of [{name: 'Hello'}, {emoji: null}, {is_default: false}]) {
+			expect(SoundboardGuildSoundUpdateRequest.safeParse(update).success).toBe(true);
+		}
+		for (const update of [{}, {name: 'a'.repeat(33)}, {is_default: 'yes'}]) {
+			expect(SoundboardGuildSoundUpdateRequest.safeParse(update).success).toBe(false);
+		}
+	});
+
+	it('validates partial policy updates', () => {
+		for (const update of [{cooldown_s: 0}, {allow_external: false}]) {
+			expect(SoundboardPolicyUpdateRequest.safeParse(update).success).toBe(true);
+		}
+		for (const update of [{}, {cooldown_s: 61}, {channel_limit_per_min: 0}, {cooldown_s: 1.5}]) {
+			expect(SoundboardPolicyUpdateRequest.safeParse(update).success).toBe(false);
+		}
+	});
+
+	it('parses a guild sound list with URLs', () => {
+		const response = {
+			server_time: 0,
+			sounds: [
+				{
+					id: '1300000000000000001',
+					name: 'Hello',
+					emoji: null,
+					owner_kind: 'guild',
+					owner_id: '1300000000000000002',
+					creator_id: '1300000000000000003',
+					hash: 'a'.repeat(64),
+					duration_ms: 1000,
+					size_bytes: 100,
+					is_default: true,
+					created_at: '2026-01-01T00:00:00Z',
+					url: 'https://example.com/sound.wav',
+					url_expires_at: 300000,
+				},
+			],
+		};
+		expect(SoundboardGuildSoundListResponse.parse(response)).toEqual(response);
+	});
+
 	it('sets the base64 cap from the audio byte limit', () => {
 		expect(SOUNDBOARD_MAX_BASE64_CHARS).toBe(4 * Math.ceil(SOUNDBOARD_MAX_AUDIO_BYTES / 3));
 	});

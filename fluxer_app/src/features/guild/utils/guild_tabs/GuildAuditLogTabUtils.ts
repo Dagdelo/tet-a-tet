@@ -4,6 +4,10 @@ import {
 	AuditLogActionKind,
 	AuditLogTargetType,
 } from '@app/features/guild/components/modals/guild_tabs/GuildAuditLogTabConstants';
+import {
+	TETATET_SOUNDBOARD_CREATE_ACTIONS,
+	TETATET_SOUNDBOARD_UPDATE_ACTIONS,
+} from '@app/features/tetatet/soundboard/audit/SoundboardAuditLogActions';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 
 const targetTypeMap: Partial<Record<AuditLogActionType, AuditLogTargetType>> = {
@@ -62,6 +66,7 @@ const createActions = new Set<AuditLogActionType>([
 	AuditLogActionType.BOT_ADD,
 	AuditLogActionType.MESSAGE_PIN,
 	AuditLogActionType.THREAD_CREATE,
+	...TETATET_SOUNDBOARD_CREATE_ACTIONS,
 ]);
 const updateActions = new Set<AuditLogActionType>([
 	AuditLogActionType.GUILD_UPDATE,
@@ -77,6 +82,7 @@ const updateActions = new Set<AuditLogActionType>([
 	AuditLogActionType.MEMBER_MOVE,
 	AuditLogActionType.MEMBER_DISCONNECT,
 	AuditLogActionType.THREAD_UPDATE,
+	...TETATET_SOUNDBOARD_UPDATE_ACTIONS,
 ]);
 
 export function getActionKind(actionType: AuditLogActionType): AuditLogActionKind {

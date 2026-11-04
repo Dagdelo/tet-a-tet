@@ -32,6 +32,7 @@ import {getActionKind, getTargetType} from '@app/features/guild/utils/guild_tabs
 import {TRY_AGAIN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import GuildMembers from '@app/features/member/state/GuildMembers';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {TETATET_SOUNDBOARD_AUDIT_ICONS} from '@app/features/tetatet/soundboard/audit/SoundboardAuditLogActions';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {ingestSearchThreads} from '@app/features/threads/commands/ThreadCommands';
 import ThreadGuilds from '@app/features/threads/state/ThreadGuilds';
@@ -161,6 +162,7 @@ const actionIconMap: Partial<Record<AuditLogActionType, IconComponent>> = {
 	[AuditLogActionType.THREAD_CREATE]: ChatsIcon,
 	[AuditLogActionType.THREAD_UPDATE]: ChatsIcon,
 	[AuditLogActionType.THREAD_DELETE]: ChatsIcon,
+	...TETATET_SOUNDBOARD_AUDIT_ICONS,
 };
 const targetIconMap: Record<AuditLogTargetType, IconComponent> = {
 	[AUDIT_LOG_TARGET_TYPES.ALL]: BuildingsIcon,

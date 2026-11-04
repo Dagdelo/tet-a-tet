@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {toSoundboardError} from '@app/features/tetatet/soundboard/api/SoundboardApi';
+import {toSoundboardError, uploadGuildSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import type {
 	RenderedSoundboardClip,
 	RenderSoundboardClipOptions,
 	SoundboardSource,
 } from '@app/features/tetatet/soundboard/editor/SoundboardRender';
 import {SoundboardRenderError} from '@app/features/tetatet/soundboard/editor/SoundboardRender';
+import {
+	SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
+	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+} from '@app/features/tetatet/soundboard/SoundboardMessages';
+import SoundboardGuildSounds from '@app/features/tetatet/soundboard/state/SoundboardGuildSounds';
 import {
 	SOUNDBOARD_EMOJI_MAX_LENGTH,
 	SOUNDBOARD_MAX_DURATION_MS,
@@ -17,10 +22,11 @@ import type {
 	SoundboardSoundCreateRequest,
 	SoundboardSoundEntry,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import type {MessageDescriptor} from '@lingui/core';
 
 export type SoundboardEditorState = 'idle' | 'decoding' | 'ready' | 'saving' | 'error';
 
-export type SoundboardEditorErrorKey = 'unreadable' | 'duration' | 'max_sounds' | 'save_failed';
+export type SoundboardEditorErrorKey = 'unreadable' | 'duration' | 'max_sounds' | 'permission' | 'save_failed';
 
 export interface SoundboardPreviewPlayer {
 	play(blob: Blob): Promise<void>;
@@ -34,11 +40,28 @@ export interface SoundboardEditorDeps {
 	upload: (req: SoundboardSoundCreateRequest) => Promise<SoundboardSoundEntry>;
 	library: {add: (entry: SoundboardSoundEntry) => void};
 	createPreviewPlayer: () => SoundboardPreviewPlayer;
+	quotaMessage?: MessageDescriptor;
+	permissionMessage?: MessageDescriptor;
+}
+
+export type SoundboardEditorGuildDeps = Pick<
+	SoundboardEditorDeps,
+	'upload' | 'library' | 'quotaMessage' | 'permissionMessage'
+>;
+
+export function createGuildEditorDeps(guildId: string): SoundboardEditorGuildDeps {
+	return {
+		upload: (req) => uploadGuildSound(guildId, req),
+		library: {add: (entry) => SoundboardGuildSounds.upsert(guildId, entry)},
+		quotaMessage: SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
+		permissionMessage: SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+	};
 }
 
 export interface SoundboardEditorSnapshot {
 	state: SoundboardEditorState;
 	errorKey: SoundboardEditorErrorKey | null;
+	errorMessage: MessageDescriptor | null;
 	source: SoundboardSource | null;
 	fileName: string | null;
 	startSeconds: number;
@@ -65,6 +88,7 @@ export class SoundboardEditorFlow {
 	private snapshot: SoundboardEditorSnapshot = {
 		state: 'idle',
 		errorKey: null,
+		errorMessage: null,
 		source: null,
 		fileName: null,
 		startSeconds: 0,
@@ -95,7 +119,9 @@ export class SoundboardEditorFlow {
 	getSnapshot = (): SoundboardEditorSnapshot => this.snapshot;
 
 	private update(patch: Partial<SoundboardEditorSnapshot>): void {
-		this.snapshot = {...this.snapshot, ...patch};
+		const next = {...this.snapshot, ...patch};
+		if ('errorKey' in patch) next.errorMessage = this.messageFor(next.errorKey);
+		this.snapshot = next;
 		for (const listener of this.listeners) listener();
 	}
 
@@ -173,11 +199,18 @@ export class SoundboardEditorFlow {
 		return {clip, key};
 	}
 
+	private messageFor(key: SoundboardEditorErrorKey | null): MessageDescriptor | null {
+		if (key === 'max_sounds') return this.deps.quotaMessage ?? null;
+		if (key === 'permission') return this.deps.permissionMessage ?? null;
+		return null;
+	}
+
 	private errorKeyFor(error: unknown): SoundboardEditorErrorKey {
 		if (error instanceof SoundboardRenderError) return 'duration';
 		const {code} = toSoundboardError(error);
 		if (code === SoundboardErrorCodes.INVALID_AUDIO) return 'unreadable';
 		if (code === SoundboardErrorCodes.MAX_SOUNDS) return 'max_sounds';
+		if (code === SoundboardErrorCodes.MISSING_PERMISSION && this.deps.permissionMessage) return 'permission';
 		return 'save_failed';
 	}
 
