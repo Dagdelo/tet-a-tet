@@ -100,6 +100,7 @@ import {armNativeProbeCache} from '@electron/main/NativeProbeCache';
 import {applyPreReadyChromiumConfiguration} from '@electron/main/PreReadyChromium';
 import {settleShutdownCleanups} from '@electron/main/ShutdownCleanup';
 import {cleanupLinuxChromiumSpellcheckDictionaries} from '@electron/main/Spellcheck';
+import {installCaptureProtection} from '@electron/main/tetatet/CaptureProtectionRuntime';
 import {
 	clearSavedWindowBounds,
 	createWindow,
@@ -513,6 +514,11 @@ if (launchConfigurationError) {
 					runStartupPhase('ipc-handlers', registerIpcHandlers);
 				} catch (error) {
 					log.error('[Init] Failed to register IPC handlers:', error);
+				}
+				try {
+					runStartupPhase('tetatet-capture-protection', installCaptureProtection);
+				} catch (error) {
+					log.error('[Init] Failed to install capture protection:', error);
 				}
 				try {
 					runStartupPhase('autostart-handlers', registerAutostartHandlers);

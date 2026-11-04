@@ -1,3 +1,4 @@
+import {captureProtectionApi} from '@electron/preload/tetatet/CaptureProtectionPreload';
 import {isRecord} from '@fluxer/record_utils/src/RecordGuards';
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -768,6 +769,7 @@ const api: ElectronAPI = {
 			};
 		},
 	},
+	captureProtection: captureProtectionApi,
 	spellcheckSetState: (state: Partial<SpellcheckState>): Promise<SpellcheckState> =>
 		ipcRenderer.invoke('spellcheck-set-state', state),
 	spellcheckGetAvailableLanguages: (): Promise<Array<string>> =>

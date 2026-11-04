@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type {CaptureProtectionApi} from '@electron/common/tetatet/CaptureProtectionTypes';
+
 import type {
 	AppMetricsSnapshot,
 	ChromiumRuntimeInfo,
@@ -371,6 +373,7 @@ export interface ElectronAPI {
 	onGlobalMouseEvent: (callback: (event: GlobalMouseEvent) => void) => () => void;
 	onGlobalKeybindTriggered: (callback: (event: GlobalKeybindTriggeredEvent) => void) => () => void;
 	globalShortcuts: GlobalShortcutsApi;
+	captureProtection: CaptureProtectionApi;
 	spellcheckSetState: (state: Partial<SpellcheckState>) => Promise<SpellcheckState>;
 	spellcheckGetAvailableLanguages: () => Promise<Array<string>>;
 	spellcheckGetBundledDictionaries: () => Promise<Array<SpellcheckBundledDictionary>>;

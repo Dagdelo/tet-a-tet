@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import type {CaptureProtectionApi} from '@app/features/tetatet/capture_protection/CaptureProtectionTypes';
+
 import type {DesktopAccountStorageAPI} from '@fluxer/desktop_ipc/src/AccountContract';
 import type {AccountEngineRendererAPI} from '@fluxer/desktop_ipc/src/AccountEngineContract';
 import type {DesktopHandoffAPI} from '@fluxer/desktop_ipc/src/BrowserHandoffContract';
@@ -323,6 +325,7 @@ export interface ElectronAPI {
 		inInputGroup: boolean;
 	}>;
 	globalShortcuts?: GlobalShortcutsApi;
+	captureProtection?: CaptureProtectionApi;
 	onGlobalKeyEvent(callback: (event: GlobalKeyEvent) => void): () => void;
 	onGlobalMouseEvent(callback: (event: GlobalMouseEvent) => void): () => void;
 	checkInputMonitoringAccess(): Promise<boolean>;

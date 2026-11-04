@@ -7,6 +7,7 @@ import {
 	normalizeDesktopSourceTypes,
 } from '@electron/main/DisplayMediaValidation';
 import {isWaylandSession} from '@electron/main/LinuxSession';
+import {isCaptureProtectionActive} from '@electron/main/tetatet/CaptureProtectionRuntime';
 import {startWindowsScreenCaptureGuardForSource} from '@electron/main/WindowsScreenCaptureGuard';
 import {reuseWindowsCaptureItemsForSource} from '@electron/main/WindowsWindowCaptureItemReuse';
 import {BrowserWindow, desktopCapturer, ipcMain, screen} from 'electron';
@@ -371,7 +372,7 @@ export function registerDisplayMediaHandlers(): void {
 					if (a.isOwnWindow === b.isOwnWindow) return 0;
 					return a.isOwnWindow ? 1 : -1;
 				});
-				return mapped;
+				return isCaptureProtectionActive() ? mapped.filter((source) => !source.isOwnWindow) : mapped;
 			} catch (error) {
 				log.error('[getDesktopSources] Failed:', error);
 				return [];
@@ -440,6 +441,11 @@ export function registerDisplayMediaHandlers(): void {
 				const selectedSource = resolveSelectedDesktopSource(sources, sourceId);
 				if (!selectedSource) {
 					log.error('[selectDisplayMediaSource] Source not found:', sourceId);
+					pending.callback(null);
+					return;
+				}
+				if (isCaptureProtectionActive() && collectOwnWindowMediaSourceIds().has(selectedSource.id)) {
+					log.warn('[selectDisplayMediaSource] Refusing protected own window:', selectedSource.id);
 					pending.callback(null);
 					return;
 				}

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
+import {HideFromCaptureSwitch} from '@app/features/tetatet/capture_protection/HideFromCaptureSwitch';
 import {Switch} from '@app/features/ui/components/form/FormSwitch';
 import styles from '@app/features/user/components/modals/tabs/appearance_tab/StreamerModeTab.module.css';
 import {msg} from '@lingui/core/macro';
@@ -58,6 +59,7 @@ export const StreamerModeTabContent: React.FC = observer(() => {
 				onChange={StreamerMode.setAutoEnable}
 				data-flx="user.appearance-tab.streamer-mode-tab.streamer-mode-tab-content.switch.set-auto-enable"
 			/>
+			<HideFromCaptureSwitch data-flx="tetatet.capture-protection.streamer-mode-tab.hide-from-capture-switch" />
 			<fieldset className={styles.behaviorGroup} data-flx="user.appearance-tab.streamer-mode-tab.behavior-group">
 				<legend className={styles.behaviorLegend} data-flx="user.appearance-tab.streamer-mode-tab.behavior-legend">
 					{i18n._(IF_STREAMER_MODE_IS_ENABLED_DESCRIPTOR)}

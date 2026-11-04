@@ -6311,6 +6311,11 @@ msgstr "बेल्जियम"
 msgid "Benefits"
 msgstr "फ़ायदे"
 
+#. Explains the limits of screen capture protection.
+#: src/features/tetatet/capture_protection/HideFromCaptureMessages.ts
+msgid "Best effort. OBS, Discord and browser screen sharing on this computer won't see tetatet windows, and your own screen shares leave them out too. It can't stop a phone camera or every capture tool."
+msgstr "Best effort. OBS, Discord and browser screen sharing on this computer won't see tetatet windows, and your own screen shares leave them out too. It can't stop a phone camera or every capture tool."
+
 #. CTA card title in the screen-share picker promoting the desktop app for richer screen sharing.
 #: src/features/voice/components/modals/screen_share_picker_modal/DesktopDownloadCta.tsx
 msgid "Best with the desktop app"
@@ -18754,6 +18759,11 @@ msgstr "पासवर्ड छिपाएं"
 msgid "Hide preview thumbnail"
 msgstr "पूर्वावलोकन थंबनेल छिपाएँ"
 
+#. Label for the screen capture protection setting.
+#: src/features/tetatet/capture_protection/HideFromCaptureMessages.ts
+msgid "Hide tetatet from screen capture"
+msgstr "Hide tetatet from screen capture"
+
 #. Settings search entry description. One-line summary of what the settings search entry controls.
 #: src/features/user/components/settings_utils/search_index/DesktopSettingsIndex.ts
 msgid "Hide the window when minimized and reopen from the tray"
@@ -25445,6 +25455,11 @@ msgctxt "code-editor"
 msgid "on line"
 msgstr "लाइन पर"
 
+#. Warning about screen capture protection on macOS.
+#: src/features/tetatet/capture_protection/HideFromCaptureMessages.ts
+msgid "On macOS 15 and later, apps that use ScreenCaptureKit can still capture tetatet."
+msgstr "On macOS 15 and later, apps that use ScreenCaptureKit can still capture tetatet."
+
 #. Note in the Operator Pass dialog before the pass can be bought. {saleOpensAt} is a date without a time, such as November 1, 2026.
 #: src/features/premium/components/modals/OperatorPassCheckoutPresentation.tsx
 msgid "On sale from {saleOpensAt}."
@@ -25459,6 +25474,11 @@ msgstr "अभी स्क्रीन पर"
 #: src/features/user/components/modals/tabs/my_profile_tab/OperatorPassWallSettings.tsx
 msgid "On the wall"
 msgstr "वॉल पर"
+
+#. Shown when another feature requires screen capture protection.
+#: src/features/tetatet/capture_protection/HideFromCaptureMessages.ts
+msgid "On while another tetatet feature needs it."
+msgstr "On while another tetatet feature needs it."
 
 #. One line explanation in the desktop app above the code. signInAddress is the web address of the sign-in page, such as web.fluxer.app/login?handoff=1.
 #: src/features/auth/flow/auth_login_core/AuthLoginBrowserStep.tsx

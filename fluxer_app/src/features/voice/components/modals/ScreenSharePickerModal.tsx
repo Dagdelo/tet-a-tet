@@ -1001,6 +1001,11 @@ const ScreenSharePickerModalLoadedContent = observer(
 			[usesNativeDisplayPicker, i18n],
 		);
 		useEffect(() => {
+			return getElectronAPI()?.captureProtection?.onChange(() => {
+				void loadDesktopSources({force: true});
+			});
+		}, [loadDesktopSources]);
+		useEffect(() => {
 			if (usesNativeDisplayPicker || displayPermission.blocksDesktopSources || hasLoadedDesktopSources) {
 				return;
 			}

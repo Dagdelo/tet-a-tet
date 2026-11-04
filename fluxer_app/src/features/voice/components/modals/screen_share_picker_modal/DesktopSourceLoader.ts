@@ -9,6 +9,8 @@ import type {DesktopSource} from '@app/types/electron.d';
 
 let preloadedDesktopSources: Array<DesktopSource> | null = null;
 let preloadedDesktopSourcesAt = 0;
+let cacheGeneration = 0;
+let subscribedApi: ReturnType<typeof getElectronAPI> = null;
 let desktopSourcePreloadPromise: Promise<Array<DesktopSource>> | null = null;
 
 export async function loadScreenShareDesktopSourceList(): Promise<Array<DesktopSource>> {
@@ -28,6 +30,16 @@ export async function loadScreenShareDesktopSources(options: {force?: boolean} =
 		preloadedDesktopSources = [];
 		preloadedDesktopSourcesAt = Date.now();
 		return [];
+	}
+	const api = getElectronAPI();
+	if (api && api !== subscribedApi) {
+		subscribedApi = api;
+		api.captureProtection?.onChange(() => {
+			cacheGeneration++;
+			preloadedDesktopSources = null;
+			preloadedDesktopSourcesAt = 0;
+			desktopSourcePreloadPromise = null;
+		});
 	}
 	const now = Date.now();
 	if (
@@ -49,10 +61,13 @@ export async function loadScreenShareDesktopSources(options: {force?: boolean} =
 	if (!electronApi) {
 		throw new Error('Desktop screen share picker is unavailable outside the desktop app');
 	}
+	const generation = cacheGeneration;
 	const loadPromise = electronApi.getDesktopSources(['window', 'screen']).then((sources) => {
 		const normalisedSources = sources.map(normaliseDesktopSource);
-		preloadedDesktopSources = normalisedSources;
-		preloadedDesktopSourcesAt = Date.now();
+		if (generation === cacheGeneration) {
+			preloadedDesktopSources = normalisedSources;
+			preloadedDesktopSourcesAt = Date.now();
+		}
 		return normalisedSources;
 	});
 	desktopSourcePreloadPromise = loadPromise;

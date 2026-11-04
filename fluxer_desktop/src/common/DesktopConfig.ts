@@ -23,6 +23,7 @@ const MINIMIZE_TO_TRAY_STORAGE_KEY_V2 = 'minimizeToTrayV2';
 const CLOSE_TO_TRAY_STORAGE_KEY_V2 = 'closeToTrayV2';
 
 interface DesktopConfig extends Record<string, unknown> {
+	tetatet_hide_from_capture?: boolean;
 	chromiumSwitches?: ChromiumSwitchesSetting;
 	window_behavior?: PersistedDesktopWindowBehaviorSettings;
 	troubleshooting?: PersistedDesktopTroubleshootingSettings;
@@ -655,6 +656,16 @@ export function markMacScreenRecordingRequested(): void {
 		return;
 	}
 	config.mac_screen_recording_requested = true;
+	saveDesktopConfig();
+}
+
+export function getTetatetHideFromCapture(): boolean {
+	return config.tetatet_hide_from_capture === true;
+}
+
+export function setTetatetHideFromCapture(enabled: boolean): void {
+	if (enabled) config.tetatet_hide_from_capture = true;
+	else delete config.tetatet_hide_from_capture;
 	saveDesktopConfig();
 }
 
