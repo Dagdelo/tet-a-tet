@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+/* The panel grid has two columns. With the soundboard hidden, this button is the odd one out: let it fill the row. */
+.panelButton:last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}

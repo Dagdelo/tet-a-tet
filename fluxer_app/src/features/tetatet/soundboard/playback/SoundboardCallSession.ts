@@ -5,6 +5,7 @@ import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/Soundb
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import {startSoundboardSessionSync} from '@app/features/tetatet/soundboard/state/SoundboardSessionSync';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
+import {reaction} from 'mobx';
 
 let startedCallKey: string | null = null;
 
@@ -23,4 +24,14 @@ export function startSoundboardCallSession(): void {
 
 export function resetSoundboardCallSession(): void {
 	startedCallKey = null;
+}
+
+// The picker button used to start the session when it mounted. It now lives only in the sidebar panel, which
+// mobile and the compact DM strip don't render, so the session starts on the call itself. The gateway handler
+// imports this module at boot.
+if (typeof window !== 'undefined') {
+	reaction(
+		() => `${isSoundboardEnabled()}:${MediaEngine.connected}:${MediaEngine.channelId}:${MediaEngine.connectionId}`,
+		() => startSoundboardCallSession(),
+	);
 }

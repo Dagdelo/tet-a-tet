@@ -27,6 +27,7 @@ import {
 	isSoundboardAnchor,
 	isSoundboardSheetOpen,
 	registerSoundboardAnchor,
+	toggleSoundboardPicker,
 } from '@app/features/tetatet/soundboard/picker/SoundboardToggle';
 
 const elementA = {id: 'a'} as unknown as HTMLElement;
@@ -80,6 +81,21 @@ describe('SoundboardToggle', () => {
 		ComponentBus.dispatch('SOUNDBOARD_TOGGLE');
 		expect(mocks.togglePopout).toHaveBeenCalledWith(elementA);
 		unregisterA();
+	});
+
+	it('opens at the clicked anchor with its placement, and at the last anchor otherwise', () => {
+		const unregisterA = registerSoundboardAnchor(elementA, 'right-end');
+		const unregisterB = registerSoundboardAnchor(elementB);
+		toggleSoundboardPicker(elementA);
+		expect(mocks.togglePopout).toHaveBeenLastCalledWith(elementA, 'right-end');
+		toggleSoundboardPicker(elementB);
+		expect(mocks.togglePopout).toHaveBeenLastCalledWith(elementB);
+		toggleSoundboardPicker(null);
+		expect(mocks.togglePopout).toHaveBeenLastCalledWith(elementB);
+		unregisterA();
+		toggleSoundboardPicker(elementA);
+		expect(mocks.togglePopout).toHaveBeenLastCalledWith(elementB);
+		unregisterB();
 	});
 
 	it('toggles the sheet instead of the popout on a mobile layout', () => {

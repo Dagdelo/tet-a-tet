@@ -4,6 +4,7 @@ import {SoundboardPicker} from '@app/features/tetatet/soundboard/picker/Soundboa
 import styles from '@app/features/tetatet/soundboard/picker/SoundboardPicker.module.css';
 import {SOUNDBOARD_TITLE_DESCRIPTOR} from '@app/features/tetatet/soundboard/SoundboardMessages';
 import * as PopoutCommands from '@app/features/ui/commands/PopoutCommands';
+import type {PopoutPosition} from '@app/features/ui/popover';
 import PopoutState from '@app/features/ui/state/Popout';
 import {i18n} from '@lingui/core';
 
@@ -21,14 +22,14 @@ const SoundboardPickerPopoutContent = () => (
 	</div>
 );
 
-export function toggleSoundboardPickerPopout(target: HTMLElement): void {
+export function toggleSoundboardPickerPopout(target: HTMLElement, position: PopoutPosition = 'top'): void {
 	if (SOUNDBOARD_PICKER_POPOUT_KEY in PopoutState.popouts) {
 		PopoutCommands.close(SOUNDBOARD_PICKER_POPOUT_KEY);
 		return;
 	}
 	PopoutCommands.open({
 		key: SOUNDBOARD_PICKER_POPOUT_KEY,
-		position: 'top',
+		position,
 		target,
 		render: () => <SoundboardPickerPopoutContent data-flx="tetatet.soundboard.picker.popout.render" />,
 		constrainHeight: true,

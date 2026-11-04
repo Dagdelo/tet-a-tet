@@ -7,6 +7,8 @@ import * as ChannelUtils from '@app/features/channel/utils/ChannelUtils';
 import type {Guild} from '@app/features/guild/models/Guild';
 import Guilds from '@app/features/guild/state/Guilds';
 import {Link} from '@app/features/platform/components/router/RouterReact';
+import {SoundboardVoicePanelButton} from '@app/features/tetatet/soundboard/picker/SoundboardVoicePanelButton';
+import {WatchPartyVoicePanelButton} from '@app/features/tetatet/watch_party/WatchPartyVoicePanelButton';
 import {CheckboxItem} from '@app/features/ui/action_menu/ContextMenu';
 import {MenuGroup} from '@app/features/ui/action_menu/MenuGroup';
 import * as ContextMenuCommands from '@app/features/ui/commands/ContextMenuCommands';
@@ -403,6 +405,8 @@ const ResolvedVoiceConnectionStatusInner = observer(function ResolvedVoiceConnec
 				data-flx="voice.voice-connection-status.voice-connection-status-inner.media-section"
 			>
 				<LocalParticipantControls data-flx="voice.voice-connection-status.voice-connection-status-inner.local-participant-controls" />
+				<SoundboardVoicePanelButton data-flx="voice.voice-connection-status.voice-connection-status-inner.resolved-voice-connection-status-inner.soundboard-voice-panel-button" />
+				<WatchPartyVoicePanelButton data-flx="voice.voice-connection-status.voice-connection-status-inner.resolved-voice-connection-status-inner.watch-party-voice-panel-button" />
 			</div>
 		</div>
 	);

@@ -2,10 +2,12 @@
 
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
 import {toggleSoundboardPickerPopout} from '@app/features/tetatet/soundboard/picker/SoundboardPickerPopout';
+import type {PopoutPosition} from '@app/features/ui/popover';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {observable, runInAction} from 'mobx';
 
 const anchors = observable.array<HTMLElement>([], {deep: false});
+const placements = new WeakMap<HTMLElement, PopoutPosition>();
 const sheetState = observable({isOpen: false});
 
 let unsubscribe: (() => void) | null = null;
@@ -24,20 +26,24 @@ export function isSoundboardAnchor(element: HTMLElement | null): boolean {
 	return element !== null && anchors.length > 0 && anchors[anchors.length - 1] === element;
 }
 
-export function toggleSoundboardPicker(): void {
+export function toggleSoundboardPicker(origin?: HTMLElement | null): void {
 	if (anchors.length === 0) return;
 	if (MobileLayout.isMobileLayout()) {
 		setSoundboardSheetOpen(!sheetState.isOpen);
 		return;
 	}
-	toggleSoundboardPickerPopout(anchors[anchors.length - 1]);
+	const target = origin && anchors.includes(origin) ? origin : anchors[anchors.length - 1];
+	const position = placements.get(target);
+	if (position) toggleSoundboardPickerPopout(target, position);
+	else toggleSoundboardPickerPopout(target);
 }
 
 function onSoundboardToggle(): void {
 	toggleSoundboardPicker();
 }
 
-export function registerSoundboardAnchor(element: HTMLElement): () => void {
+export function registerSoundboardAnchor(element: HTMLElement, position?: PopoutPosition): () => void {
+	if (position) placements.set(element, position);
 	runInAction(() => {
 		anchors.push(element);
 	});

@@ -11,6 +11,7 @@ import {startSoundboardCallSession} from '@app/features/tetatet/soundboard/playb
 import {SOUNDBOARD_TITLE_DESCRIPTOR} from '@app/features/tetatet/soundboard/SoundboardMessages';
 import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
+import type {PopoutPosition} from '@app/features/ui/popover';
 import MobileLayout from '@app/features/ui/state/MobileLayout';
 import {Tooltip} from '@app/features/ui/tooltip/Tooltip';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
@@ -29,7 +30,13 @@ export function shouldRenderSoundboardButton(input: {
 	return input.flag && input.connected && (input.guildId === null || input.canUseSoundboard);
 }
 
-export const SoundboardButton = observer(({className, iconClassName}: {className?: string; iconClassName?: string}) => {
+interface SoundboardButtonProps {
+	className?: string;
+	iconClassName?: string;
+	placement?: PopoutPosition;
+}
+
+export const SoundboardButton = observer(({className, iconClassName, placement}: SoundboardButtonProps) => {
 	const {i18n} = useLingui();
 	const [element, setElement] = useState<HTMLButtonElement | null>(null);
 	const flag = isSoundboardEnabled();
@@ -50,8 +57,8 @@ export const SoundboardButton = observer(({className, iconClassName}: {className
 
 	useEffect(() => {
 		if (!element || !visible) return;
-		return registerSoundboardAnchor(element);
-	}, [element, visible]);
+		return registerSoundboardAnchor(element, placement);
+	}, [element, visible, placement]);
 
 	if (!visible) return null;
 
@@ -64,7 +71,7 @@ export const SoundboardButton = observer(({className, iconClassName}: {className
 						type="button"
 						ref={setElement}
 						className={className}
-						onClick={toggleSoundboardPicker}
+						onClick={() => toggleSoundboardPicker(element)}
 						aria-label={label}
 						aria-haspopup="dialog"
 						data-flx="tetatet.soundboard.picker.button.click"
