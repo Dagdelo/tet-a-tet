@@ -63,6 +63,8 @@ core_event_map() ->
         <<"SAVED_MESSAGE_CREATE">> => saved_message_create,
         <<"SAVED_MESSAGE_DELETE">> => saved_message_delete,
         <<"SESSIONS_REPLACE">> => sessions_replace,
+        <<"SOUNDBOARD_SOUND_PLAY">> => soundboard_sound_play,
+        <<"SOUNDBOARD_USER_UPDATE">> => soundboard_user_update,
         <<"TYPING_START">> => typing_start
     }.
 

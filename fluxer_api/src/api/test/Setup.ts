@@ -19,7 +19,7 @@ import {getInstanceConfigRepository, getUserRepository} from '@app/api/middlewar
 import {drainSearchTasks, enableSearchTaskTracking} from '@app/api/search/SearchTaskTracker';
 import {InMemoryCassandraQueryExecutor} from '@app/api/test/InMemoryCassandraQueryExecutor';
 import {MockSnowflakeService} from '@app/api/test/mocks/MockSnowflakeService';
-import {NoopLogger} from '@app/api/test/mocks/NoopLogger';
+import {sharedTestLogger} from '@app/api/test/mocks/NoopLogger';
 import {RepositoryBackedMessageResponseDataService} from '@app/api/test/mocks/RepositoryBackedMessageResponseDataService';
 import {server} from '@app/api/test/msw/server';
 import {mapUserToPartialResponse} from '@app/api/user/UserMappers';
@@ -189,9 +189,7 @@ testApiConfig.dev.testModeEnabled = true;
 
 initializeConfig(testApiConfig);
 
-const bootstrapLogger = new NoopLogger();
-
-initializeLogger(bootstrapLogger);
+initializeLogger(sharedTestLogger);
 
 setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor());
 

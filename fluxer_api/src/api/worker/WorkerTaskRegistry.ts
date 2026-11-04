@@ -79,6 +79,8 @@ import {
 	repairThreadIndexes,
 } from '@app/api/worker/tasks/ThreadMaintenanceTasks';
 import {backfillThreadSearch, syncThreadSearchDocument} from '@app/api/worker/tasks/ThreadSearchTasks';
+import tetatetReconcileSoundboardQuotas from '@app/api/worker/tasks/tetatet/ReconcileSoundboardQuotas';
+import tetatetSweepSoundboardObjects from '@app/api/worker/tasks/tetatet/SweepSoundboardObjects';
 import userProcessPendingDeletion from '@app/api/worker/tasks/UserProcessPendingDeletion';
 import userProcessPendingDeletions from '@app/api/worker/tasks/UserProcessPendingDeletions';
 import type {WorkerTaskName} from '@app/api/worker/WorkerLaneConfig';
@@ -161,6 +163,8 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	syncCrosspostCopies,
 	syncCrosspostedMessage,
 	flushUserActivityBuffer,
+	tetatetReconcileSoundboardQuotas,
+	tetatetSweepSoundboardObjects,
 	userProcessPendingDeletion,
 	userProcessPendingDeletions,
 };

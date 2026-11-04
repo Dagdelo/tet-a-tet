@@ -124,6 +124,18 @@ fn build_router(state: Arc<AppState>, drain: HttpRequestDrain) -> Router {
             "/v1/relay/{*key}",
             put(routes::relay::relay_put).options(routes::relay::relay_options),
         )
+        .route(
+            "/tetatet-soundboard/{sound_id}/{file}",
+            get(routes::tetatet::soundboard::serve).options(routes::tetatet::soundboard::options),
+        )
+        .route(
+            "/_tetatet_soundboard/evict",
+            post(routes::tetatet::soundboard::evict),
+        )
+        .route(
+            "/_tetatet_soundboard/probe",
+            post(routes::tetatet::soundboard::probe::probe),
+        )
         .fallback(any(routes::dispatch::catch_all));
     let router = if state.cfg.mode == DeploymentMode::Static {
         router.layer(

@@ -36,6 +36,7 @@ import {SearchController} from '@app/api/search/controllers/SearchController';
 import {StoreBillingController} from '@app/api/store_billing/StoreBillingController';
 import {StripeController} from '@app/api/stripe/StripeController';
 import {TestHarnessController} from '@app/api/test/TestHarnessController';
+import {registerSoundboardRoutes} from '@app/api/tetatet/soundboard/SoundboardRoutes';
 import {ThemeController} from '@app/api/theme/ThemeController';
 import type {HonoApp} from '@app/api/types/HonoEnv';
 import {UnfurlController} from '@app/api/unfurl/UnfurlController';
@@ -77,6 +78,7 @@ export function registerControllers(routes: HonoApp, config: APIConfig): void {
 		TestHarnessController(routes);
 	}
 	UserController(routes);
+	registerSoundboardRoutes(routes);
 	VoiceP2pConnectionReportController(routes);
 	StoreBillingController(routes);
 	WebhookController(routes);

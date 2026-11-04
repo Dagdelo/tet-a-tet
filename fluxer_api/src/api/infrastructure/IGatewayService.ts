@@ -116,6 +116,10 @@ export interface GatewayVoiceStateEntry {
 	channelId: string;
 	regionId?: string;
 	serverId?: string;
+	selfDeaf?: boolean;
+	deaf?: boolean;
+	mute?: boolean;
+	suppress?: boolean;
 }
 
 export interface GuildChannelAuthContext {

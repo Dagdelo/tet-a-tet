@@ -1840,6 +1840,11 @@ msgstr "{name} has too many requests."
 msgid "{name} is ready"
 msgstr "{name} 已准备就绪"
 
+#. Toast shown when someone in the call plays a soundboard sound. {name} is the display name of the person.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{name} played a sound"
+msgstr "{name} played a sound"
+
 #. Shown after the watch party host declined a request for control. {name} is the host.
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "{name} said no."
@@ -3847,6 +3852,11 @@ msgstr "添加快捷键"
 #: src/features/theme_settings/components/QuickCssFiles.tsx
 msgid "Add some CSS before sharing."
 msgstr "分享前请添加一些 CSS。"
+
+#. Soundboard picker button that opens the editor to add a new personal sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Add sound"
+msgstr "Add sound"
 
 #. Action that opens the add-sticker modal.
 #: src/features/expressions/components/modals/AddGuildStickerModal.tsx
@@ -8417,6 +8427,11 @@ msgstr "选择一个账号…"
 msgid "Choose an action."
 msgstr "选择一个操作。"
 
+#. Soundboard editor button that opens the file picker to choose the audio file to trim.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Choose an audio file"
+msgstr "Choose an audio file"
+
 #. Button or menu action label in the custom status bottom sheet. Keep it concise.
 #: src/features/user/utils/UserMessageDescriptors.ts
 msgid "Choose an emoji"
@@ -8837,6 +8852,11 @@ msgstr "点击一个元素以添加其选择器。{parentKey} 选择父元素，
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 msgid "Click any button to see toast notifications with feedback."
 msgstr "点击任意按钮，查看带反馈的浮层通知。"
+
+#. Toast shown when the browser blocked audio until the user interacts with the page, so a soundboard sound is waiting.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Click anywhere to hear soundboard sounds."
+msgstr "Click anywhere to hear soundboard sounds."
 
 #. Description text in the channel and chat mature media blur overlay.
 #: src/features/channel/components/embeds/MatureMediaBlurOverlay.tsx
@@ -12677,6 +12697,7 @@ msgstr "特拉华州"
 #. Destructive action label. Surface varies, see surrounding code for the specific object being deleted.
 #. Native Edit menu item that deletes the current selection. Imperative verb.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Soundboard sound menu item and confirm button that deletes a personal sound.
 #. Tooltip for the custom emoji delete button.
 #: src/features/channel/components/embeds/media/EmbedAudio.tsx
 #: src/features/channel/components/embeds/media/MediaContainer.tsx
@@ -12685,6 +12706,7 @@ msgstr "特拉华州"
 #: src/features/emoji/components/stickers/StickerGridItem.tsx
 #: src/features/messaging/commands/MessageCommands.tsx
 #: src/features/platform/utils/DesktopLocaleBridge.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabButtonsTab.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/index.tsx
@@ -12730,6 +12752,11 @@ msgstr "删除{channelType}"
 #: src/features/theme_settings/components/AssetsSection.tsx
 msgid "Delete {fileName}"
 msgstr "删除 {fileName}"
+
+#. Soundboard confirmation title before deleting a personal sound. {name} is the name of the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Delete {name}?"
+msgstr "Delete {name}?"
 
 #. Destructive action or section label for permanently deleting the current account.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
@@ -14218,6 +14245,11 @@ msgstr "将成员从此语音频道拖动到他们可以访问的频道，并断
 msgid "Drag roles to customize the order they appear in the member list."
 msgstr "拖动身份组可调整其在成员列表中的显示顺序。"
 
+#. Soundboard editor hint under the waveform. The sound can be at most 5.2 seconds long.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Drag the edges to pick up to 5.2 seconds."
+msgstr "Drag the edges to pick up to 5.2 seconds."
+
 #. Help text in the entrance sound trimmer modal explaining how the selection works.
 #: src/features/voice/components/EntranceSoundTrimmerModal.tsx
 msgid "Drag the handles to choose up to 5.2 seconds of audio. The selected region is what gets uploaded."
@@ -14883,6 +14915,11 @@ msgstr "表情"
 msgctxt "community-settings-tab"
 msgid "Emoji"
 msgstr "表情"
+
+#. Soundboard editor label for the optional emoji shown next to the name of the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Emoji (optional)"
+msgstr "Emoji (optional)"
 
 #. TTS substitution token spoken in place of a custom emoji. {emojiName} is the emoji shortcode without colons. Lowercase, mid-sentence.
 #: src/features/voice/utils/TtsTextFormatter.ts
@@ -20469,6 +20506,11 @@ msgstr "加入 P2P 通话，无需询问"
 msgid "Join the call"
 msgstr "加入通话"
 
+#. Soundboard tooltip or error shown when the user is in the call on another device and cannot play sounds here.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Join the call on this device to play sounds."
+msgstr "Join the call on this device to play sounds."
+
 #. Button in the Operator Pass dialog before the pass can be bought. Opens the waitlist on the website.
 #: src/features/premium/components/modals/OperatorPassCheckoutModal.tsx
 msgid "Join the waitlist"
@@ -23831,6 +23873,7 @@ msgstr "提示栏覆盖"
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Short label in the branding section. Keep it concise.
 #. Short label in the category create modal. Keep it concise.
+#. Soundboard editor label for the field with the name of the sound.
 #: src/features/app/components/setup/SetupNameStep.tsx
 #: src/features/app/components/setup/SetupWizardSteps.tsx
 #: src/features/channel/components/guild_members_page/MembersTableHeaderRow.tsx
@@ -23839,6 +23882,7 @@ msgstr "提示栏覆盖"
 #: src/features/expressions/components/modals/meme_form/MemeFormFields.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerFormFields.tsx
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/BrandingSection.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/theme_settings/components/ThemeDetailsModal.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
 #: src/features/webhook/components/FollowedChannelListItem.tsx
@@ -24174,6 +24218,11 @@ msgstr "新设置"
 #: src/features/user/components/modals/tabs/AdvancedSettingsTab.tsx
 msgid "New settings stay here for 30 days."
 msgstr "新设置将在此处保留 30 天。"
+
+#. Soundboard editor title when adding a new personal sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "New sound"
+msgstr "New sound"
 
 #. Title of the pane used to start a new thread.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
@@ -27361,6 +27410,11 @@ msgstr "请至少选择一种对话类型。"
 msgid "Pick at least one tag for this post."
 msgstr "请至少为该帖子选择一个标签。"
 
+#. Soundboard editor error when the selected part of the audio is shorter than 0.1 seconds or longer than 5.2 seconds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Pick between 0.1 and 5.2 seconds."
+msgstr "Pick between 0.1 and 5.2 seconds."
+
 #. Help text above the manual spellcheck dictionary picker in the language tab.
 #: src/features/user/components/modals/tabs/LanguageTab.tsx
 msgid "Pick one or more dictionaries. Words from any selected dictionary are accepted, which is useful for multilingual chats."
@@ -27946,11 +28000,13 @@ msgid "Prevent members from sending messages, reacting, and joining voice for a 
 msgstr "在一段时间内禁止成员发送消息、添加反应和加入语音。"
 
 #. Accessible label for the tabs that switch between branding previews in the setup wizard.
+#. Soundboard editor button that plays the sound locally, before saving, so only the user hears it.
 #. Tooltip and label of the toggle that previews a new forum post.
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
 #: src/features/expressions/components/modals/sticker_form/StickerPreview.tsx
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/fields/GuildInviteSplashSettingsField.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/modals/tabs/EmbedDebuggerTab.tsx
 msgid "Preview"
 msgstr "预览"
@@ -29729,6 +29785,8 @@ msgstr "移除权限可能会限制机器人功能。"
 msgid "Removing the timeout will allow <0>{targetUserTag}</0> to send messages, react, and join voice channels again."
 msgstr "解除禁言后，<0>{targetUserTag}</0> 将可以再次发送消息、添加反应和加入语音频道。"
 
+#. Soundboard sound menu item that changes the name of a personal sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/modals/tabs/account_security_tab/SecurityTab.tsx
 msgid "Rename"
 msgstr "重命名"
@@ -30913,6 +30971,7 @@ msgstr "饱和度"
 #. Button that saves the forum tag editor or tag picker.
 #. Confirm button on the alert shown before saving an edit to a published announcement message.
 #. Save button in the community-folder settings modal footer.
+#. Soundboard editor button that uploads and saves the sound.
 #: src/features/app/components/dialogs/shared/MobileSettingsComponents.tsx
 #: src/features/auth/components/modals/PasskeyNameModal.tsx
 #: src/features/channel/components/modals/EditGroupModal.tsx
@@ -30930,6 +30989,7 @@ msgstr "饱和度"
 #: src/features/messaging/components/modals/AttachmentEditModal.tsx
 #: src/features/messaging/components/modals/EditAltTextModal.tsx
 #: src/features/messaging/components/modals/MessageHistoryThresholdModal.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/theme_settings/components/ThemeDetailsModal.tsx
 #: src/features/user/components/modals/BaseChangeNicknameModal.tsx
 #: src/features/user/components/modals/CustomStatusBottomSheet.tsx
@@ -31056,6 +31116,11 @@ msgstr "已保存。"
 #: src/features/channel/components/embeds/channel_embed/BlueskyEmbed.tsx
 msgid "Saves: <0>{countLabel}</0>"
 msgstr "收藏：<0>{countLabel}</0>"
+
+#. Soundboard editor label of the save button while the sound uploads.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Saving…"
+msgstr "Saving…"
 
 #: src/features/channel/components/direct_message/DMWelcomeSection.tsx
 msgid "Say hi to <0>{displayName}</0>. Your DM starts here."
@@ -34438,6 +34503,11 @@ msgstr "此范围的声音"
 msgid "Sound volume"
 msgstr "音量"
 
+#. Voice call button tooltip and picker title for the soundboard that plays short sounds for everyone in the call.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Soundboard"
+msgstr "Soundboard"
+
 #. Section heading / tab label for the notification-sounds area.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
@@ -36726,6 +36796,16 @@ msgstr "头像的像素大小。"
 msgid "The small image in the browser tab. Use a square PNG, at least 64 by 64 pixels and up to {size}."
 msgstr "显示在浏览器标签页中的小图。请使用方形 PNG，至少 64 × 64 像素，最大 {size}。"
 
+#. Soundboard error toast when playing a sound fails for a reason other than the rate limit.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The sound could not be played."
+msgstr "The sound could not be played."
+
+#. Soundboard editor error toast when uploading or renaming a sound fails.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The sound could not be saved."
+msgstr "The sound could not be saved."
+
 #. Describes a CSS attribute in the "Reference" tab of the quick CSS editor.
 #: src/features/theme_settings/editor/AppSelectors.ts
 msgid "The status shown on an avatar, such as online or idle."
@@ -37426,6 +37506,11 @@ msgstr "此功能已暂停。请稍后再试。"
 #: src/features/user/components/modals/tabs/component_gallery_tab/ComponentGalleryTabInputsTab.tsx
 msgid "This field has an error"
 msgstr "此字段有误"
+
+#. Soundboard editor error when the chosen file cannot be decoded as audio.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This file could not be read. Try another audio file."
+msgstr "This file could not be read. Try another audio file."
 
 #. Error text for animated emoji or SVG uploads that exceed the file size limit. {fileSize} and {maxSize} are formatted file sizes.
 #: src/features/guild/components/modals/guild_tabs/GuildEmojiTab.tsx
@@ -38520,6 +38605,11 @@ msgstr "社区数量过多"
 msgid "Too many requests. Try again later."
 msgstr "请求过多，请稍后重试。"
 
+#. Soundboard error toast when the user plays sounds faster than the rate limit allows.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Too many sounds. Try again in a few seconds."
+msgstr "Too many sounds. Try again in a few seconds."
+
 #. Notice in the Operator Pass checkout dialog when checkout was rate limited.
 #: src/features/premium/components/modals/OperatorPassCheckoutModal.tsx
 msgid "Too many tries. Wait a minute and try again."
@@ -38926,6 +39016,11 @@ msgstr "关闭摄像头"
 #: src/features/platform/utils/DesktopLocaleBridge.ts
 msgid "Turn off custom CSS"
 msgstr "关闭自定义 CSS"
+
+#. Soundboard tooltip or error shown when the user is deafened and cannot play sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Turn off deafen to play sounds."
+msgstr "Turn off deafen to play sounds."
 
 #. Voice menu action that turns off the camera on a single device of the current user.
 #: src/features/ui/action_menu/items/voice_participant_menu_data/shared.ts
@@ -41752,7 +41847,9 @@ msgstr "已作废"
 
 #. Generic media-player / voice control: volume slider label.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Soundboard editor label for the slider that sets the gain of the sound before it is saved.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Volume"
 msgstr "音量"
@@ -43361,6 +43458,11 @@ msgstr "你没有重命名此表情的权限。名称已恢复为之前的名称
 msgid "You get a full refund to your original payment method, and the pass ends now."
 msgstr "全额款项将退回至你的原始付款方式，该通行证也将立即失效。"
 
+#. Soundboard editor error when the user already has the maximum of 100 personal sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You have 100 sounds. Delete one to add another."
+msgstr "You have 100 sounds. Delete one to add another."
+
 #. Body of the error modal shown when the user is banned from a community in Explore.
 #: src/features/discovery/commands/DiscoveryJoinCommands.tsx
 msgid "You have been banned from this community."
@@ -43374,6 +43476,11 @@ msgstr "你已屏蔽 {username}。取消屏蔽后才能发送消息。"
 #: src/features/app/components/shared/FriendSelector.tsx
 msgid "You have no friends yet"
 msgstr "你还没有任何好友"
+
+#. Soundboard picker empty state shown when the user has not added any sound yet.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You have no sounds yet. Add one to play it in this call."
+msgstr "You have no sounds yet. Add one to play it in this call."
 
 #. Title of the error modal shown when a self-serve refund is blocked by the cooldown period.
 #: src/features/app/components/dialogs/components/plutonium/SelfServeRefundSection.tsx
@@ -44351,6 +44458,11 @@ msgstr "你的屏幕共享无法使用兼容的视频编解码器发布，因此
 #: src/features/app/components/setup/SelfHostedSetupWizardGate.tsx
 msgid "Your setup token stopped working. Enter it again."
 msgstr "你的设置令牌已失效。请重新输入。"
+
+#. Soundboard picker section heading for the sounds the user added themselves.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Your sounds"
+msgstr "Your sounds"
 
 #. Subtitle under the preview-paused overlay reassuring the user that the screen share is still live for others.
 #: src/features/voice/components/voice_participant_tile/shared.ts

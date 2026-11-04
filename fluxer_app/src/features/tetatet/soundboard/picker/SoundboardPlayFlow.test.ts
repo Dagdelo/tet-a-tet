@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+	order: [] as Array<string>,
+	logs: [] as Array<{level: string; args: Array<unknown>}>,
+	postSoundboardPlay: vi.fn(),
+	play: vi.fn(),
+	ensureContext: vi.fn(),
+	createToast: vi.fn(),
+	markSeen: vi.fn(),
+	now: {value: 10_000},
+	media: {
+		connected: true,
+		channelId: '300' as string | null,
+		connectionId: 'conn-1' as string | null,
+	},
+}));
+
+vi.mock('@app/features/platform/utils/AppLogger', () => ({
+	Logger: class {
+		debug = (...args: Array<unknown>) => {
+			mocks.order.push('debug');
+			mocks.logs.push({level: 'debug', args});
+		};
+		warn = vi.fn();
+		info = vi.fn();
+		error = vi.fn();
+	},
+}));
+vi.mock('@app/features/tetatet/soundboard/api/SoundboardApi', () => ({
+	postSoundboardPlay: (...args: Array<unknown>) => {
+		mocks.order.push('post');
+		return mocks.postSoundboardPlay(...args);
+	},
+	toSoundboardError: (error: {code?: string | null; status?: number | null}) => ({
+		code: error?.code ?? null,
+		status: error?.status ?? null,
+	}),
+}));
+vi.mock('@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine', () => ({
+	default: {ensureContext: mocks.ensureContext, play: mocks.play},
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardSeenPlays', () => ({
+	default: {
+		markSeen: (id: string) => {
+			mocks.order.push('markSeen');
+			mocks.markSeen(id);
+		},
+	},
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardServerClock', () => ({
+	default: {serverNow: () => mocks.now.value},
+}));
+vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
+	SOUNDBOARD_DEAFENED_DESCRIPTOR: {id: 'deafened'},
+	SOUNDBOARD_JOIN_CALL_DESCRIPTOR: {id: 'join_call'},
+	SOUNDBOARD_PLAY_FAILED_DESCRIPTOR: {id: 'play_failed'},
+	SOUNDBOARD_RATE_LIMITED_DESCRIPTOR: {id: 'rate_limited'},
+}));
+vi.mock('@app/features/ui/commands/ToastCommands', () => ({createToast: mocks.createToast}));
+vi.mock('@app/features/voice/engine/MediaEngineFacade', () => ({default: mocks.media}));
+vi.mock('@lingui/core', () => ({i18n: {_: (descriptor: {id: string}) => descriptor.id}}));
+
+import {playSoundboardSound} from '@app/features/tetatet/soundboard/picker/SoundboardPlayFlow';
+
+const SOUND = {
+	id: '555',
+	name: 'Airhorn',
+	hash: 'a'.repeat(64),
+} as SoundboardSoundEntry;
+
+function response(overrides: Partial<{duplicate: boolean; issued_at: number}> = {}) {
+	return {
+		play_id: 'x',
+		issued_at: mocks.now.value,
+		server_time: mocks.now.value,
+		url: 'https://media.example/tetatet-soundboard/555/hash.wav?u=1&ex=2&hm=3',
+		url_expires_at: mocks.now.value + 300_000,
+		duplicate: false,
+		...overrides,
+	};
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+describe('playSoundboardSound', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		mocks.order.length = 0;
+		mocks.logs.length = 0;
+		mocks.postSoundboardPlay.mockReset();
+		mocks.play.mockReset();
+		mocks.play.mockResolvedValue('played');
+		mocks.ensureContext.mockReset();
+		mocks.createToast.mockReset();
+		mocks.markSeen.mockReset();
+		mocks.now.value = 10_000;
+		mocks.media.connected = true;
+		mocks.media.channelId = '300';
+		mocks.media.connectionId = 'conn-1';
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('sends the connection id and a UUID play id', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response());
+		await playSoundboardSound(SOUND);
+		expect(mocks.postSoundboardPlay).toHaveBeenCalledTimes(1);
+		const [channelId, body] = mocks.postSoundboardPlay.mock.calls[0];
+		expect(channelId).toBe('300');
+		expect(body).toEqual({sound_id: '555', connection_id: 'conn-1', play_id: expect.stringMatching(UUID_PATTERN)});
+	});
+
+	it('marks the play id seen and logs trigger_ms before the POST', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response());
+		await playSoundboardSound(SOUND);
+		const playId = mocks.postSoundboardPlay.mock.calls[0][1].play_id;
+		expect(mocks.markSeen).toHaveBeenCalledWith(playId);
+		const trigger = mocks.logs.find(
+			(entry) => (entry.args[1] as {trigger_ms?: number} | undefined)?.trigger_ms === 10_000,
+		);
+		expect(trigger?.args[1]).toEqual({play_id: playId, trigger_ms: 10_000});
+		expect(mocks.order.indexOf('markSeen')).toBeLessThan(mocks.order.indexOf('post'));
+		expect(mocks.order.indexOf('debug')).toBeLessThan(mocks.order.indexOf('post'));
+	});
+
+	it('plays once from the response URL on a 200', async () => {
+		const body = response();
+		mocks.postSoundboardPlay.mockResolvedValue(body);
+		await playSoundboardSound(SOUND);
+		expect(mocks.play).toHaveBeenCalledTimes(1);
+		expect(mocks.play.mock.calls[0][0]).toMatchObject({hash: SOUND.hash, url: body.url, issuedAt: body.issued_at});
+	});
+
+	it('plays a duplicate issued under 2 s ago', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response({duplicate: true, issued_at: 10_000 - 1_900}));
+		await playSoundboardSound(SOUND);
+		expect(mocks.play).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not play a duplicate issued over 2 s ago', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response({duplicate: true, issued_at: 10_000 - 2_100}));
+		await playSoundboardSound(SOUND);
+		expect(mocks.play).not.toHaveBeenCalled();
+	});
+
+	it('retries a 409 once with the same play id', async () => {
+		mocks.postSoundboardPlay
+			.mockRejectedValueOnce({code: 'SOUNDBOARD_PLAY_IN_PROGRESS', status: 409})
+			.mockResolvedValueOnce(response());
+		const pending = playSoundboardSound(SOUND);
+		await vi.advanceTimersByTimeAsync(250);
+		await pending;
+		expect(mocks.postSoundboardPlay).toHaveBeenCalledTimes(2);
+		expect(mocks.postSoundboardPlay.mock.calls[1][1].play_id).toBe(mocks.postSoundboardPlay.mock.calls[0][1].play_id);
+		expect(mocks.play).toHaveBeenCalledTimes(1);
+		expect(mocks.createToast).not.toHaveBeenCalled();
+	});
+
+	it('gives up after one retry', async () => {
+		mocks.postSoundboardPlay.mockRejectedValue({code: 'SOUNDBOARD_PLAY_IN_PROGRESS', status: 409});
+		const pending = playSoundboardSound(SOUND);
+		await vi.advanceTimersByTimeAsync(250);
+		await pending;
+		expect(mocks.postSoundboardPlay).toHaveBeenCalledTimes(2);
+		expect(mocks.play).not.toHaveBeenCalled();
+		expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'play_failed'});
+	});
+
+	it('shows the rate-limit toast on a 429', async () => {
+		mocks.postSoundboardPlay.mockRejectedValue({code: 'RATE_LIMITED', status: 429});
+		await playSoundboardSound(SOUND);
+		expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'rate_limited'});
+		expect(mocks.play).not.toHaveBeenCalled();
+	});
+
+	it('maps not-in-call and deafened errors to their toasts', async () => {
+		mocks.postSoundboardPlay.mockRejectedValueOnce({code: 'SOUNDBOARD_NOT_IN_CALL', status: 403});
+		await playSoundboardSound(SOUND);
+		mocks.postSoundboardPlay.mockRejectedValueOnce({code: 'SOUNDBOARD_DEAFENED', status: 403});
+		await playSoundboardSound(SOUND);
+		expect(mocks.createToast.mock.calls.map((call) => call[0].children)).toEqual(['join_call', 'deafened']);
+	});
+
+	it('makes no request without a connection id and says to join on this device', async () => {
+		mocks.media.connectionId = null;
+		await playSoundboardSound(SOUND);
+		expect(mocks.postSoundboardPlay).not.toHaveBeenCalled();
+		expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'join_call'});
+	});
+
+	it('does nothing when not connected', async () => {
+		mocks.media.connected = false;
+		await playSoundboardSound(SOUND);
+		expect(mocks.postSoundboardPlay).not.toHaveBeenCalled();
+		expect(mocks.createToast).not.toHaveBeenCalled();
+	});
+});

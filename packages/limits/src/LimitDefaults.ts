@@ -53,6 +53,7 @@ export const DEFAULT_RESTRICTED_LIMITS: Record<LimitKey, number> = {
 	feature_guild_create: 0,
 	feature_higher_video_quality: 0,
 	feature_per_guild_profiles: 0,
+	feature_tetatet_soundboard: 0,
 	feature_voice_entrance_sounds: 0,
 	guild_visit_history_days_unverified: 30,
 	max_attachment_file_size: ATTACHMENT_MAX_SIZE_NON_PREMIUM,

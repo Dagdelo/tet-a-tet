@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {createChannelID, createUserID} from '@app/api/BrandedTypes';
+import {Logger} from '@app/api/Logger';
+import {getGatewayService} from '@app/api/middleware/ServiceRegistry';
+import {getChannelRepository} from '@app/api/middleware/ServiceSingletons';
+import type {User} from '@app/api/models/User';
+import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {RateLimitError} from '@fluxer/errors/src/domains/core/RateLimitError';
+import {
+	SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE,
+	SOUNDBOARD_MEMBER_PLAYS_PER_MINUTE,
+	SoundboardErrorCodes,
+	SoundboardGatewayEvents,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
+import type {SoundboardPlayResponse} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import {listUsersBlocking} from './SoundboardBlockLookup';
+import {evaluateDmRoster} from './SoundboardEligibility';
+import {SoundboardError} from './SoundboardErrors';
+import {fanOut} from './SoundboardFanout';
+import {assertSoundboardEnabled} from './SoundboardFlag';
+import {checkSoundboardIpLimit} from './SoundboardIpLimits';
+import {SoundboardRepository} from './SoundboardRepository';
+import {getSoundboardDeps} from './SoundboardServices';
+import {mintSoundboardUrl} from './SoundboardUrlSigner';
+
+function rateLimited(ms: number, limit: number, now: number): never {
+	throw new RateLimitError({
+		retryAfter: Math.ceil(ms / 1000),
+		retryAfterDecimal: ms / 1000,
+		limit,
+		resetTime: new Date(now + ms),
+		scope: 'user',
+	});
+}
+export async function play({
+	user,
+	channelId,
+	soundId,
+	connectionId,
+	playId,
+	ipKey,
+}: {
+	user: User;
+	channelId: bigint;
+	soundId: bigint;
+	connectionId: string;
+	playId: string;
+	ipKey: string | null;
+}): Promise<SoundboardPlayResponse> {
+	const {kv, now} = getSoundboardDeps();
+	const started = now();
+	assertSoundboardEnabled(user);
+	await checkSoundboardIpLimit('mint', ipKey);
+	const channel = await getChannelRepository().channelData.findUnique(createChannelID(channelId));
+	if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+	if (channel.guildId !== null || (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM))
+		throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
+	if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+	const senderId = String(user.id),
+		channelKey = String(channelId),
+		soundKey = String(soundId),
+		channelEntry = `${senderId}:${playId}`;
+	const claim = await kv.claimPlay(senderId, playId).catch(() => {
+		throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+	});
+	if (claim.state === 'pending') throw new SoundboardError(SoundboardErrorCodes.PLAY_IN_PROGRESS, 409);
+	if (claim.state === 'accepted') return {...JSON.parse(claim.body), duplicate: true, server_time: now()};
+	let accepted = false,
+		memberTouched = false,
+		channelTouched = false;
+	try {
+		const gateway = getGatewayService();
+		const {voiceStates} = await gateway.getVoiceStatesForChannel({channelId: createChannelID(channelId)});
+		const roster = evaluateDmRoster({
+			entries: voiceStates,
+			senderId,
+			connectionId,
+			blockingSenderIds: await listUsersBlocking(senderId),
+		});
+		if (roster.sender !== 'ok')
+			throw new SoundboardError(
+				roster.sender === 'deafened' ? SoundboardErrorCodes.DEAFENED : SoundboardErrorCodes.NOT_IN_CALL,
+				403,
+			);
+		const sound = await new SoundboardRepository().getSound(soundId);
+		if (sound?.state !== 'live' || sound.owner_kind !== 'user' || sound.owner_id !== user.id)
+			throw new SoundboardError(SoundboardErrorCodes.SOUND_NOT_PLAYABLE, 403);
+		const windowAt = now();
+		memberTouched = true;
+		const member = await kv
+			.checkMemberWindow(senderId, playId, windowAt, SOUNDBOARD_MEMBER_PLAYS_PER_MINUTE)
+			.catch(() => {
+				throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+			});
+		if (!member.allowed) rateLimited(member.retryAfterMs, SOUNDBOARD_MEMBER_PLAYS_PER_MINUTE, windowAt);
+		channelTouched = true;
+		const channelWindow = await kv
+			.checkChannelWindow(channelKey, channelEntry, windowAt, SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE)
+			.catch(() => {
+				throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+			});
+		if (!channelWindow.allowed)
+			rateLimited(channelWindow.retryAfterMs, SOUNDBOARD_DM_CHANNEL_PLAYS_PER_MINUTE, windowAt);
+		const issued = now();
+		const urls = new Map(
+			roster.recipients.map((id) => [
+				id,
+				mintSoundboardUrl({soundId: soundKey, hash: sound.hash, userId: id, nowMs: issued}),
+			]),
+		);
+		await kv.writeReceipts(roster.recipients, soundKey).catch(() => {
+			throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+		});
+		const senderUrl = urls.get(senderId)!;
+		const response: SoundboardPlayResponse = {
+			play_id: playId,
+			issued_at: issued,
+			server_time: now(),
+			url: senderUrl.url,
+			url_expires_at: senderUrl.expiresAtMs,
+			duplicate: false,
+		};
+		await kv.storeAcceptedPlay(senderId, playId, JSON.stringify(response)).catch(() => {
+			throw new SoundboardError(SoundboardErrorCodes.UNAVAILABLE, 503);
+		});
+		accepted = true;
+		const acceptedMs = now() - started,
+			dispatchStart = now();
+		const result = await fanOut(
+			roster.recipients,
+			32,
+			250,
+			async (id) => {
+				const url = urls.get(id)!;
+				await gateway.dispatchPresence({
+					userId: createUserID(BigInt(id)),
+					event: SoundboardGatewayEvents.SOUND_PLAY,
+					data: {
+						play_id: playId,
+						issued_at: issued,
+						channel_id: channelKey,
+						guild_id: null,
+						sender_id: senderId,
+						sound: {
+							id: soundKey,
+							name: sound.name,
+							hash: sound.hash,
+							duration_ms: sound.duration_ms,
+							owner_kind: sound.owner_kind,
+							owner_id: String(sound.owner_id),
+						},
+						url: url.url,
+						url_expires_at: url.expiresAtMs,
+					},
+				});
+			},
+			now,
+		);
+		Logger.info(
+			{
+				play_id: playId,
+				channel_id: channelKey,
+				recipients: roster.recipients.length,
+				settled: result.settled,
+				pending: result.pending,
+				accepted_ms: acceptedMs,
+				dispatch_start_ms: dispatchStart,
+				settle_ms: result.settleMs,
+				dispatch_ms: now() - dispatchStart,
+			},
+			'soundboard play dispatched',
+		);
+		return {...response, server_time: now()};
+	} finally {
+		if (!accepted) {
+			if (memberTouched) await kv.removeMemberEntry(senderId, playId).catch(() => {});
+			if (channelTouched) await kv.removeChannelEntry(channelKey, channelEntry).catch(() => {});
+			await kv.releasePlay(senderId, playId).catch(() => {});
+		}
+	}
+}

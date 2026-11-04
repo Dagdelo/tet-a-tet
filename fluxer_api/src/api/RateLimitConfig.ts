@@ -17,6 +17,7 @@ import {mergeRateLimitSections} from '@app/api/rate_limit_configs/RateLimitHelpe
 import {StoreBillingRateLimitConfigs} from '@app/api/rate_limit_configs/StoreBillingRateLimitConfig';
 import {UserRateLimitConfigs} from '@app/api/rate_limit_configs/UserRateLimitConfig';
 import {WebhookRateLimitConfigs} from '@app/api/rate_limit_configs/WebhookRateLimitConfig';
+import {SoundboardRateLimitConfigs} from '@app/api/tetatet/soundboard/SoundboardRateLimitConfig';
 
 const rateLimitSections = [
 	AuthRateLimitConfigs,
@@ -34,5 +35,6 @@ const rateLimitSections = [
 	StoreBillingRateLimitConfigs,
 	AdminRateLimitConfigs,
 	MiscRateLimitConfigs,
+	SoundboardRateLimitConfigs,
 ] satisfies ReadonlyArray<RateLimitSection>;
 export const RateLimitConfigs = mergeRateLimitSections(...rateLimitSections);

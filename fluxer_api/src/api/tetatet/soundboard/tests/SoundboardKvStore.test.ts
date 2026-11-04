@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
+import {computeHashSlot} from '@pkgs/kv_client/src/KVHashSlots';
+import {describe, expect, it, vi} from 'vitest';
+import {RedisSoundboardKvStore, type SoundboardKvStore} from '../SoundboardKvStore';
+import {InMemorySoundboardKvStore} from '../testing/InMemorySoundboardKvStore';
+
+export function runSoundboardKvStoreContract(makeStore: () => Promise<SoundboardKvStore>) {
+	it('claims, accepts and releases plays', async () => {
+		const s = await makeStore();
+		expect(await s.claimPlay('a', 'p')).toEqual({state: 'claimed'});
+		expect(await s.claimPlay('a', 'p')).toEqual({state: 'pending'});
+		await s.storeAcceptedPlay('a', 'p', 'body');
+		expect(await s.claimPlay('a', 'p')).toEqual({state: 'accepted', body: 'body'});
+		await s.releasePlay('a', 'p');
+		expect(await s.claimPlay('a', 'p')).toEqual({state: 'claimed'});
+	});
+	it('enforces and reconciles the quota ledger', async () => {
+		const s = await makeStore();
+		expect(await s.reserveQuota('user:q', 100, 'x', 0)).toBe('missing');
+		await s.releaseQuota('user:q', null);
+		expect(await s.getQuota('user:q')).toBeNull();
+		await s.seedQuota('user:q', 0);
+		const results = await Promise.all(
+			Array.from({length: 101}, (_, i) => s.reserveQuota('user:q', 100, `r${i}`, 1000)),
+		);
+		expect(results.filter((x) => x === 'reserved')).toHaveLength(100);
+		expect(results.filter((x) => x === 'full')).toHaveLength(1);
+		expect(await s.getQuotaVersion('user:q')).toBe(100);
+		await s.commitQuota('user:q', 'r0');
+		expect(await s.getQuota('user:q')).toBe(100);
+		await s.releaseQuota('user:q', 'r1');
+		expect(await s.getQuota('user:q')).toBe(99);
+		expect(await s.getQuotaVersion('user:q')).toBe(102);
+		expect(await s.reconcileQuota('user:q', 1, 100, 1001, 100)).toBe('changed');
+		expect(await s.reconcileQuota('user:q', 1, 102, 1001, 100)).toBe('busy');
+		expect(await s.reconcileQuota('user:q', 1, 102, 1200, 100)).toBe('set');
+		expect(await s.getQuota('user:q')).toBe(1);
+		const version = await s.getQuotaVersion('user:q');
+		await s.reserveQuota('user:q', 100, 'race', 1300);
+		expect(await s.reconcileQuota('user:q', 1, version, 1300, 100)).toBe('changed');
+		expect(await s.getQuota('user:q')).toBe(2);
+		await s.releaseQuota('user:q', 'race');
+		await s.releaseQuota('user:q', null);
+		await s.releaseQuota('user:q', null);
+		expect(await s.getQuota('user:q')).toBe(0);
+		expect(await s.reconcileQuota('user:q', 7, await s.getQuotaVersion('user:q'), 1500, 100)).toBe('set');
+		expect(await s.getQuota('user:q')).toBe(7);
+	});
+	it('enforces windows and removes only the requested sender entry', async () => {
+		const s = await makeStore();
+		for (let i = 0; i < 10; i++) expect(await s.checkMemberWindow('u', `${i}`, 1000 + i, 10)).toEqual({allowed: true});
+		expect(await s.checkMemberWindow('u', '10', 2000, 10)).toEqual({allowed: false, retryAfterMs: 59000});
+		await s.removeMemberEntry('u', '0');
+		await s.removeMemberEntry('u', 'absent');
+		expect(await s.checkMemberWindow('u', '10', 2000, 10)).toEqual({allowed: true});
+		expect(await s.checkMemberWindow('u', '11', 61002, 10)).toEqual({allowed: true});
+		await s.checkChannelWindow('c', 'A:p1', 0, 2);
+		await s.checkChannelWindow('c', 'B:p1', 0, 2);
+		await s.removeChannelEntry('c', 'A:p1');
+		await s.removeChannelEntry('c', 'missing');
+		expect(await s.checkChannelWindow('c', 'C:p1', 1, 2)).toEqual({allowed: true});
+		expect(await s.checkChannelWindow('c', 'D:p1', 1, 2)).toEqual({allowed: false, retryAfterMs: 59999});
+	});
+	it('excludes lock holders and tracks retention and deletion', async () => {
+		const s = await makeStore();
+		await s.withLock('lock', 10, async () => {
+			expect(await s.withLock('lock', 10, async () => 1)).toEqual({locked: false});
+		});
+		await s.setRetentionDone('2026-01-01');
+		expect(await s.getRetentionDone()).toBe('2026-01-01');
+		await s.markDeleting('x', 10);
+		expect(await s.listDeletingBefore(10)).toEqual([]);
+		expect(await s.listDeletingBefore(11)).toEqual(['x']);
+		await s.clearDeleting('x');
+		expect(await s.listDeletingBefore(11)).toEqual([]);
+		await s.writeReceipts(['u'], 's');
+	});
+	it('lists all 1500 seeded scopes', async () => {
+		const s = await makeStore();
+		await Promise.all(Array.from({length: 1500}, (_, i) => s.seedQuota(`user:${i}`, 0)));
+		expect(await s.listQuotaScopes()).toHaveLength(1500);
+	});
+}
+describe('in-memory soundboard KV contract', () => {
+	runSoundboardKvStoreContract(async () => new InMemorySoundboardKvStore());
+});
+describe('Redis quota seeding', () => {
+	it('registers the scope before creating the counter', async () => {
+		const calls: Array<string> = [];
+		const kv = {
+			sadd: vi.fn(async () => {
+				calls.push('sadd');
+				throw new Error('failed');
+			}),
+			setnx: vi.fn(async () => {
+				calls.push('setnx');
+				return true;
+			}),
+		} as unknown as IKVProvider;
+		await expect(new RedisSoundboardKvStore(kv).seedQuota('user:1', 0)).rejects.toMatchObject({
+			code: 'SOUNDBOARD_UNAVAILABLE',
+		});
+		expect(calls).toEqual(['sadd']);
+	});
+});
+describe('Redis receipt failure', () => {
+	it('fails closed on pipeline errors', async () => {
+		const pipeline = {setex: vi.fn(), exec: vi.fn().mockResolvedValue([[new Error('failed'), null]])};
+		const kv = {pipeline: () => pipeline, isClustered: () => false} as unknown as IKVProvider;
+		await expect(new RedisSoundboardKvStore(kv).writeReceipts(['u'], 's')).rejects.toMatchObject({
+			code: 'SOUNDBOARD_UNAVAILABLE',
+		});
+	});
+	it('groups clustered receipt writes by slot and fails if any batch fails', async () => {
+		const batches: Array<Array<string>> = [];
+		let fail = false;
+		const kv = {
+			isClustered: () => true,
+			pipeline: () => {
+				const batch: Array<string> = [];
+				batches.push(batch);
+				return {
+					setex: (key: string) => batch.push(key),
+					exec: async () => batch.map((key) => [fail && key.includes(':b:') ? new Error('failed') : null, 'OK']),
+				};
+			},
+		} as unknown as IKVProvider;
+		const store = new RedisSoundboardKvStore(kv);
+		await store.writeReceipts(['a', 'b', 'c'], 'sound');
+		expect(batches.length).toBeGreaterThan(1);
+		expect(batches.flat()).toEqual(
+			expect.arrayContaining(['sb:heard:a:sound', 'sb:heard:b:sound', 'sb:heard:c:sound']),
+		);
+		for (const batch of batches) expect(new Set(batch.map(computeHashSlot)).size).toBe(1);
+		fail = true;
+		await expect(store.writeReceipts(['a', 'b', 'c'], 'sound')).rejects.toMatchObject({code: 'SOUNDBOARD_UNAVAILABLE'});
+	});
+});

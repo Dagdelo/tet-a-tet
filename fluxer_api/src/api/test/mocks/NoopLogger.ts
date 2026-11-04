@@ -16,3 +16,5 @@ export class NoopLogger implements LoggerInterface {
 		return this;
 	}
 }
+
+export const sharedTestLogger = new NoopLogger();

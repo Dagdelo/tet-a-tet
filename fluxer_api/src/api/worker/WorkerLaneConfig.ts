@@ -114,6 +114,8 @@ const LANE_CONFIG = {
 			'operatorPassRemovalExpiry',
 			'operatorPassOfferCompletion',
 			'operatorPassWallRetention',
+			'tetatetReconcileSoundboardQuotas',
+			'tetatetSweepSoundboardObjects',
 		] as const,
 		retiredTasks: [],
 		concurrency: 12,

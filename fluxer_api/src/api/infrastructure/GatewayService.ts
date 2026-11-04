@@ -1140,6 +1140,10 @@ export class GatewayService {
 				channel_id: string;
 				region_id?: string;
 				server_id?: string;
+				self_deaf?: boolean;
+				deaf?: boolean;
+				mute?: boolean;
+				suppress?: boolean;
 			}>;
 		}>('voice.get_voice_states_for_channel', params);
 		return {
@@ -1149,6 +1153,10 @@ export class GatewayService {
 				channelId: vs.channel_id,
 				regionId: vs.region_id,
 				serverId: vs.server_id,
+				selfDeaf: vs.self_deaf,
+				deaf: vs.deaf,
+				mute: vs.mute,
+				suppress: vs.suppress,
 			})),
 		};
 	}

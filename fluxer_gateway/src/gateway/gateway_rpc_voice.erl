@@ -180,7 +180,7 @@ normalize_voice_state_entry(VoiceState, Acc) when is_map(VoiceState) ->
             NormalizedVoiceState = maybe_attach_voice_routing_metadata(
                 NormalizedVoiceState0, VoiceState
             ),
-            [NormalizedVoiceState | Acc]
+            [maybe_attach_voice_flags(NormalizedVoiceState, VoiceState) | Acc]
     end;
 normalize_voice_state_entry(_, Acc) ->
     Acc.
@@ -196,6 +196,24 @@ maybe_attach_voice_routing_metadata(NormalizedVoiceState, VoiceState) ->
         WithRegion,
         <<"server_id">>,
         get_map_value(VoiceState, [<<"server_id">>, server_id])
+    ).
+
+-spec maybe_attach_voice_flags(map(), map()) -> map().
+maybe_attach_voice_flags(NormalizedVoiceState, VoiceState) ->
+    lists:foldl(
+        fun({BinaryKey, AtomKey}, Acc) ->
+            case get_map_value(VoiceState, [BinaryKey, AtomKey]) of
+                Value when is_boolean(Value) -> Acc#{BinaryKey => Value};
+                _ -> Acc
+            end
+        end,
+        NormalizedVoiceState,
+        [
+            {<<"self_deaf">>, self_deaf},
+            {<<"deaf">>, deaf},
+            {<<"mute">>, mute},
+            {<<"suppress">>, suppress}
+        ]
     ).
 
 -spec maybe_put_normalized_id(map(), binary(), term()) -> map().

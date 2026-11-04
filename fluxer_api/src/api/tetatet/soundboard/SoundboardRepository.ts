@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import {BatchBuilder, deleteOneOrMany, fetchMany, fetchOne, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {
+	TetatetSound,
+	TetatetSoundByOwner,
+	type TetatetSoundByOwnerRow,
+	TetatetSoundObjectRef,
+	type TetatetSoundObjectRefRow,
+	TetatetSoundRetention,
+	type TetatetSoundRetentionRow,
+	type TetatetSoundRow,
+} from './SoundboardTables';
+
+const soundQuery = TetatetSound.select({where: TetatetSound.where.eq('sound_id'), limit: 1});
+const ownerQuery = TetatetSoundByOwner.select({
+	where: [TetatetSoundByOwner.where.eq('owner_kind'), TetatetSoundByOwner.where.eq('owner_id')],
+});
+const refsQuery = TetatetSoundObjectRef.select({where: TetatetSoundObjectRef.where.eq('hash')});
+const retentionQuery = TetatetSoundRetention.select({where: TetatetSoundRetention.where.eq('day')});
+export class SoundboardRepository {
+	getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
+		return fetchOne(soundQuery.bind({sound_id: soundId}));
+	}
+	listByOwner(ownerKind: 'user', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
+		return fetchMany(ownerQuery.bind({owner_kind: ownerKind, owner_id: ownerId}));
+	}
+	async insertSound(row: TetatetSoundRow): Promise<void> {
+		await this.updateSound(row);
+	}
+	async updateSound(row: TetatetSoundRow): Promise<void> {
+		const owner: TetatetSoundByOwnerRow = {
+			owner_kind: row.owner_kind,
+			owner_id: row.owner_id,
+			sound_id: row.sound_id,
+			name: row.name,
+			hash: row.hash,
+			duration_ms: row.duration_ms,
+			is_default: row.is_default,
+			state: row.state,
+			deleted_at: row.deleted_at,
+		};
+		await new BatchBuilder()
+			.addPrepared(TetatetSound.upsertAll(row))
+			.addPrepared(TetatetSoundByOwner.upsertAll(owner))
+			.execute();
+	}
+	async deleteSoundRows(soundId: bigint, ownerKind: 'user', ownerId: bigint): Promise<void> {
+		await new BatchBuilder()
+			.addPrepared(TetatetSound.deleteByPk({sound_id: soundId}))
+			.addPrepared(TetatetSoundByOwner.deleteByPk({sound_id: soundId, owner_kind: ownerKind, owner_id: ownerId}))
+			.execute();
+	}
+	listObjectRefs(hash: string): Promise<Array<TetatetSoundObjectRefRow>> {
+		return fetchMany(refsQuery.bind({hash}));
+	}
+	async upsertObjectRef(row: TetatetSoundObjectRefRow): Promise<void> {
+		await upsertOne(TetatetSoundObjectRef.upsertAll(row));
+	}
+	async deleteObjectRef(hash: string, soundId: bigint): Promise<void> {
+		await deleteOneOrMany(TetatetSoundObjectRef.deleteByPk({hash, sound_id: soundId}));
+	}
+	async upsertRetention(row: TetatetSoundRetentionRow): Promise<void> {
+		await upsertOne(TetatetSoundRetention.upsertAll(row));
+	}
+	listRetention(day: string): Promise<Array<TetatetSoundRetentionRow>> {
+		return fetchMany(retentionQuery.bind({day}));
+	}
+	async deleteRetention(day: string, soundId: bigint): Promise<void> {
+		await deleteOneOrMany(TetatetSoundRetention.deleteByPk({day, sound_id: soundId}));
+	}
+}

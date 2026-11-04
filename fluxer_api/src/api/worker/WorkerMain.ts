@@ -111,6 +111,10 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 		cron.upsert('operatorPassWallRetention', 'operatorPassWallRetention', {}, '0 40 3 * * *', {ledger: false});
 		cron.upsert('operatorPassOfferCompletion', 'operatorPassOfferCompletion', {}, '30 */5 * * * *', {ledger: false});
 	}
+	cron.upsert('tetatetSweepSoundboardObjects', 'tetatetSweepSoundboardObjects', {}, '0 25 4 * * *', {ledger: false});
+	cron.upsert('tetatetReconcileSoundboardQuotas', 'tetatetReconcileSoundboardQuotas', {}, '0 55 4 * * *', {
+		ledger: false,
+	});
 	cron.upsert('processInactivityDeletions', 'processInactivityDeletions', {}, '0 0 */6 * * *', {ledger: false});
 	cron.upsert('expireAttachments', 'expireAttachments', {}, '0 0 */12 * * *', {ledger: false});
 	cron.upsert('expireReportSnapshots', 'expireReportSnapshots', {}, '0 15 5 * * *', {ledger: false});
