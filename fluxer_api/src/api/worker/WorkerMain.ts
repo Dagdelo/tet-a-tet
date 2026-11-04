@@ -116,6 +116,9 @@ function registerCronJobs(cron: CronScheduler, jobsStreamMaxAgeMs: number, kvCli
 	cron.upsert('tetatetReconcileSoundboardQuotas', 'tetatetReconcileSoundboardQuotas', {}, '0 55 4 * * *', {
 		ledger: false,
 	});
+	cron.upsert('tetatetPruneSoundboardReferences', 'tetatetPruneSoundboardReferences', {}, '0 40 4 * * *', {
+		ledger: false,
+	});
 	cron.upsert('processInactivityDeletions', 'processInactivityDeletions', {}, '0 0 */6 * * *', {ledger: false});
 	cron.upsert('expireAttachments', 'expireAttachments', {}, '0 0 */12 * * *', {ledger: false});
 	cron.upsert('expireReportSnapshots', 'expireReportSnapshots', {}, '0 15 5 * * *', {ledger: false});

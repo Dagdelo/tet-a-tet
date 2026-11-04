@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+
+import {sharedTestLogger} from '@app/api/test/mocks/NoopLogger';
+import {SoundboardReferenceRepository} from '@app/api/tetatet/soundboard/SoundboardReferenceRepository';
 import {SoundboardRepository} from '@app/api/tetatet/soundboard/SoundboardRepository';
 import {setSoundboardDepsForTesting} from '@app/api/tetatet/soundboard/SoundboardServices';
 import {InMemorySoundboardKvStore} from '@app/api/tetatet/soundboard/testing/InMemorySoundboardKvStore';
@@ -124,4 +127,15 @@ it('keeps the reservation for an upload paused before the sound insert', async (
 		resetSoundboardTestServices();
 		await harness.shutdown();
 	}
+});
+
+it('reconciles favorites without marking the scope unknown', async () => {
+	const kv = new InMemorySoundboardKvStore();
+	setSoundboardDepsForTesting({kv});
+	await kv.seedQuota('fav:1', 9);
+	vi.spyOn(SoundboardReferenceRepository.prototype, 'countFavorites').mockResolvedValue(4);
+	const info = vi.spyOn(sharedTestLogger, 'info');
+	await runReconcileSoundboardQuotas();
+	expect(await kv.getQuota('fav:1')).toBe(4);
+	expect(info).toHaveBeenCalledWith(expect.objectContaining({unknown: 0}), expect.any(String));
 });

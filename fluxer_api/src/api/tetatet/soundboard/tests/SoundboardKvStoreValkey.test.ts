@@ -3,7 +3,14 @@
 import {KVClient} from '@pkgs/kv_client/src/KVClient';
 import Redis from 'ioredis';
 import {afterAll, beforeEach, describe, expect, it} from 'vitest';
-import {quotaReleaseKey} from '../SoundboardKeys';
+import {
+	externalByKey,
+	quotaReleaseKey,
+	trendingAggregateKey,
+	trendingBucketKey,
+	trendingLastKey,
+	userRevisionKey,
+} from '../SoundboardKeys';
 import {RedisSoundboardKvStore} from '../SoundboardKvStore';
 import {runSoundboardKvStoreContract} from './SoundboardKvStore.test';
 
@@ -22,7 +29,29 @@ const url = process.env.SOUNDBOARD_TEST_VALKEY_URL;
 		client?.close();
 		cleanup?.disconnect();
 	});
-	runSoundboardKvStoreContract(async () => new RedisSoundboardKvStore(client!));
+	runSoundboardKvStoreContract(async () => new RedisSoundboardKvStore(client!), {injectedExpiry: false});
+	it('sets TTLs, caches empty windows, removes old senders and resets epochs', async () => {
+		const s = new RedisSoundboardKvStore(client!);
+		await s.recordTrendingPlay('ttl', '1', 1000);
+		for (const key of [trendingBucketKey('ttl', 0), trendingLastKey('ttl')]) {
+			const ttl = await cleanup!.pttl(key);
+			expect(ttl).toBeGreaterThanOrEqual(691000000);
+			expect(ttl).toBeLessThanOrEqual(691200000);
+		}
+		await s.readTrending('ttl', 1000);
+		expect(await cleanup!.pttl(trendingAggregateKey('ttl', 0))).toBeLessThanOrEqual(60000);
+		await s.readTrending('empty', 1000);
+		expect(await cleanup!.exists(trendingAggregateKey('empty', 0))).toBe(1);
+		for (let i = 0; i < 60; i++) await s.recordExternalPlay('cap', String(i), `u${i}`, i);
+		expect(await cleanup!.hget(externalByKey('cap'), '0')).toBeNull();
+		const day = 86400000;
+		await s.recordExternalPlay('age', 'x', 'u', 0);
+		for (let i = 0; i <= 9; i++) await s.recordExternalPlay('age', 'y', 'u', i * day);
+		expect(await cleanup!.hget(externalByKey('age'), 'x')).toBeNull();
+		await s.bumpUserRevision('u', 'E1');
+		await cleanup!.del(userRevisionKey('u'));
+		expect(await s.bumpUserRevision('u', 'E4')).toEqual({epoch: 'E4', revision: 1});
+	});
 	it('keeps a release marker without a TTL, so a deletion retried for weeks releases once', async () => {
 		const s = new RedisSoundboardKvStore(client!);
 		await s.seedQuota('guild:9', 2);

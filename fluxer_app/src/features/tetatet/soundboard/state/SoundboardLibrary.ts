@@ -4,6 +4,7 @@ import {ResettableStates} from '@app/features/app/state/ResettableStates';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import {fetchSoundboardMe} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
+import SoundboardUserState from '@app/features/tetatet/soundboard/state/SoundboardUserState';
 import type {SoundboardMeResponse, SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import {makeAutoObservable, runInAction} from 'mobx';
 
@@ -17,38 +18,59 @@ class SoundboardLibrary {
 	loading = false;
 	error: string | null = null;
 	private loadPromise: Promise<void> | null = null;
+	private followUp: Promise<void> | null = null;
+	private session = 0;
 
 	constructor() {
-		makeAutoObservable<SoundboardLibrary, 'loadPromise'>(this, {loadPromise: false}, {autoBind: true});
+		makeAutoObservable<SoundboardLibrary, 'loadPromise' | 'followUp' | 'session'>(
+			this,
+			{loadPromise: false, followUp: false, session: false},
+			{autoBind: true},
+		);
 	}
 
 	applyMe(me: SoundboardMeResponse): void {
 		this.sounds = me.sounds;
 		this.loaded = true;
 		this.error = null;
+		SoundboardUserState.applyMe(me);
 	}
 
 	async load(force = false): Promise<void> {
-		if (this.loadPromise) return this.loadPromise;
+		if (this.loadPromise) {
+			if (!force) return this.loadPromise;
+			const session = this.session;
+			this.followUp ??= this.loadPromise.then(() => {
+				if (this.session !== session) return;
+				this.followUp = null;
+				return this.load(true);
+			});
+			return this.followUp;
+		}
 		if (this.loaded && !force) return;
+		const session = this.session;
 		const request = (async () => {
 			runInAction(() => {
 				this.loading = true;
 			});
 			try {
 				const me = await fetchSoundboardMe();
+				if (this.session !== session) return;
 				runInAction(() => this.applyMe(me));
 			} catch (error) {
+				if (this.session !== session) return;
 				const status = (error as {status?: unknown} | null)?.status;
 				logger.warn('Failed to load soundboard library', {status: typeof status === 'number' ? status : undefined});
 				runInAction(() => {
 					this.error = 'load_failed';
 				});
 			} finally {
-				runInAction(() => {
-					this.loading = false;
-				});
-				this.loadPromise = null;
+				if (this.session === session) {
+					runInAction(() => {
+						this.loading = false;
+					});
+					this.loadPromise = null;
+				}
 			}
 		})();
 		this.loadPromise = request;
@@ -86,16 +108,19 @@ class SoundboardLibrary {
 	}
 
 	reset(): void {
+		this.session++;
 		this.sounds = [];
 		this.loaded = false;
 		this.loading = false;
 		this.error = null;
 		this.loadPromise = null;
+		this.followUp = null;
 	}
 }
 
 const soundboardLibrary = new SoundboardLibrary();
 
 ResettableStates.register(soundboardLibrary, () => soundboardLibrary.reset());
+SoundboardUserState.setRefetch(() => soundboardLibrary.load(true));
 
 export default soundboardLibrary;

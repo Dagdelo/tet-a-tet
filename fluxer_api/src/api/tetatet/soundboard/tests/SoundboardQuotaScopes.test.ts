@@ -7,6 +7,7 @@ import {
 	parseQuotaScope,
 	personalQuotaScope,
 } from '../SoundboardQuotaScopes';
+import {SoundboardReferenceRepository} from '../SoundboardReferenceRepository';
 import {SoundboardRepository} from '../SoundboardRepository';
 
 afterEach(() => vi.restoreAllMocks());
@@ -30,4 +31,13 @@ it('counts only live rows of the requested owner and defaults', async () => {
 	expect(await countLiveForQuotaScope('def:1')).toBe(1);
 	expect(spy).toHaveBeenLastCalledWith('guild', 1n);
 	expect(await countLiveForQuotaScope('foo:1')).toBeNull();
+});
+
+it('counts every favorite row in the fav scope', async () => {
+	expect(parseQuotaScope('fav:5')).toEqual({kind: 'fav', id: 5n});
+	const spy = vi
+		.spyOn(SoundboardReferenceRepository.prototype, 'listFavorites')
+		.mockResolvedValue([{sound_id: 1n}, {sound_id: 2n}, {sound_id: 3n}] as never);
+	expect(await countLiveForQuotaScope('fav:5')).toBe(3);
+	expect(spy).toHaveBeenCalledWith(5n);
 });

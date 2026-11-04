@@ -3,6 +3,7 @@
 import {http} from '@app/features/platform/transport/RestTransport';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import type {
+	SoundboardBlocksResponse,
 	SoundboardGuildSoundListResponse,
 	SoundboardGuildSoundUpdateRequest,
 	SoundboardMeResponse,
@@ -13,7 +14,9 @@ import type {
 	SoundboardPolicyUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundEntry,
+	SoundboardSoundRef,
 	SoundboardSoundUpdateRequest,
+	SoundboardUserState,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 
 const ME_PATH = '/tetatet/soundboard/@me';
@@ -114,4 +117,38 @@ export function fetchSoundboardPicker(channelId: string): Promise<SoundboardPick
 
 export function postSoundboardPlay(channelId: string, req: SoundboardPlayRequest): Promise<SoundboardPlayResponse> {
 	return timed(() => http.post<SoundboardPlayResponse>(`/tetatet/soundboard/channels/${channelId}/plays`, {body: req}));
+}
+
+const FAVORITES_PATH = '/tetatet/soundboard/@me/favorites';
+
+export async function addSoundboardFavorite(soundId: string): Promise<SoundboardUserState> {
+	const response = await http.put<SoundboardUserState>(`${FAVORITES_PATH}/${soundId}`);
+	return response.body;
+}
+
+export async function removeSoundboardFavorite(soundId: string): Promise<SoundboardUserState> {
+	const response = await http.delete<SoundboardUserState>(`${FAVORITES_PATH}/${soundId}`);
+	return response.body;
+}
+
+export async function setSoundboardPins(slots: Array<SoundboardSoundRef | null>): Promise<SoundboardUserState> {
+	const response = await http.put<SoundboardUserState>('/tetatet/soundboard/@me/pins', {body: {slots}});
+	return response.body;
+}
+
+export async function updateSoundboardSettings(req: {volume: number}): Promise<SoundboardUserState> {
+	const response = await http.patch<SoundboardUserState>('/tetatet/soundboard/@me/settings', {body: req});
+	return response.body;
+}
+
+export function fetchGuildSoundBlocks(guildId: string): Promise<SoundboardBlocksResponse> {
+	return timed(() => http.get<SoundboardBlocksResponse>(`${guildPath(guildId)}/blocks`));
+}
+
+export async function blockGuildSound(guildId: string, soundId: string): Promise<void> {
+	await http.put(`${guildPath(guildId)}/blocks/${soundId}`);
+}
+
+export async function unblockGuildSound(guildId: string, soundId: string): Promise<void> {
+	await http.delete(`${guildPath(guildId)}/blocks/${soundId}`);
 }

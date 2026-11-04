@@ -46,6 +46,43 @@ describe('buildPickerSections', () => {
 	});
 });
 
+describe('buildPickerSections with every section', () => {
+	const PINNED = [entry('n1')];
+	const TRENDING = [entry('t1')];
+	const FAVORITES = [entry('f1')];
+	const all = {pinned: PINNED, trending: TRENDING, defaults: DEFAULTS, favorites: FAVORITES, personal: PERSONAL};
+
+	it('gives all five sections in order', () => {
+		const sections = buildPickerSections(all, {isGuild: true});
+		expect(sections.map((s) => s.key)).toEqual(['pinned', 'trending', 'defaults', 'favorites', 'personal']);
+		expect(sections.map((s) => s.allowAdd)).toEqual([false, false, false, false, true]);
+	});
+
+	it('leaves out empty pinned, trending and favorites', () => {
+		const sections = buildPickerSections(
+			{pinned: [], trending: [], defaults: DEFAULTS, favorites: [], personal: PERSONAL},
+			{isGuild: true},
+		);
+		expect(sections.map((s) => s.key)).toEqual(['defaults', 'personal']);
+	});
+
+	it('keeps personal when it is empty', () => {
+		expect(buildPickerSections({personal: []}, {isGuild: true}).map((s) => s.key)).toEqual(['personal']);
+		expect(buildPickerSections({...all, personal: []}, {isGuild: true}).map((s) => s.key)).toEqual([
+			'pinned',
+			'trending',
+			'defaults',
+			'favorites',
+			'personal',
+		]);
+	});
+
+	it('keeps pinned, trending and favorites in a DM', () => {
+		const sections = buildPickerSections(all, {isGuild: false});
+		expect(sections.map((s) => s.key)).toEqual(['pinned', 'trending', 'favorites', 'personal']);
+	});
+});
+
 describe('buildPickerSections with personal disabled', () => {
 	it('keeps defaults and disables only the personal section', () => {
 		const sections = buildPickerSections(
@@ -65,6 +102,23 @@ describe('pickerPrefetchOrder', () => {
 		const order = pickerPrefetchOrder({defaults: DEFAULTS, personal}, {isGuild: true});
 		expect(order.map((e) => e.id)).toEqual(['d1', 'd2', ...personal.slice(0, 16).map((e) => e.id)]);
 		expect(order).toHaveLength(18);
+	});
+
+	it('orders pinned, defaults, trending, then 16 of favorites and personal together', () => {
+		const favorites = Array.from({length: 10}, (_, i) => entry(`f${i}`));
+		const personal = Array.from({length: 10}, (_, i) => entry(`p${i}`));
+		const order = pickerPrefetchOrder(
+			{pinned: [entry('n1')], trending: [entry('t1')], defaults: DEFAULTS, favorites, personal},
+			{isGuild: true},
+		);
+		expect(order.map((e) => e.id)).toEqual([
+			'n1',
+			'd1',
+			'd2',
+			't1',
+			...favorites.map((e) => e.id),
+			...personal.slice(0, 6).map((e) => e.id),
+		]);
 	});
 
 	it('skips defaults in a DM', () => {

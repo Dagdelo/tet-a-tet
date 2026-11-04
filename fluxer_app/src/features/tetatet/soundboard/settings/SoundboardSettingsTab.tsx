@@ -13,6 +13,8 @@ import {
 import {openSoundboardEditorModal} from '@app/features/tetatet/soundboard/editor/SoundboardEditorModal';
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
 import {
+	SOUNDBOARD_BLOCK_ACTION_DESCRIPTOR,
+	SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_EMPTY_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_LOAD_FAILED_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR,
@@ -33,9 +35,14 @@ import {
 	SOUNDBOARD_SAVE_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_SOUND_BUSY_DESCRIPTOR,
+	SOUNDBOARD_UNBLOCK_ACTION_DESCRIPTOR,
 	SOUNDBOARD_UPLOAD_SOUND_DESCRIPTOR,
 	SOUNDBOARD_UPLOADED_BY_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
+import SoundboardBlocksSection, {
+	type SoundboardBlocksController,
+	useSoundboardBlocks,
+} from '@app/features/tetatet/soundboard/settings/SoundboardBlocksSection';
 import SoundboardPolicyForm from '@app/features/tetatet/soundboard/settings/SoundboardPolicyForm';
 import {
 	canEditGuildSound,
@@ -73,11 +80,12 @@ interface SoundRowProps {
 	canEdit: boolean;
 	canToggleDefault: boolean;
 	defaultsFull: boolean;
+	blocks: SoundboardBlocksController | null;
 	onError: (error: unknown) => void;
 }
 
 const SoundRow: React.FC<SoundRowProps> = observer(
-	({guildId, sound, canEdit, canToggleDefault, defaultsFull, onError}) => {
+	({guildId, sound, canEdit, canToggleDefault, defaultsFull, blocks, onError}) => {
 		const {i18n} = useLingui();
 		const [editing, setEditing] = useState(false);
 		const [nameDraft, setNameDraft] = useState(sound.name);
@@ -156,6 +164,7 @@ const SoundRow: React.FC<SoundRowProps> = observer(
 		};
 
 		const makeDefaultDisabled = busy || (!sound.is_default && defaultsFull);
+		const blocked = blocks?.blockedIds.has(sound.id) ?? false;
 
 		return (
 			<div className={styles.row} data-flx="tetatet.soundboard.settings.row">
@@ -201,6 +210,11 @@ const SoundRow: React.FC<SoundRowProps> = observer(
 							{sound.is_default ? (
 								<span className={styles.badge} data-flx="tetatet.soundboard.settings.row-default-badge">
 									{i18n._(SOUNDBOARD_DEFAULT_BADGE_DESCRIPTOR)}
+								</span>
+							) : null}
+							{blocked ? (
+								<span className={styles.badge} data-flx="tetatet.soundboard.settings.row-blocked-badge">
+									{i18n._(SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR)}
 								</span>
 							) : null}
 						</div>
@@ -258,6 +272,21 @@ const SoundRow: React.FC<SoundRowProps> = observer(
 										: i18n._(SOUNDBOARD_MAKE_DEFAULT_DESCRIPTOR)}
 								</Button>
 							) : null}
+							{blocks !== null && blocks.data !== null ? (
+								<Button
+									variant="secondary"
+									small
+									disabled={blocks.busyIds.has(sound.id)}
+									onClick={() =>
+										void (blocked
+											? blocks.unblock(sound.id)
+											: blocks.block({sound_id: sound.id, name: sound.name, owner_id: guildId}))
+									}
+									data-flx="tetatet.soundboard.settings.row-toggle-block"
+								>
+									{blocked ? i18n._(SOUNDBOARD_UNBLOCK_ACTION_DESCRIPTOR) : i18n._(SOUNDBOARD_BLOCK_ACTION_DESCRIPTOR)}
+								</Button>
+							) : null}
 							{canEdit ? (
 								<>
 									<Button
@@ -297,6 +326,7 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 	const canManageGuild = Permission.can(Permissions.MANAGE_GUILD, {guildId});
 	const currentUserId = Users.currentUserId;
 	const access = getSoundboardSettingsAccess({canCreate, canManage, canManageGuild});
+	const blocks = useSoundboardBlocks(guildId, access.canBlock);
 
 	useEffect(() => {
 		void SoundboardGuildSounds.load(guildId, {force: true});
@@ -361,6 +391,7 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 						canEdit={canEditGuildSound({canCreate, canManage, currentUserId, creatorId: sound.creator_id})}
 						canToggleDefault={access.canToggleDefaults}
 						defaultsFull={defaultsCount >= SOUNDBOARD_MAX_DEFAULT_SOUNDS}
+						blocks={access.canBlock ? blocks : null}
 						onError={handleSoundError}
 						data-flx="tetatet.soundboard.settings.sound-row"
 					/>
@@ -405,6 +436,13 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 					</p>
 					{list}
 				</div>
+			) : null}
+			{access.canBlock ? (
+				<SoundboardBlocksSection
+					guildId={guildId}
+					blocks={blocks}
+					data-flx="tetatet.soundboard.settings.soundboard-settings-tab.soundboard-blocks-section"
+				/>
 			) : null}
 			{access.showPolicy ? (
 				<SoundboardPolicyForm guildId={guildId} data-flx="tetatet.soundboard.settings.policy-form" />

@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {
+	SOUNDBOARD_RECENT_EXTERNAL_LIMIT,
+	SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+	SOUNDBOARD_TRENDING_BUCKET_MS,
+	SOUNDBOARD_TRENDING_CACHE_MS,
+	SOUNDBOARD_TRENDING_TTL_SECONDS,
+	SOUNDBOARD_TRENDING_WINDOW_BUCKETS,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {SoundboardKvStore} from '../SoundboardKvStore';
 
 type Quota = {count: number | null; version: number; pending: Map<string, number>};
@@ -15,6 +23,81 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 	private retention: string | null = null;
 	private releases = new Set<string>();
 	private purging = new Set<string>();
+	private buckets = new Map<string, {counts: Map<string, number>; expires: number}>();
+	private last = new Map<string, {values: Map<string, number>; expires: number}>();
+	private aggregates = new Map<string, {counts: Map<string, number>; expires: number}>();
+	private external = new Map<string, {values: Map<string, {lastMs: number; senderId: string}>; expires: number}>();
+	private revisions = new Map<string, {epoch: string; revision: number}>();
+	deleteUserRevisionForTesting(userId: string) {
+		this.revisions.delete(userId);
+	}
+	async recordTrendingPlay(scope: string, soundId: string, nowMs: number) {
+		const key = `${scope}|${Math.floor(nowMs / SOUNDBOARD_TRENDING_BUCKET_MS)}`;
+		let bucket = this.buckets.get(key);
+		if (!bucket || bucket.expires <= nowMs) bucket = {counts: new Map(), expires: 0};
+		bucket.counts.set(soundId, (bucket.counts.get(soundId) ?? 0) + 1);
+		bucket.expires = nowMs + SOUNDBOARD_TRENDING_TTL_SECONDS * 1000;
+		this.buckets.set(key, bucket);
+		let last = this.last.get(scope);
+		if (!last || last.expires <= nowMs) last = {values: new Map(), expires: 0};
+		last.values.set(soundId, Math.max(last.values.get(soundId) ?? -Infinity, nowMs));
+		last.expires = nowMs + SOUNDBOARD_TRENDING_TTL_SECONDS * 1000;
+		this.last.set(scope, last);
+	}
+	async readTrending(scope: string, nowMs: number) {
+		const hour = Math.floor(nowMs / SOUNDBOARD_TRENDING_BUCKET_MS);
+		const key = `${scope}|${hour}`;
+		let agg = this.aggregates.get(key);
+		if (!agg || agg.expires <= nowMs) {
+			const counts = new Map<string, number>();
+			for (let i = 0; i < SOUNDBOARD_TRENDING_WINDOW_BUCKETS; i++) {
+				const bucket = this.buckets.get(`${scope}|${hour - i}`);
+				if (bucket && bucket.expires > nowMs)
+					for (const [id, count] of bucket.counts) counts.set(id, (counts.get(id) ?? 0) + count);
+			}
+			agg = {counts, expires: nowMs + SOUNDBOARD_TRENDING_CACHE_MS};
+			this.aggregates.set(key, agg);
+		}
+		const last = this.last.get(scope);
+		return [...agg.counts]
+			.sort(([a, ac], [b, bc]) => ac - bc || a.localeCompare(b))
+			.map(([soundId, count]) => ({
+				soundId,
+				count,
+				lastMs: last && last.expires > nowMs ? (last.values.get(soundId) ?? 0) : 0,
+			}));
+	}
+	async recordExternalPlay(guildId: string, soundId: string, senderId: string, nowMs: number) {
+		let data = this.external.get(guildId);
+		if (!data || data.expires <= nowMs) data = {values: new Map(), expires: 0};
+		const old = data.values.get(soundId);
+		if (!old || old.lastMs <= nowMs) data.values.set(soundId, {lastMs: nowMs, senderId});
+		for (const [id, value] of data.values)
+			if (value.lastMs < nowMs - SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS) data.values.delete(id);
+		const sorted = [...data.values].sort(([a, av], [b, bv]) => av.lastMs - bv.lastMs || a.localeCompare(b));
+		for (const [id] of sorted.slice(0, Math.max(0, sorted.length - SOUNDBOARD_RECENT_EXTERNAL_LIMIT)))
+			data.values.delete(id);
+		data.expires = nowMs + SOUNDBOARD_TRENDING_TTL_SECONDS * 1000;
+		this.external.set(guildId, data);
+	}
+	async listExternalPlays(guildId: string, nowMs: number) {
+		const data = this.external.get(guildId);
+		if (!data || data.expires <= nowMs) return [];
+		return [...data.values]
+			.filter(([, v]) => v.lastMs >= nowMs - SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS)
+			.sort(([a, av], [b, bv]) => av.lastMs - bv.lastMs || a.localeCompare(b))
+			.map(([soundId, v]) => ({soundId, ...v}));
+	}
+	async bumpUserRevision(userId: string, epochCandidate: string) {
+		const value = this.revisions.get(userId) ?? {epoch: epochCandidate, revision: 0};
+		value.revision++;
+		this.revisions.set(userId, value);
+		return {...value};
+	}
+	async getUserRevision(userId: string) {
+		return {...(this.revisions.get(userId) ?? {epoch: '', revision: 0})};
+	}
+
 	constructor(private readonly now: () => number = Date.now) {}
 	async claimPlay(senderId: string, playId: string) {
 		const key = `${senderId}:${playId}`;

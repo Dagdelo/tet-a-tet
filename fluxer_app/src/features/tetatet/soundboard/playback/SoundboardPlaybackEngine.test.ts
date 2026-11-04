@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
 	createToast: vi.fn(),
 	wrap: vi.fn((url: string) => `desktop://${url}`),
 	clock: {offset: 0},
+	volumes: {soundboard: 100, output: 100},
 	FakeContext: null as unknown as new () => unknown,
 }));
 
@@ -29,7 +30,7 @@ vi.mock('@app/features/platform/utils/AppLogger', () => {
 vi.mock('@app/features/messaging/utils/DesktopResourceUrl', () => ({wrapDesktopLocalResourceURL: mocks.wrap}));
 vi.mock('@app/features/ui/commands/ToastCommands', () => ({createToast: mocks.createToast}));
 vi.mock('@app/features/voice/state/VoiceSettings', () => ({
-	default: {getOutputDeviceId: () => 'default', getOutputVolume: () => 100},
+	default: {getOutputDeviceId: () => 'default', getOutputVolume: () => mocks.volumes.output},
 }));
 vi.mock('@app/features/voice/engine/VoiceSharedAudioContext', () => ({
 	resolveAudioContextConstructor: () =>
@@ -37,6 +38,13 @@ vi.mock('@app/features/voice/engine/VoiceSharedAudioContext', () => ({
 }));
 vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
 	SOUNDBOARD_CLICK_TO_HEAR_DESCRIPTOR: {id: 'click', message: 'Click anywhere to hear soundboard sounds.'},
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardUserState', () => ({
+	default: {
+		get volume() {
+			return mocks.volumes.soundboard;
+		},
+	},
 }));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardServerClock', () => ({
 	default: {serverNow: () => Date.now() + mocks.clock.offset},
@@ -73,6 +81,7 @@ class FakeContext {
 	static startSuspended = false;
 	state: 'running' | 'suspended' | 'closed';
 	sources: Array<FakeSource> = [];
+	gains: Array<{gain: {value: number}}> = [];
 	destination = {};
 	decode: () => Promise<unknown> = async () => ({duration: 1});
 	constructor() {
@@ -85,7 +94,9 @@ class FakeContext {
 		return source;
 	}
 	createGain(): {gain: {value: number}; connect: (node: unknown) => unknown} {
-		return {gain: {value: 1}, connect: (node) => node};
+		const node = {gain: {value: 1}, connect: (target: unknown) => target};
+		this.gains.push(node);
+		return node;
 	}
 	decodeAudioData(_bytes: ArrayBuffer): Promise<unknown> {
 		return this.decode();
@@ -137,6 +148,8 @@ describe('SoundboardPlaybackEngine', () => {
 		mocks.createToast.mockReset();
 		mocks.wrap.mockClear();
 		mocks.clock.offset = 0;
+		mocks.volumes.soundboard = 100;
+		mocks.volumes.output = 100;
 		FakeContext.instances = [];
 		FakeContext.startSuspended = false;
 		body = new FakeBody();
@@ -162,6 +175,17 @@ describe('SoundboardPlaybackEngine', () => {
 		expect(result).toBe('played');
 		expect(ctx().sources).toHaveLength(1);
 		expect(ctx().sources[0]?.started).toBe(true);
+	});
+
+	it.each([
+		[50, 100, 0.5],
+		[200, 200, 3],
+		[0, 100, 0],
+	])('uses soundboard volume %i with output %i as gain %d', async (soundboard, output, expected) => {
+		mocks.volumes.soundboard = soundboard;
+		mocks.volumes.output = output;
+		await SoundboardPlaybackEngine.play({hash: HASH_A, url: URL_A, issuedAt: Date.now()});
+		expect(ctx().gains[0]?.gain.value).toBeCloseTo(expected);
 	});
 
 	it('stops the oldest source when a fifth overlaps', async () => {

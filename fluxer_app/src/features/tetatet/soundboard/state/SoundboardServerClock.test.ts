@@ -5,6 +5,9 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const fetchSoundboardMe = vi.hoisted(() => vi.fn());
 
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardUserState', () => ({
+	default: {applyMe: vi.fn(), setRefetch: vi.fn(), volume: 100},
+}));
 vi.mock('@app/features/tetatet/soundboard/api/SoundboardApi', () => ({fetchSoundboardMe}));
 vi.mock('@app/features/platform/utils/AppLogger', () => ({
 	Logger: class {

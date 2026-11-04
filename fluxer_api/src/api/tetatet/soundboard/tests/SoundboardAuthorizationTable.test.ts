@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {createFriendship, createGroupDmChannel} from '@app/api/channel/tests/ChannelTestUtils';
-import {addMemberRole, getRoles, removeMemberRole} from '@app/api/guild/tests/GuildTestUtils';
+import {
+	acceptInvite,
+	addMemberRole,
+	createChannelInvite,
+	getRoles,
+	removeMemberRole,
+} from '@app/api/guild/tests/GuildTestUtils';
 import {getGuildRepository} from '@app/api/middleware/ServiceSingletons';
 import {createApiTestHarness} from '@app/api/test/ApiTestHarness';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
@@ -187,9 +193,84 @@ describe('community and operation authorization', () => {
 			await harness.shutdown();
 		}
 	});
-	it.todo('(Slice 4) blocked here');
-	it.todo('Favorite owned by another community (Slice 4)');
-	it.todo('(Slice 4) block a sound');
+	it('rejects a blocked community sound', async () => {
+		const {harness, ctx} = await setup();
+		try {
+			const sound = (await (await uploadGuildSound(harness, ctx.owner.token, ctx.guild.id)).json()) as {id: string};
+			const path = `/tetatet/soundboard/guilds/${ctx.guild.id}/blocks/${sound.id}`;
+			expect((await harness.requestJson({path, method: 'PUT', headers: {authorization: ctx.owner.token}})).status).toBe(
+				204,
+			);
+			expect(await (await ctx.play(ctx.sender, 'c0', 'blocked-own-sound-001', sound.id)).json()).toMatchObject({
+				code: 'SOUNDBOARD_SOUND_BLOCKED',
+			});
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it('allows a favorite in a DM and obeys policy and blocks in another community', async () => {
+		const {harness, ctx, playDm} = await setup();
+		try {
+			const other = await setupSoundboardGuild(harness);
+			const invite = await createChannelInvite(harness, other.owner.token, other.guild.system_channel_id!);
+			await acceptInvite(harness, ctx.sender.token, invite.code);
+			const sound = (await (await uploadGuildSound(harness, other.owner.token, other.guild.id)).json()) as {id: string};
+			expect(
+				(
+					await harness.requestJson({
+						path: `/tetatet/soundboard/@me/favorites/${sound.id}`,
+						method: 'PUT',
+						headers: {authorization: ctx.sender.token},
+					})
+				).status,
+			).toBe(200);
+			expect((await playDm('dm', sound.id)).status).toBe(200);
+			expect((await ctx.play(ctx.sender, 'c0', 'favorite-other-00001', sound.id)).status).toBe(200);
+			await getSoundboardPolicyRepository().upsertPolicy(
+				createGuildID(BigInt(ctx.guild.id)),
+				{...SOUNDBOARD_POLICY_DEFAULTS, allow_external: false},
+				null,
+				new Date(),
+			);
+			expect(await (await ctx.play(ctx.sender, 'c0', 'favorite-other-00002', sound.id)).json()).toMatchObject({
+				code: 'SOUNDBOARD_EXTERNAL_DISABLED',
+			});
+			await getSoundboardPolicyRepository().upsertPolicy(
+				createGuildID(BigInt(ctx.guild.id)),
+				SOUNDBOARD_POLICY_DEFAULTS,
+				null,
+				new Date(),
+			);
+			expect(
+				(
+					await harness.requestJson({
+						path: `/tetatet/soundboard/guilds/${ctx.guild.id}/blocks/${sound.id}`,
+						method: 'PUT',
+						headers: {authorization: ctx.owner.token},
+					})
+				).status,
+			).toBe(204);
+			expect(await (await ctx.play(ctx.sender, 'c0', 'favorite-other-00003', sound.id)).json()).toMatchObject({
+				code: 'SOUNDBOARD_SOUND_BLOCKED',
+			});
+		} finally {
+			await harness.shutdown();
+		}
+	});
+	it('requires MANAGE_EXPRESSIONS to block a sound', async () => {
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			await installSoundboardTestServices(harness);
+			const {guild, owner, plain, manager} = await setupSoundboardGuild(harness);
+			const sound = (await (await uploadGuildSound(harness, owner.token, guild.id)).json()) as {id: string};
+			const path = `/tetatet/soundboard/guilds/${guild.id}/blocks/${sound.id}`;
+			const block = (token: string) => harness.requestJson({path, method: 'PUT', headers: {authorization: token}});
+			expect(await (await block(plain.token)).json()).toMatchObject({permission: 'MANAGE_EXPRESSIONS'});
+			expect((await block(manager.token)).status).toBe(204);
+		} finally {
+			await harness.shutdown();
+		}
+	});
 
 	it('rejects personal update and delete by a non-owner', async () => {
 		const {harness, ctx} = await setup();

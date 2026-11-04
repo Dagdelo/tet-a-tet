@@ -2,8 +2,11 @@
 
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-const http = vi.hoisted(() => ({get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn()}));
+const http = vi.hoisted(() => ({get: vi.fn(), post: vi.fn(), put: vi.fn(), patch: vi.fn(), delete: vi.fn()}));
 
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardUserState', () => ({
+	default: {applyMe: vi.fn(), setRefetch: vi.fn(), volume: 100},
+}));
 vi.mock('@app/features/platform/transport/RestTransport', () => ({http}));
 vi.mock('@app/features/app/state/ResettableStates', () => ({ResettableStates: {register: vi.fn()}}));
 vi.mock('@app/features/platform/utils/AppLogger', () => ({
@@ -14,16 +17,23 @@ vi.mock('@app/features/platform/utils/AppLogger', () => ({
 }));
 
 import {
+	addSoundboardFavorite,
+	blockGuildSound,
 	deleteGuildSound,
 	deleteSoundboardSound,
 	fetchGuildPolicy,
+	fetchGuildSoundBlocks,
 	fetchGuildSounds,
 	fetchSoundboardMe,
 	fetchSoundboardPicker,
 	postSoundboardPlay,
+	removeSoundboardFavorite,
+	setSoundboardPins,
 	toSoundboardError,
+	unblockGuildSound,
 	updateGuildPolicy,
 	updateGuildSound,
+	updateSoundboardSettings,
 	updateSoundboardSound,
 	uploadGuildSound,
 	uploadSoundboardSound,
@@ -132,5 +142,53 @@ describe('SoundboardApi', () => {
 		});
 		expect(toSoundboardError({status: 503, body: 'x'})).toEqual({code: null, status: 503});
 		expect(toSoundboardError(null)).toEqual({code: null, status: null});
+	});
+});
+
+describe('SoundboardApi user state and blocks', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		SoundboardServerClock.reset();
+	});
+
+	it('PUT favorite uses the sound path and returns the state', async () => {
+		http.put.mockResolvedValue({body: {revision: 2}});
+		await expect(addSoundboardFavorite('9')).resolves.toEqual({revision: 2});
+		expect(http.put).toHaveBeenCalledWith('/tetatet/soundboard/@me/favorites/9');
+	});
+
+	it('DELETE favorite uses the sound path and returns the state', async () => {
+		http.delete.mockResolvedValue({body: {revision: 3}});
+		await expect(removeSoundboardFavorite('9')).resolves.toEqual({revision: 3});
+		expect(http.delete).toHaveBeenCalledWith('/tetatet/soundboard/@me/favorites/9');
+	});
+
+	it('PUT pins sends the slots', async () => {
+		http.put.mockResolvedValue({body: {revision: 4}});
+		const slots = [{kind: 'favorite', id: '9'}, null] as never;
+		await setSoundboardPins(slots);
+		expect(http.put).toHaveBeenCalledWith('/tetatet/soundboard/@me/pins', {body: {slots}});
+	});
+
+	it('PATCH settings sends the volume', async () => {
+		http.patch.mockResolvedValue({body: {volume: 150}});
+		await expect(updateSoundboardSettings({volume: 150})).resolves.toEqual({volume: 150});
+		expect(http.patch).toHaveBeenCalledWith('/tetatet/soundboard/@me/settings', {body: {volume: 150}});
+	});
+
+	it('GET blocks hands server_time to the clock', async () => {
+		http.get.mockResolvedValue({body: {server_time: Date.now() + 5000, blocked: [], recent_external: []}});
+		await fetchGuildSoundBlocks('5');
+		expect(http.get).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/blocks');
+		expect(SoundboardServerClock.hasSample()).toBe(true);
+	});
+
+	it('PUT and DELETE block use the guild and sound path', async () => {
+		http.put.mockResolvedValue({body: undefined});
+		http.delete.mockResolvedValue({body: undefined});
+		await blockGuildSound('5', '7');
+		await unblockGuildSound('5', '7');
+		expect(http.put).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/blocks/7');
+		expect(http.delete).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/blocks/7');
 	});
 });

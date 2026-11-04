@@ -80,6 +80,8 @@ import {
 } from '@app/api/worker/tasks/ThreadMaintenanceTasks';
 import {backfillThreadSearch, syncThreadSearchDocument} from '@app/api/worker/tasks/ThreadSearchTasks';
 import tetatetBackfillSoundboardPermission from '@app/api/worker/tasks/tetatet/BackfillSoundboardPermission';
+import tetatetPruneSoundboardReferences from '@app/api/worker/tasks/tetatet/PruneSoundboardReferences';
+import tetatetPublishSoundboardUserState from '@app/api/worker/tasks/tetatet/PublishSoundboardUserState';
 import tetatetReconcileSoundboardQuotas from '@app/api/worker/tasks/tetatet/ReconcileSoundboardQuotas';
 import tetatetSweepSoundboardObjects from '@app/api/worker/tasks/tetatet/SweepSoundboardObjects';
 import userProcessPendingDeletion from '@app/api/worker/tasks/UserProcessPendingDeletion';
@@ -165,6 +167,8 @@ export const workerTasks: Record<WorkerTaskName, WorkerTaskHandler> = {
 	syncCrosspostedMessage,
 	flushUserActivityBuffer,
 	tetatetBackfillSoundboardPermission,
+	tetatetPublishSoundboardUserState,
+	tetatetPruneSoundboardReferences,
 	tetatetReconcileSoundboardQuotas,
 	tetatetSweepSoundboardObjects,
 	userProcessPendingDeletion,

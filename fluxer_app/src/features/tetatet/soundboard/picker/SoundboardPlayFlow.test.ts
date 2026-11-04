@@ -68,6 +68,8 @@ vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
 	SOUNDBOARD_TIMED_OUT_DESCRIPTOR: {id: 'timed_out'},
 	SOUNDBOARD_PLAY_FAILED_DESCRIPTOR: {id: 'play_failed'},
 	SOUNDBOARD_RATE_LIMITED_DESCRIPTOR: {id: 'rate_limited'},
+	SOUNDBOARD_EXTERNAL_NOT_ALLOWED_ERROR_DESCRIPTOR: {id: 'external_disabled'},
+	SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR: {id: 'sound_blocked'},
 }));
 vi.mock('@app/features/ui/commands/ToastCommands', () => ({createToast: mocks.createToast}));
 vi.mock('@app/features/voice/engine/MediaEngineFacade', () => ({default: mocks.media}));
@@ -259,6 +261,17 @@ describe('playSoundboardSound', () => {
 			mocks.postSoundboardPlay.mockRejectedValue({code: 'SOUNDBOARD_SOUND_NOT_PLAYABLE', status: 403});
 			expect(await playSoundboardSound(SOUND)).toBe('not_playable');
 			expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: 'play_failed'});
+		});
+
+		it.each([
+			['SOUNDBOARD_EXTERNAL_DISABLED', 'external_disabled'],
+			['SOUNDBOARD_SOUND_BLOCKED', 'sound_blocked'],
+		])('shows the %s toast and returns not_playable', async (code, toast) => {
+			mocks.postSoundboardPlay.mockRejectedValue({code, status: 403});
+			expect(await playSoundboardSound(SOUND)).toBe('not_playable');
+			expect(mocks.createToast).toHaveBeenCalledTimes(1);
+			expect(mocks.createToast).toHaveBeenCalledWith({type: 'error', children: toast});
+			expect(mocks.play).not.toHaveBeenCalled();
 		});
 
 		it('returns failed on a 429', async () => {

@@ -19,6 +19,12 @@ const mocks = vi.hoisted(() => ({
 	prefs: {mutedSounds: new Set<string>()},
 }));
 
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardUserState', () => ({
+	default: {applyMe: vi.fn(), setRefetch: vi.fn(), volume: 100},
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardSessionSync', () => ({
+	startSoundboardSessionSync: vi.fn(),
+}));
 vi.mock('@app/features/platform/utils/AppLogger', () => {
 	const record =
 		(level: string) =>

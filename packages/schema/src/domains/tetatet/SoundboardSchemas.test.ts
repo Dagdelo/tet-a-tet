@@ -9,20 +9,106 @@ import {
 	SoundboardErrorCodes,
 } from './SoundboardConstants';
 import {
+	type SoundboardBlockParams,
+	SoundboardBlocksResponse,
 	SoundboardEvictRequest,
 	SoundboardGuildSoundListResponse,
 	type SoundboardGuildSoundParams,
 	SoundboardGuildSoundUpdateRequest,
+	SoundboardMeResponse,
 	SoundboardPickerResponse,
+	SoundboardPinsUpdateRequest,
 	SoundboardPlayRequest,
 	SoundboardPolicy,
 	SoundboardPolicyUpdateRequest,
+	SoundboardSettingsUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundPlayEvent,
 	SoundboardSoundUpdateRequest,
+	SoundboardUserUpdateEvent,
 } from './SoundboardSchemas';
 
 describe('soundboard contracts', () => {
+	it('validates pin slots and unique sound IDs', () => {
+		const ref = {kind: 'personal', id: '1300000000000000001'};
+		expect(SoundboardPinsUpdateRequest.safeParse({slots: []}).success).toBe(true);
+		expect(SoundboardPinsUpdateRequest.safeParse({slots: [ref, ...Array(9).fill(null)]}).success).toBe(true);
+		for (const slots of [
+			Array(11).fill(null),
+			[ref, ref],
+			[ref, {...ref, kind: 'favorite'}],
+			[{...ref, kind: 'unknown'}],
+			[{...ref, id: 'invalid'}],
+		]) {
+			expect(SoundboardPinsUpdateRequest.safeParse({slots}).success).toBe(false);
+		}
+	});
+
+	it('validates volume bounds and integer values', () => {
+		for (const volume of [0, 100, 200]) {
+			expect(SoundboardSettingsUpdateRequest.safeParse({volume}).success).toBe(true);
+		}
+		for (const volume of [-1, 201, 50.5, '100']) {
+			expect(SoundboardSettingsUpdateRequest.safeParse({volume}).success).toBe(false);
+		}
+	});
+
+	it('parses user updates and optional me response revisions', () => {
+		const favorite = {
+			id: '1300000000000000001',
+			name: 'Hello',
+			emoji: null,
+			owner_kind: 'guild',
+			owner_id: '1300000000000000002',
+			creator_id: '1300000000000000003',
+			hash: 'a'.repeat(64),
+			duration_ms: 1000,
+			size_bytes: 100,
+			is_default: false,
+			created_at: '2026-01-01T00:00:00Z',
+		};
+		const state = {epoch: '', revision: 0, favorites: [favorite], pins: [null], volume: 100};
+		expect(SoundboardUserUpdateEvent.parse(state)).toEqual(state);
+		const {epoch: _, ...withoutEpoch} = state;
+		expect(SoundboardUserUpdateEvent.safeParse(withoutEpoch).success).toBe(false);
+		const me = {server_time: 0, sounds: [], favorites: [favorite], pins: [], volume: 100};
+		expect(SoundboardMeResponse.parse(me)).toEqual(me);
+		expect(SoundboardMeResponse.parse({...me, epoch: 'epoch', revision: 1})).toEqual({
+			...me,
+			epoch: 'epoch',
+			revision: 1,
+		});
+	});
+
+	it('parses blocks and external plays with a missing sender', () => {
+		expectTypeOf<SoundboardBlockParams['sound_id']>().toEqualTypeOf<bigint>();
+		const response = {
+			server_time: 1,
+			blocked: [
+				{
+					sound_id: '1300000000000000001',
+					name: 'Hello',
+					owner_id: '1300000000000000002',
+					blocked_by: '1300000000000000003',
+					blocked_at: '2026-01-01T00:00:00Z',
+				},
+			],
+			recent_external: [
+				{
+					sound_id: '1300000000000000001',
+					name: 'Hello',
+					emoji: null,
+					owner_id: '1300000000000000002',
+					duration_ms: 1000,
+					last_played_at: 1,
+					last_sender: null,
+					blocked: true,
+				},
+			],
+		};
+		expect(SoundboardBlocksResponse.parse(response)).toEqual(response);
+	});
+
 	it('validates policy defaults and integer bounds', () => {
 		expect(SoundboardPolicy.parse(SOUNDBOARD_POLICY_DEFAULTS)).toEqual(SOUNDBOARD_POLICY_DEFAULTS);
 		for (const cooldown_s of [-1, 61, 1.5]) {
@@ -63,6 +149,12 @@ describe('soundboard contracts', () => {
 			UNKNOWN_GUILD: 'SOUNDBOARD_UNKNOWN_GUILD',
 			MAX_DEFAULTS: 'MAX_SOUNDBOARD_DEFAULTS',
 			POLICY_BUSY: 'SOUNDBOARD_POLICY_BUSY',
+			MAX_FAVORITES: 'MAX_SOUNDBOARD_FAVORITES',
+			MAX_BLOCKS: 'MAX_SOUNDBOARD_BLOCKS',
+			EXTERNAL_DISABLED: 'SOUNDBOARD_EXTERNAL_DISABLED',
+			SOUND_BLOCKED: 'SOUNDBOARD_SOUND_BLOCKED',
+			INVALID_PIN: 'SOUNDBOARD_INVALID_PIN',
+			STATE_BUSY: 'SOUNDBOARD_STATE_BUSY',
 		});
 	});
 

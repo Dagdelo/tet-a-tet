@@ -2,19 +2,22 @@
 import {SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import {SoundboardError} from './SoundboardErrors';
 import {quotaLockKey} from './SoundboardKeys';
+import {SoundboardReferenceRepository} from './SoundboardReferenceRepository';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 
 export const personalQuotaScope = (id: bigint | string) => `user:${id}`;
 export const guildQuotaScope = (id: bigint | string) => `guild:${id}`;
 export const defaultsQuotaScope = (id: bigint | string) => `def:${id}`;
-export function parseQuotaScope(scope: string): {kind: 'user' | 'guild' | 'def'; id: bigint} | null {
-	const match = /^(user|guild|def):(\d+)$/.exec(scope);
-	return match ? {kind: match[1] as 'user' | 'guild' | 'def', id: BigInt(match[2])} : null;
+export const favoritesQuotaScope = (id: bigint | string) => `fav:${id}`;
+export function parseQuotaScope(scope: string): {kind: 'user' | 'guild' | 'def' | 'fav'; id: bigint} | null {
+	const match = /^(user|guild|def|fav):(\d+)$/.exec(scope);
+	return match ? {kind: match[1] as 'user' | 'guild' | 'def' | 'fav', id: BigInt(match[2])} : null;
 }
 export async function countLiveForQuotaScope(scope: string): Promise<number | null> {
 	const parsed = parseQuotaScope(scope);
 	if (!parsed) return null;
+	if (parsed.kind === 'fav') return new SoundboardReferenceRepository().countFavorites(parsed.id);
 	const rows = await new SoundboardRepository().listByOwner(parsed.kind === 'user' ? 'user' : 'guild', parsed.id);
 	return rows.filter((row) => row.state === 'live' && (parsed.kind !== 'def' || row.is_default)).length;
 }

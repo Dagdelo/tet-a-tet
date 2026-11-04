@@ -129,3 +129,73 @@ export const TetatetSoundboardPolicy = defineTable<TetatetSoundboardPolicyRow, '
 	columns: POLICY_COLUMNS,
 	primaryKey: ['guild_id'],
 });
+
+export interface TetatetSoundFavoriteRow {
+	user_id: bigint;
+	sound_id: bigint;
+	guild_id: bigint;
+	created_at: Date;
+}
+export interface TetatetSoundFavoriteBySoundRow {
+	sound_id: bigint;
+	user_id: bigint;
+	created_at: Date;
+}
+export interface TetatetSoundboardUserRow {
+	user_id: bigint;
+	pins: string | null;
+	volume: number | null;
+	updated_at: Date;
+}
+export interface TetatetSoundBlockRow {
+	guild_id: bigint;
+	sound_id: bigint;
+	owner_id: bigint;
+	name: string;
+	blocked_by: bigint;
+	created_at: Date;
+}
+const FAVORITE_COLUMNS = ['user_id', 'sound_id', 'guild_id', 'created_at'] as const satisfies ReadonlyArray<
+	keyof TetatetSoundFavoriteRow
+>;
+const FAVORITE_BY_SOUND_COLUMNS = ['sound_id', 'user_id', 'created_at'] as const satisfies ReadonlyArray<
+	keyof TetatetSoundFavoriteBySoundRow
+>;
+const USER_COLUMNS = ['user_id', 'pins', 'volume', 'updated_at'] as const satisfies ReadonlyArray<
+	keyof TetatetSoundboardUserRow
+>;
+const BLOCK_COLUMNS = [
+	'guild_id',
+	'sound_id',
+	'owner_id',
+	'name',
+	'blocked_by',
+	'created_at',
+] as const satisfies ReadonlyArray<keyof TetatetSoundBlockRow>;
+export const TetatetSoundFavorite = defineTable<TetatetSoundFavoriteRow, 'user_id' | 'sound_id', 'user_id'>({
+	name: 'tetatet_sound_favorite',
+	columns: FAVORITE_COLUMNS,
+	primaryKey: ['user_id', 'sound_id'],
+	partitionKey: ['user_id'],
+});
+export const TetatetSoundFavoriteBySound = defineTable<
+	TetatetSoundFavoriteBySoundRow,
+	'sound_id' | 'user_id',
+	'sound_id'
+>({
+	name: 'tetatet_sound_favorite_by_sound',
+	columns: FAVORITE_BY_SOUND_COLUMNS,
+	primaryKey: ['sound_id', 'user_id'],
+	partitionKey: ['sound_id'],
+});
+export const TetatetSoundboardUser = defineTable<TetatetSoundboardUserRow, 'user_id'>({
+	name: 'tetatet_soundboard_user',
+	columns: USER_COLUMNS,
+	primaryKey: ['user_id'],
+});
+export const TetatetSoundBlock = defineTable<TetatetSoundBlockRow, 'guild_id' | 'sound_id', 'guild_id'>({
+	name: 'tetatet_sound_block',
+	columns: BLOCK_COLUMNS,
+	primaryKey: ['guild_id', 'sound_id'],
+	partitionKey: ['guild_id'],
+});

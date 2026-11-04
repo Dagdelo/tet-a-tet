@@ -25,14 +25,15 @@ import {
 import {SoundboardError} from './SoundboardErrors';
 import {SoundboardEnabled} from './SoundboardFlag';
 import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
-import {getSoundboardGuildSoundService} from './SoundboardGuildSoundService';
 import {checkSoundboardIpLimit, soundboardIpKey} from './SoundboardIpLimits';
+import {buildDmPicker, buildGuildPicker} from './SoundboardPickerService';
 import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {toSoundEntry} from './SoundboardSerializers';
 import {getSoundboardDeps} from './SoundboardServices';
 import {deleteSound, listPersonal, update, upload} from './SoundboardSoundService';
 import type {TetatetSoundRow} from './SoundboardTables';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
+import {loadUserState, toUserState} from './SoundboardUserStateService';
 
 const entry = (row: TetatetSoundRow, userId: bigint) =>
 	toSoundEntry(
@@ -74,9 +75,7 @@ export function SoundboardLibraryController(app: HonoApp): void {
 				{
 					server_time: getSoundboardDeps().now(),
 					sounds: sounds.map((row) => entry(row, user.id)),
-					favorites: [],
-					pins: [],
-					volume: 100,
+					...toUserState(await loadUserState(user.id), {mintForUserId: user.id}),
 				},
 				200,
 			);
@@ -162,30 +161,16 @@ export function SoundboardLibraryController(app: HonoApp): void {
 				createChannelID(ctx.req.valid('param').channel_id),
 			);
 			if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
-			let personalAllowed: boolean | undefined;
-			let defaults: Array<TetatetSoundRow> = [];
+			const nowMs = getSoundboardDeps().now();
 			if (channel.guildId !== null) {
-				await resolveGuildSoundboardAccess({userId: user.id, channel, now: getSoundboardDeps().now(), picker: true});
-				personalAllowed = (await getSoundboardPolicyRepository().getPolicy(channel.guildId)).allow_personal;
-				defaults = await getSoundboardGuildSoundService().listLiveDefaults(channel.guildId);
-			} else {
-				if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
-					throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
-				if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+				await resolveGuildSoundboardAccess({userId: user.id, channel, now: nowMs, picker: true});
+				const policy = await getSoundboardPolicyRepository().getPolicy(channel.guildId);
+				return ctx.json(await buildGuildPicker({user, guildId: channel.guildId, policy, nowMs}), 200);
 			}
-			const sounds = personalAllowed === false ? [] : await listPersonal(user.id);
-			return ctx.json(
-				{
-					server_time: getSoundboardDeps().now(),
-					pinned: [],
-					trending: [],
-					defaults: defaults.map((row) => entry(row, user.id)),
-					favorites: [],
-					personal: sounds.map((row) => entry(row, user.id)),
-					...(personalAllowed === undefined ? {} : {personal_allowed: personalAllowed}),
-				},
-				200,
-			);
+			if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
+				throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);
+			if (!channel.recipientIds.has(user.id)) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
+			return ctx.json(await buildDmPicker({user, nowMs}), 200);
 		},
 	);
 }

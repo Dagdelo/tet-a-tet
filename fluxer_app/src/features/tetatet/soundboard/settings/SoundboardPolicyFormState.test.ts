@@ -8,7 +8,12 @@ import {
 } from '@app/features/tetatet/soundboard/settings/SoundboardPolicyFormState';
 import {describe, expect, it} from 'vitest';
 
-const saved: SoundboardPolicyDraft = {cooldown_s: 3, channel_limit_per_min: 10, allow_personal: true};
+const saved: SoundboardPolicyDraft = {
+	cooldown_s: 3,
+	channel_limit_per_min: 10,
+	allow_personal: true,
+	allow_external: true,
+};
 
 describe('validatePolicyDraft', () => {
 	it('accepts the cooldown bounds 0 and 60', () => {
@@ -47,6 +52,7 @@ describe('isPolicyDirty', () => {
 		expect(isPolicyDirty(saved, {...saved, cooldown_s: 4})).toBe(true);
 		expect(isPolicyDirty(saved, {...saved, channel_limit_per_min: 11})).toBe(true);
 		expect(isPolicyDirty(saved, {...saved, allow_personal: false})).toBe(true);
+		expect(isPolicyDirty(saved, {...saved, allow_external: false})).toBe(true);
 	});
 });
 
@@ -54,10 +60,18 @@ describe('toPolicyUpdate', () => {
 	it('holds only the changed keys', () => {
 		expect(toPolicyUpdate(saved, {...saved, cooldown_s: 5})).toEqual({cooldown_s: 5});
 		expect(toPolicyUpdate(saved, {...saved, allow_personal: false})).toEqual({allow_personal: false});
-		expect(toPolicyUpdate(saved, {cooldown_s: 0, channel_limit_per_min: 12, allow_personal: true})).toEqual({
+		expect(
+			toPolicyUpdate(saved, {cooldown_s: 0, channel_limit_per_min: 12, allow_personal: true, allow_external: true}),
+		).toEqual({
 			cooldown_s: 0,
 			channel_limit_per_min: 12,
 		});
+	});
+
+	it('sends allow_external alone when only that switch changed', () => {
+		const draft = {...saved, allow_external: false};
+		expect(isPolicyDirty(saved, draft)).toBe(true);
+		expect(toPolicyUpdate(saved, draft)).toEqual({allow_external: false});
 	});
 
 	it('is empty when nothing changed', () => {

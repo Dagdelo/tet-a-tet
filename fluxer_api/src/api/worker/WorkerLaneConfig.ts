@@ -117,6 +117,8 @@ const LANE_CONFIG = {
 			'tetatetReconcileSoundboardQuotas',
 			'tetatetSweepSoundboardObjects',
 			'tetatetBackfillSoundboardPermission',
+			'tetatetPublishSoundboardUserState',
+			'tetatetPruneSoundboardReferences',
 		] as const,
 		retiredTasks: [],
 		concurrency: 12,

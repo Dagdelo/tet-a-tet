@@ -19,6 +19,27 @@ describe('sound playability', () => {
 		[guild, {...base, allowPersonal: false}, 'ok'],
 		[guild, {...base, guildId: null}, 'not_playable'],
 		[guild, {...base, guildId: '3'}, 'not_playable'],
+		[guild, {...base, guildId: null, isFavorite: true, senderMemberOfOwner: true}, 'ok'],
+		[guild, {...base, guildId: '3', isFavorite: true, senderMemberOfOwner: true}, 'ok'],
+		[
+			guild,
+			{...base, guildId: '3', isFavorite: true, senderMemberOfOwner: true, allowExternal: false},
+			'external_disabled',
+		],
+		[guild, {...base, guildId: '3', isFavorite: true, senderMemberOfOwner: true, blockedHere: true}, 'blocked'],
+		[
+			guild,
+			{...base, guildId: '3', isFavorite: true, senderMemberOfOwner: true, blockedHere: true, allowExternal: false},
+			'external_disabled',
+		],
+		[
+			guild,
+			{...base, guildId: '3', blockedHere: true, allowExternal: false, senderMemberOfOwner: true},
+			'not_playable',
+		],
+		[guild, {...base, guildId: '3', isFavorite: true}, 'not_playable'],
+		[guild, {...base, blockedHere: true}, 'blocked'],
+		[personal, {...base, blockedHere: true}, 'ok'],
 	] as const)('evaluates %s with %s as %s', (sound, input, expected) => {
 		expect(evaluateSoundPlayability({...input, sound})).toBe(expected);
 	});

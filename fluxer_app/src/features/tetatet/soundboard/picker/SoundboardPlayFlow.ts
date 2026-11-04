@@ -5,12 +5,14 @@ import {postSoundboardPlay, toSoundboardError} from '@app/features/tetatet/sound
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
 import {
 	SOUNDBOARD_DEAFENED_DESCRIPTOR,
+	SOUNDBOARD_EXTERNAL_NOT_ALLOWED_ERROR_DESCRIPTOR,
 	SOUNDBOARD_JOIN_CALL_DESCRIPTOR,
 	SOUNDBOARD_MISSING_PERMISSION_DESCRIPTOR,
 	SOUNDBOARD_MUTED_DESCRIPTOR,
 	SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR,
 	SOUNDBOARD_PLAY_FAILED_DESCRIPTOR,
 	SOUNDBOARD_RATE_LIMITED_DESCRIPTOR,
+	SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR,
 	SOUNDBOARD_TIMED_OUT_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
 import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
@@ -87,8 +89,16 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 		else if (code === SoundboardErrorCodes.PERSONAL_DISABLED) {
 			if (isCurrent()) SoundboardPickerState.disablePersonal();
 			showError(SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR);
+		} else if (code === SoundboardErrorCodes.EXTERNAL_DISABLED) {
+			showError(SOUNDBOARD_EXTERNAL_NOT_ALLOWED_ERROR_DESCRIPTOR);
+		} else if (code === SoundboardErrorCodes.SOUND_BLOCKED) {
+			showError(SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR);
 		} else if (status === 429 || code === 'RATE_LIMITED') showError(SOUNDBOARD_RATE_LIMITED_DESCRIPTOR);
 		else showError(SOUNDBOARD_PLAY_FAILED_DESCRIPTOR);
-		return code === SoundboardErrorCodes.SOUND_NOT_PLAYABLE ? 'not_playable' : 'failed';
+		const notPlayable =
+			code === SoundboardErrorCodes.SOUND_NOT_PLAYABLE ||
+			code === SoundboardErrorCodes.EXTERNAL_DISABLED ||
+			code === SoundboardErrorCodes.SOUND_BLOCKED;
+		return notPlayable ? 'not_playable' : 'failed';
 	}
 }

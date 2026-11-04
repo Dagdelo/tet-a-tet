@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+import {UserPartialResponse} from '@fluxer/schema/src/domains/user/UserResponseSchemas';
 import {createBase64StringType} from '@fluxer/schema/src/primitives/FileValidators';
 import {createStringType, SnowflakeStringType, SnowflakeType} from '@fluxer/schema/src/primitives/SchemaPrimitives';
 import {z} from 'zod';
@@ -10,9 +11,12 @@ import {
 	SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE,
 	SOUNDBOARD_MAX_COOLDOWN_SECONDS,
 	SOUNDBOARD_MAX_DURATION_MS,
+	SOUNDBOARD_MAX_PINS,
+	SOUNDBOARD_MAX_VOLUME,
 	SOUNDBOARD_MIN_CHANNEL_PLAYS_PER_MINUTE,
 	SOUNDBOARD_MIN_COOLDOWN_SECONDS,
 	SOUNDBOARD_MIN_DURATION_MS,
+	SOUNDBOARD_MIN_VOLUME,
 	SOUNDBOARD_NAME_MAX_LENGTH,
 	SOUNDBOARD_PLAY_ID_PATTERN,
 } from './SoundboardConstants';
@@ -41,6 +45,8 @@ export const SoundboardSoundRef = z.object({
 	id: SnowflakeStringType,
 });
 export const SoundboardMeResponse = z.object({
+	epoch: z.string().max(64).optional(),
+	revision: z.number().int().nonnegative().optional(),
 	server_time: UnixMs,
 	sounds: z.array(SoundboardSoundEntry), // caller's live personal sounds, each with url
 	favorites: z.array(SoundboardSoundEntry), // [] in Slice 1
@@ -135,6 +141,58 @@ export const SoundboardPolicyUpdateRequest = SoundboardPolicy.partial().refine(
 	{message: 'Nothing to update'},
 );
 
+export const SoundboardPinsUpdateRequest = z
+	.object({slots: z.array(SoundboardSoundRef.nullable()).max(SOUNDBOARD_MAX_PINS)})
+	.refine(
+		(v) => {
+			const ids = v.slots.filter((slot) => slot !== null).map((slot) => slot.id);
+			return new Set(ids).size === ids.length;
+		},
+		{message: 'A sound can be pinned once'},
+	);
+export const SoundboardSettingsUpdateRequest = z.object({
+	volume: z.number().int().min(SOUNDBOARD_MIN_VOLUME).max(SOUNDBOARD_MAX_VOLUME),
+});
+export const SoundboardUserState = z.object({
+	epoch: z.string().max(64),
+	revision: z.number().int().nonnegative(),
+	favorites: z.array(SoundboardSoundEntry),
+	pins: z.array(SoundboardSoundRef.nullable()).max(SOUNDBOARD_MAX_PINS),
+	volume: z.number().int().min(SOUNDBOARD_MIN_VOLUME).max(SOUNDBOARD_MAX_VOLUME),
+});
+export const SoundboardUserUpdateEvent = SoundboardUserState;
+export const SoundboardBlockParams = z.object({guild_id: SnowflakeType, sound_id: SnowflakeType});
+export const SoundboardBlockEntry = z.object({
+	sound_id: SnowflakeStringType,
+	name: z.string(),
+	owner_id: SnowflakeStringType,
+	blocked_by: SnowflakeStringType,
+	blocked_at: z.iso.datetime(),
+});
+export const SoundboardExternalPlayEntry = z.object({
+	sound_id: SnowflakeStringType,
+	name: z.string(),
+	emoji: z.string().nullable(),
+	owner_id: SnowflakeStringType,
+	duration_ms: z.number().int(),
+	last_played_at: UnixMs,
+	last_sender: UserPartialResponse.nullable(),
+	blocked: z.boolean(),
+});
+export const SoundboardBlocksResponse = z.object({
+	server_time: UnixMs,
+	blocked: z.array(SoundboardBlockEntry),
+	recent_external: z.array(SoundboardExternalPlayEntry),
+});
+
+export type SoundboardPinsUpdateRequest = z.infer<typeof SoundboardPinsUpdateRequest>;
+export type SoundboardSettingsUpdateRequest = z.infer<typeof SoundboardSettingsUpdateRequest>;
+export type SoundboardUserState = z.infer<typeof SoundboardUserState>;
+export type SoundboardUserUpdateEvent = z.infer<typeof SoundboardUserUpdateEvent>;
+export type SoundboardBlockParams = z.infer<typeof SoundboardBlockParams>;
+export type SoundboardBlockEntry = z.infer<typeof SoundboardBlockEntry>;
+export type SoundboardExternalPlayEntry = z.infer<typeof SoundboardExternalPlayEntry>;
+export type SoundboardBlocksResponse = z.infer<typeof SoundboardBlocksResponse>;
 export type SoundboardGuildSoundParams = z.infer<typeof SoundboardGuildSoundParams>;
 export type SoundboardGuildSoundUpdateRequest = z.infer<typeof SoundboardGuildSoundUpdateRequest>;
 export type SoundboardGuildSoundListResponse = z.infer<typeof SoundboardGuildSoundListResponse>;

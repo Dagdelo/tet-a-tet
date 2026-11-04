@@ -20,6 +20,7 @@ describe('getSoundboardSettingsAccess', () => {
 				canUpload: canCreate,
 				canToggleDefaults: canManage,
 				showPolicy: canManageGuild,
+				canBlock: canManage,
 			});
 		});
 	}
@@ -30,6 +31,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canUpload: false,
 			canToggleDefaults: true,
 			showPolicy: false,
+			canBlock: true,
 		});
 	});
 
@@ -39,6 +41,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canUpload: false,
 			canToggleDefaults: false,
 			showPolicy: true,
+			canBlock: false,
 		});
 	});
 
@@ -48,6 +51,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canUpload: true,
 			canToggleDefaults: false,
 			showPolicy: false,
+			canBlock: false,
 		});
 	});
 });

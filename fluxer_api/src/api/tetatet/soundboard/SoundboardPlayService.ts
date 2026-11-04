@@ -22,11 +22,34 @@ import {assertSoundboardEnabled} from './SoundboardFlag';
 import {resolveGuildSoundboardAccess} from './SoundboardGuildAccess';
 import {checkSoundboardIpLimit} from './SoundboardIpLimits';
 import {evaluateSoundPlayability} from './SoundboardPlayability';
+import {loadPlayabilityInputs} from './SoundboardPlayabilityInputs';
 import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
+import type {TetatetSoundRow} from './SoundboardTables';
+import {trendingScopeForPlay} from './SoundboardTrending';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
 
+async function recordPlayStats({
+	sound,
+	senderId,
+	guildId,
+	issuedAt,
+}: {
+	sound: TetatetSoundRow;
+	senderId: string;
+	guildId: string | null;
+	issuedAt: number;
+}): Promise<void> {
+	try {
+		const scope = trendingScopeForPlay({sound, senderId, guildId});
+		if (scope) await getSoundboardDeps().kv.recordTrendingPlay(scope, String(sound.sound_id), issuedAt);
+		else if (guildId !== null && sound.owner_kind === 'guild' && String(sound.owner_id) !== guildId)
+			await getSoundboardDeps().kv.recordExternalPlay(guildId, String(sound.sound_id), senderId, issuedAt);
+	} catch (error) {
+		Logger.error({error, sound_id: String(sound.sound_id)}, 'soundboard play stats failed');
+	}
+}
 function rateLimited(ms: number, limit: number, now: number): never {
 	throw new RateLimitError({
 		retryAfter: Math.ceil(ms / 1000),
@@ -104,10 +127,13 @@ export async function play({
 			senderId,
 			guildId: channel.guildId === null ? null : String(channel.guildId),
 			allowPersonal: policy?.allow_personal ?? true,
+			...(await loadPlayabilityInputs({sound, senderId: user.id, guildId: channel.guildId, policy})),
 		});
 		if (playability === 'not_playable' || !sound)
 			throw new SoundboardError(SoundboardErrorCodes.SOUND_NOT_PLAYABLE, 403);
 		if (playability === 'personal_disabled') throw new SoundboardError(SoundboardErrorCodes.PERSONAL_DISABLED, 403);
+		if (playability === 'external_disabled') throw new SoundboardError(SoundboardErrorCodes.EXTERNAL_DISABLED, 403);
+		if (playability === 'blocked') throw new SoundboardError(SoundboardErrorCodes.SOUND_BLOCKED, 403);
 		const windowAt = now();
 		memberTouched = true;
 		const member = await kv
@@ -159,7 +185,9 @@ export async function play({
 		accepted = true;
 		const acceptedMs = now() - started,
 			dispatchStart = now();
-		const result = await fanOut(
+		const guildId = channel.guildId === null ? null : String(channel.guildId);
+		const scope = trendingScopeForPlay({sound, senderId, guildId});
+		const dispatch = fanOut(
 			roster.recipients,
 			32,
 			250,
@@ -189,9 +217,11 @@ export async function play({
 			},
 			now,
 		);
+		const [result] = await Promise.all([dispatch, recordPlayStats({sound, senderId, guildId, issuedAt: issued})]);
 		Logger.info(
 			{
 				play_id: playId,
+				trending_scope: scope,
 				channel_id: channelKey,
 				guild_id: channel.guildId === null ? null : String(channel.guildId),
 				roster_entries: voiceStates.length,

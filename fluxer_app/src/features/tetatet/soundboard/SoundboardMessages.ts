@@ -415,3 +415,145 @@ export const SOUNDBOARD_AUDIT_EXTERNAL_OFF_ROW = msg({
 	comment:
 		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer play sounds that other communities shared with them.',
 });
+export const SOUNDBOARD_PINNED_DESCRIPTOR = msg({
+	message: 'Pinned',
+	comment:
+		'Soundboard picker section heading for the sounds the user pinned to the top. Pinned means kept in a fixed slot, not stuck with a pin.',
+});
+export const SOUNDBOARD_TRENDING_DESCRIPTOR = msg({
+	message: 'Trending',
+	comment: 'Soundboard picker section heading for the sounds played most in this community over the last week.',
+});
+export const SOUNDBOARD_FAVORITES_DESCRIPTOR = msg({
+	message: 'Favorites',
+	comment: 'Soundboard picker section heading for the sounds from communities that the user marked as favorites.',
+});
+export const SOUNDBOARD_ADD_TO_FAVORITES_DESCRIPTOR = msg({
+	message: 'Add to favorites',
+	comment: "Soundboard sound menu item that adds a sound to the user's favorites.",
+});
+export const SOUNDBOARD_REMOVE_FROM_FAVORITES_DESCRIPTOR = msg({
+	message: 'Remove from favorites',
+	comment: "Soundboard sound menu item that removes a sound from the user's favorites.",
+});
+export const SOUNDBOARD_PIN_DESCRIPTOR = msg({
+	message: 'Pin',
+	comment:
+		'Soundboard sound menu item that pins a sound to a fixed slot at the top of the picker. It is an action verb.',
+});
+export const SOUNDBOARD_UNPIN_DESCRIPTOR = msg({
+	message: 'Unpin',
+	comment: 'Soundboard sound menu item that releases a pinned sound from its slot. It is an action verb.',
+});
+export const SOUNDBOARD_MOVE_LEFT_DESCRIPTOR = msg({
+	message: 'Move left',
+	comment: 'Soundboard menu item that moves a pinned sound one slot to the left.',
+});
+export const SOUNDBOARD_MOVE_RIGHT_DESCRIPTOR = msg({
+	message: 'Move right',
+	comment: 'Soundboard menu item that moves a pinned sound one slot to the right.',
+});
+export const SOUNDBOARD_MUTE_SOUND_FOR_ME_DESCRIPTOR = msg({
+	message: 'Mute this sound for me',
+	comment: 'Soundboard sound menu item. The listener stops hearing this one sound, and nobody else is affected.',
+});
+export const SOUNDBOARD_UNMUTE_SOUND_DESCRIPTOR = msg({
+	message: 'Unmute this sound',
+	comment: 'Soundboard sound menu item that lets the listener hear a previously muted sound again.',
+});
+export const SOUNDBOARD_USER_VOLUME_DESCRIPTOR = msg({
+	message: 'Soundboard volume',
+	comment:
+		'Label of the slider in the soundboard picker that sets how loud played sounds are for the user. It ranges from 0 to 200 percent.',
+});
+export const SOUNDBOARD_FAVORITES_FULL_ERROR_DESCRIPTOR = msg({
+	message: 'You have 100 favorites. Remove one to add another.',
+	comment:
+		'Error shown in the soundboard picker when the user tries to favorite a sound while at the limit of 100 favorites.',
+});
+export const SOUNDBOARD_PINS_FULL_ERROR_DESCRIPTOR = msg({
+	message: 'All 10 pins are in use. Unpin a sound first.',
+	comment:
+		'Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pinned means kept in a fixed slot.',
+});
+export const SOUNDBOARD_PIN_NOT_ALLOWED_ERROR_DESCRIPTOR = msg({
+	message: "This sound can't be pinned here.",
+	comment:
+		'Error shown in the soundboard picker when a sound cannot be pinned, for example because it cannot be played in this place. Pinned means kept in a fixed slot.',
+});
+export const SOUNDBOARD_USER_SETTINGS_SAVE_ERROR_DESCRIPTOR = msg({
+	message: 'Your soundboard settings could not be saved.',
+	comment: 'Error shown in the soundboard picker when saving favorites, pins or volume fails.',
+});
+export const SOUNDBOARD_EXTERNAL_NOT_ALLOWED_ERROR_DESCRIPTOR = msg({
+	message: "This community doesn't allow sounds from other communities.",
+	comment:
+		'Error shown when the user plays a sound from another community in a voice channel of a community that turned that off.',
+});
+export const SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR = msg({
+	message: 'This sound is blocked in this community.',
+	comment: 'Error shown when the user plays a sound that moderators of this community blocked.',
+});
+export const SOUNDBOARD_ALLOW_EXTERNAL_LABEL_DESCRIPTOR = msg({
+	message: 'Allow sounds from other communities',
+	comment:
+		'Label of the toggle in the community soundboard settings that lets members play their favorite sounds from other communities.',
+});
+export const SOUNDBOARD_ALLOW_EXTERNAL_DESCRIPTION_DESCRIPTOR = msg({
+	message: "Members can play their favorites from other communities they belong to in this community's voice channels.",
+	comment:
+		'Description under the toggle that allows sounds from other communities, in the community soundboard settings.',
+});
+export const SOUNDBOARD_BLOCKS_TITLE_DESCRIPTOR = msg({
+	message: 'Blocked sounds',
+	comment: 'Heading of the community soundboard settings section that lists sounds blocked in this community.',
+});
+export const SOUNDBOARD_BLOCKS_DESCRIPTION_DESCRIPTOR = msg({
+	message: "A blocked sound doesn't play in this community. The sound itself isn't changed.",
+	comment: 'Description under the blocked sounds heading in the community soundboard settings.',
+});
+export const SOUNDBOARD_BLOCKS_EMPTY_DESCRIPTOR = msg({
+	message: 'No blocked sounds.',
+	comment: 'Empty state of the blocked sounds list in the community soundboard settings.',
+});
+export const SOUNDBOARD_BLOCK_ACTION_DESCRIPTOR = msg({
+	message: 'Block in this community',
+	comment: 'Button in the community soundboard settings that blocks a sound so it no longer plays in this community.',
+});
+export const SOUNDBOARD_UNBLOCK_ACTION_DESCRIPTOR = msg({
+	message: 'Unblock',
+	comment: 'Button in the community soundboard settings that removes a block on a sound.',
+});
+export const SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR = msg({
+	message: 'Blocked',
+	comment:
+		'Small badge on a sound in the community soundboard settings that shows the sound is blocked in this community.',
+});
+export const SOUNDBOARD_FROM_ANOTHER_COMMUNITY_BADGE_DESCRIPTOR = msg({
+	message: 'From another community',
+	comment:
+		'Small badge on a sound in the community soundboard settings that shows the sound belongs to a different community.',
+});
+export const SOUNDBOARD_RECENT_EXTERNAL_TITLE_DESCRIPTOR = msg({
+	message: 'Recently played from other communities',
+	comment:
+		'Heading of the list in the community soundboard settings of sounds from other communities that were played here recently.',
+});
+export const SOUNDBOARD_RECENT_EXTERNAL_EMPTY_DESCRIPTOR = msg({
+	message: 'Nothing from other communities has been played here in the last 8 days.',
+	comment:
+		'Empty state of the recently played sounds from other communities list in the community soundboard settings.',
+});
+export const SOUNDBOARD_LAST_PLAYED_BY_DESCRIPTOR = msg({
+	message: 'Last played by {name}',
+	comment:
+		'Line under a sound in the recently played list of the community soundboard settings. {name} is the member who played it last.',
+});
+export const SOUNDBOARD_BLOCKS_FULL_ERROR_DESCRIPTOR = msg({
+	message: 'This community has blocked 1,000 sounds. Unblock one first.',
+	comment: 'Error shown in the community soundboard settings when the limit of 1,000 blocked sounds is reached.',
+});
+export const SOUNDBOARD_BLOCKS_LOAD_ERROR_DESCRIPTOR = msg({
+	message: 'The blocked sounds could not be loaded.',
+	comment: 'Error shown in the community soundboard settings when the list of blocked sounds fails to load.',
+});

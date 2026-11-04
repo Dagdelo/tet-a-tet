@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import {SOUNDBOARD_TRENDING_WINDOW_BUCKETS} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 
 export const soundboardObjectKey = (hash: string) => `soundboard/objects/${hash}.wav`;
 export const soundboardTombstoneKey = (soundId: string) => `soundboard/tombstones/${soundId}`;
@@ -25,3 +26,17 @@ export const ipMutateKey = (ip: string) => `sb:ip:mutate:${ip}`;
 export const ipMintKey = (ip: string) => `sb:ip:mint:${ip}`;
 export const soundboardCooldownKey = (channelId: string, userId: string) => `{sb:c:${channelId}}:cd:${userId}`;
 export const soundboardPolicyLockKey = (guildId: string) => `sb:policy:${guildId}`;
+export const favoriteLockKey = (userId: string, soundId: string) => `sb:fav:${userId}:${soundId}`;
+export const pinLockKey = (userId: string) => `sb:pin:${userId}`;
+export const blockLockKey = (guildId: string) => `sb:block:${guildId}`;
+export const userRevisionKey = (userId: string) => `sb:urev:${userId}`;
+export const trendingBucketKey = (scope: string, hour: number) => `{sb:t:${scope}}:${hour}`;
+export const trendingLastKey = (scope: string) => `{sb:t:${scope}}:last`;
+export const trendingAggregateKey = (scope: string, hour: number) => `{sb:t:${scope}}:agg:${hour}`;
+export const trendingWindowKeys = (scope: string, hour: number) => [
+	trendingAggregateKey(scope, hour),
+	trendingLastKey(scope),
+	...Array.from({length: SOUNDBOARD_TRENDING_WINDOW_BUCKETS}, (_, i) => trendingBucketKey(scope, hour - i)),
+];
+export const externalRecentKey = (guildId: string) => `{sb:x:${guildId}}:recent`;
+export const externalByKey = (guildId: string) => `{sb:x:${guildId}}:by`;

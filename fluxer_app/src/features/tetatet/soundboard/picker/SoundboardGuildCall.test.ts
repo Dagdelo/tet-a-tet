@@ -14,6 +14,9 @@ const mocks = vi.hoisted(() => ({
 	},
 }));
 
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardSessionSync', () => ({
+	startSoundboardSessionSync: vi.fn(),
+}));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardFlag', () => ({isSoundboardEnabled: () => mocks.flag.on}));
 vi.mock('@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine', () => ({
 	default: {ensureContext: mocks.ensureContext},

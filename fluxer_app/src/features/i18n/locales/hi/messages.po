@@ -2854,6 +2854,11 @@ msgstr "60 सेकंड"
 msgid "7 days"
 msgstr "7 दिन"
 
+#. Description under the blocked sounds heading in the community soundboard settings.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "A blocked sound doesn't play in this community. The sound itself isn't changed."
+msgstr "A blocked sound doesn't play in this community. The sound itself isn't changed."
+
 #. Hint shown beside in:. Sentence case, no trailing punctuation.
 #: src/features/search/utils/SearchUtils.ts
 msgid "a channel"
@@ -3959,7 +3964,9 @@ msgid "Add to dictionary"
 msgstr "शब्दकोश में जोड़ें"
 
 #. Action label that pins the current channel, DM, or attachment to the favorites list.
+#. Soundboard sound menu item that adds a sound to the user's favorites.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Add to favorites"
 msgstr "पसंदीदा में जोड़ें"
 
@@ -4267,6 +4274,11 @@ msgstr "आपकी सदस्यता के साथ सभी <0/> श�
 msgid "All <0/>, forever. No billing, no renewals."
 msgstr "सभी <0/>, हमेशा के लिए। कोई बिलिंग नहीं, कोई नवीनीकरण नहीं।"
 
+#. Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pinned means kept in a fixed slot.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "All 10 pins are in use. Unpin a sound first."
+msgstr "All 10 pins are in use. Unpin a sound first."
+
 #. Default option in the activity log "Filter by action" dropdown. Means no action-type filter is applied. Short standalone label.
 #: src/features/guild/components/modals/guild_tabs/GuildAuditLogTab.tsx
 msgid "All actions"
@@ -4508,6 +4520,11 @@ msgstr "रोल के मेंशन की अनुमति दें"
 #: src/features/user/components/settings_utils/search_index/AccessibilityIndex.ts
 msgid "Allow selecting text in the app"
 msgstr "ऐप में टेक्स्ट चुनने की अनुमति दें"
+
+#. Label of the toggle in the community soundboard settings that lets members play their favorite sounds from other communities.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Allow sounds from other communities"
+msgstr "Allow sounds from other communities"
 
 #. Settings search entry label. Names the switch in Settings > Themes on the desktop app.
 #. Switch label in Settings > Themes on the desktop app.
@@ -6526,6 +6543,11 @@ msgstr "क्या आप कम्युनिटी सदस्यों �
 msgid "Block for all communities"
 msgstr "सभी कम्युनिटी के लिए ब्लॉक करें"
 
+#. Button in the community soundboard settings that blocks a sound so it no longer plays in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Block in this community"
+msgstr "Block in this community"
+
 #. Button or menu action label in the markdown tab. Keep it concise. Keep the tone plain and specific.
 #: src/features/user/components/modals/tabs/component_gallery_tab/MarkdownTab.tsx
 msgid "Block spoiler"
@@ -6537,6 +6559,8 @@ msgid "Block user"
 msgstr "यूज़र को ब्लॉक करें"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Small badge on a sound in the community soundboard settings that shows the sound is blocked in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/search_index/BlockedUsersIndex.ts
 msgid "Blocked"
 msgstr "ब्लॉक किए गए"
@@ -6551,6 +6575,11 @@ msgstr "ब्लॉक किया गया"
 #: src/features/user/components/settings_utils/search_index/AdvancedSettingsIndex.ts
 msgid "Blocked messages"
 msgstr "ब्लॉक किए गए मैसेज"
+
+#. Heading of the community soundboard settings section that lists sounds blocked in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Blocked sounds"
+msgstr "Blocked sounds"
 
 #. Activity log detail line under a change to a member, for a block a moderator put on the member. The block stops the member from sending messages, reacting and joining voice, and it lifts on its own at the given date. Spell the effect out the way the English does. Do not name it with a word for a ban, a kick, a mute, a suspension or a waiting period, and do not say that time ran out. Keep the three things that are blocked. It continues the entry summary, so it has no subject. It is a past tense record of an action that already happened, never an instruction to the reader. Do not write it as a command, a button label or in first or second person. {date} is when the block ends, shown as a formatted date and time.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
@@ -16651,7 +16680,9 @@ msgstr "पसंदीदा"
 
 #. Generic section heading / category label for favorites.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Soundboard picker section heading for the sounds from communities that the user marked as favorites.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/section_registry/AppearanceSections.ts
 msgid "Favorites"
 msgstr "पसंदीदा"
@@ -17664,6 +17695,11 @@ msgstr "From 1 to 30."
 #: src/features/app/components/setup/SetupEmailSteps.tsx
 msgid "From address"
 msgstr "भेजने वाले का पता"
+
+#. Small badge on a sound in the community soundboard settings that shows the sound belongs to a different community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "From another community"
+msgstr "From another community"
 
 #. Label for the sender name shown on outgoing email.
 #: src/features/app/components/setup/SetupEmailSteps.tsx
@@ -21052,6 +21088,11 @@ msgstr "पिछली बार बदला गया: {0}"
 msgid "Last changed: never"
 msgstr "पिछली बार बदला गया: कभी नहीं"
 
+#. Line under a sound in the recently played list of the community soundboard settings. {name} is the member who played it last.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Last played by {name}"
+msgstr "Last played by {name}"
+
 #: src/features/user/components/modals/tabs/DevicesTab.tsx
 msgid "Last used"
 msgstr "अंतिम उपयोग"
@@ -22618,6 +22659,11 @@ msgstr "जुड़ने के बाद सदस्य दिखाई द�
 msgid "Members can play sounds from their own library in this community's voice channels."
 msgstr "Members can play sounds from their own library in this community's voice channels."
 
+#. Description under the toggle that allows sounds from other communities, in the community soundboard settings.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Members can play their favorites from other communities they belong to in this community's voice channels."
+msgstr "Members can play their favorites from other communities they belong to in this community's voice channels."
+
 #. Help text of the moderated switch in the forum tag editor.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Members who can manage posts can add or remove it."
@@ -23543,7 +23589,9 @@ msgid "Move item up"
 msgstr "आइटम को ऊपर ले जाएँ"
 
 #. Menu item for one account in the account switcher. It moves the account one place to the left in the grid, which also changes its number key.
+#. Soundboard menu item that moves a pinned sound one slot to the left.
 #: src/features/auth/components/accounts/account_switcher/AccountSwitcherMessages.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Move left"
 msgstr "बाएं जाएं"
 
@@ -23553,7 +23601,9 @@ msgid "Move members"
 msgstr "सदस्यों को मूव करें"
 
 #. Menu item for one account in the account switcher. It moves the account one place to the right in the grid, which also changes its number key.
+#. Soundboard menu item that moves a pinned sound one slot to the right.
 #: src/features/auth/components/accounts/account_switcher/AccountSwitcherMessages.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Move right"
 msgstr "दाईं ओर ले जाएँ"
 
@@ -23824,6 +23874,11 @@ msgstr "म्यूट शॉर्टकट"
 #: src/features/user/components/settings_utils/section_registry/AppearanceSections.ts
 msgid "Mute sounds"
 msgstr "ध्वनि म्यूट करें"
+
+#. Soundboard sound menu item. The listener stops hearing this one sound, and nobody else is affected.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Mute this sound for me"
+msgstr "Mute this sound for me"
 
 #. Action that mutes notifications and unread badges for a thread.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
@@ -24540,6 +24595,11 @@ msgstr "कोई बैन किया गया यूज़र नहीं"
 #: src/features/guild/components/modals/guild_tabs/GuildBansTab.tsx
 msgid "No bans found matching your search."
 msgstr "आपकी खोज से मेल खाने वाला कोई बैन नहीं मिला।"
+
+#. Empty state of the blocked sounds list in the community soundboard settings.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "No blocked sounds."
+msgstr "No blocked sounds."
 
 #: src/features/user/components/modals/tabs/BlockedUsersTab.tsx
 msgid "No blocked users"
@@ -25349,6 +25409,11 @@ msgstr "हमारी टीम का नोट: {statement}"
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
 msgid "Nothing"
 msgstr "कुछ नहीं"
+
+#. Empty state of the recently played sounds from other communities list in the community soundboard settings.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Nothing from other communities has been played here in the last 8 days."
+msgstr "Nothing from other communities has been played here in the last 8 days."
 
 #. Shown in the watch party queue when it has no videos.
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
@@ -27614,7 +27679,9 @@ msgstr "पिक्चर इन पिक्चर"
 
 #. Confirm button label on the pin message alert.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
+#. Soundboard sound menu item that pins a sound to a fixed slot at the top of the picker. It is an action verb.
 #: src/features/channel/components/MessageActionUtils.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/search_index/KeybindsIndex.ts
 msgid "Pin"
 msgstr "पिन करें"
@@ -27691,7 +27758,9 @@ msgid "pinned"
 msgstr "पिन किया गया"
 
 #. Label on a pinned forum post card.
+#. Soundboard picker section heading for the sounds the user pinned to the top. Pinned means kept in a fixed slot, not stuck with a pin.
 #: src/features/forum/utils/ForumMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Pinned"
 msgstr "पिन किया हुआ"
 
@@ -29120,6 +29189,11 @@ msgstr "हाल की खोजें"
 msgid "Recently active"
 msgstr "हाल ही में सक्रिय"
 
+#. Heading of the list in the community soundboard settings of sounds from other communities that were played here recently.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Recently played from other communities"
+msgstr "Recently played from other communities"
+
 #. placeholder {0}: ChannelUtils.getIcon(channel, {size: 16, className: styles.channelIcon})
 #. placeholder {1}: channel.name
 #: src/features/invite/components/modals/InviteModal.tsx
@@ -29629,7 +29703,9 @@ msgid "Remove from dictionary"
 msgstr "शब्दकोश से हटाएँ"
 
 #. Action label that unpins the current channel, DM, or attachment from the favorites list.
+#. Soundboard sound menu item that removes a sound from the user's favorites.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Remove from favorites"
 msgstr "पसंदीदा से हटाएँ"
 
@@ -34743,6 +34819,11 @@ msgstr "Soundboard settings"
 msgid "Soundboard settings updated"
 msgstr "Soundboard settings updated"
 
+#. Label of the slider in the soundboard picker that sets how loud played sounds are for the user. It ranges from 0 to 200 percent.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Soundboard volume"
+msgstr "Soundboard volume"
+
 #. Section heading / tab label for the notification-sounds area.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
@@ -36757,6 +36838,11 @@ msgstr "बैन {date} को समाप्त होने वाला थ
 msgid "The block ends on {date}."
 msgstr "यह ब्लॉक {date} को खत्म होगा।"
 
+#. Error shown in the community soundboard settings when the list of blocked sounds fails to load.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "The blocked sounds could not be loaded."
+msgstr "The blocked sounds could not be loaded."
+
 #: src/features/auth/components/pages/oauth_authorize_page/OAuthSuccessState.tsx
 msgid "The bot has been added to <0>{destinationName}</0>."
 msgstr "बॉट को <0>{destinationName}</0> में जोड़ दिया गया है।"
@@ -37608,6 +37694,11 @@ msgstr "यह रंग लाइट थीम के बैकग्राउ�
 msgid "This comment is never closed. Add \"*/\" at its end."
 msgstr "यह कमेंट कभी बंद नहीं होता। इसके अंत में \"*/\" जोड़ें।"
 
+#. Error shown when the user plays a sound from another community in a voice channel of a community that turned that off.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community doesn't allow sounds from other communities."
+msgstr "This community doesn't allow sounds from other communities."
+
 #: src/features/guild/components/modals/guild_tabs/GuildInvitesTab.tsx
 msgid "This community doesn't have any invite links yet. Go to a channel and create an invite to invite people."
 msgstr "इस कम्युनिटी में अभी कोई इनवाइट लिंक नहीं है। किसी चैनल पर जाकर लोगों को इनवाइट करने के लिए इनवाइट बनाएँ।"
@@ -37625,6 +37716,11 @@ msgstr "This community has 100 sounds. Delete one to add another."
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This community has 16 default sounds. Remove one from the defaults first."
 msgstr "This community has 16 default sounds. Remove one from the defaults first."
+
+#. Error shown in the community soundboard settings when the limit of 1,000 blocked sounds is reached.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has blocked 1,000 sounds. Unblock one first."
+msgstr "This community has blocked 1,000 sounds. Unblock one first."
 
 #. Invite page notice shown when community admins have paused invites.
 #: src/features/invite/utils/InviteMessageDescriptors.ts
@@ -38292,10 +38388,20 @@ msgstr "यह साइन-इन लिंक समाप्त हो गय
 msgid "This sign-in request expired or was cancelled in the {productName} app. Start again from the app."
 msgstr "यह साइन-इन अनुरोध {productName} ऐप में समाप्त हो गया या रद्द कर दिया गया। ऐप से पुनः आरंभ करें।"
 
+#. Error shown in the soundboard picker when a sound cannot be pinned, for example because it cannot be played in this place. Pinned means kept in a fixed slot.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This sound can't be pinned here."
+msgstr "This sound can't be pinned here."
+
 #. Error toast when a sound cannot be changed because someone else is changing it at the same moment.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This sound is being changed. Try again in a moment."
 msgstr "This sound is being changed. Try again in a moment."
+
+#. Error shown when the user plays a sound that moderators of this community blocked.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This sound is blocked in this community."
+msgstr "This sound is blocked in this community."
 
 #. Label above the community a sticker comes from in the sticker info card.
 #: src/features/expressions/components/ExpressionInfoCard.tsx
@@ -39023,6 +39129,11 @@ msgstr "ट्रे आइकॉन"
 msgid "Tray icon changes only apply after a restart on Linux because the system tray protocol doesn't reliably let apps add or remove icons at runtime. Restart now to apply your change."
 msgstr "ट्रे आइकॉन में बदलाव Linux पर रीस्टार्ट करने के बाद ही लागू होते हैं, क्योंकि सिस्टम ट्रे प्रोटोकॉल ऐप्स को रनटाइम पर आइकॉन जोड़ने या हटाने का भरोसेमंद तरीका नहीं देता। अपना बदलाव लागू करने के लिए अभी रीस्टार्ट करें।"
 
+#. Soundboard picker section heading for the sounds played most in this community over the last week.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Trending"
+msgstr "Trending"
+
 #. Short label in the channel and chat gif picker grid. Keep it concise.
 #. Short label in the channel and chat gif picker header. Keep it concise.
 #: src/features/channel/components/pickers/gif/GifPickerGrid.tsx
@@ -39633,10 +39744,12 @@ msgstr "यूआरएल अनफ़र्ल नहीं हो पाय�
 msgid "Unassigned"
 msgstr "असाइन नहीं किया गया"
 
+#. Button in the community soundboard settings that removes a block on a sound.
 #. Relationship action label for removing a block from this user.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/channel/components/barriers/BarrierComponents.tsx
 #: src/features/relationship/utils/RelationshipMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/modals/tabs/BlockedUsersTab.tsx
 #: src/features/user/components/settings_utils/search_index/BlockedUsersIndex.ts
 msgid "Unblock"
@@ -40099,6 +40212,11 @@ msgstr "पसंदीदा को अनम्यूट करें"
 msgid "Unmute microphone"
 msgstr "माइक अनम्यूट करें"
 
+#. Soundboard sound menu item that lets the listener hear a previously muted sound again.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Unmute this sound"
+msgstr "Unmute this sound"
+
 #. Action that unmutes a thread.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
 msgid "Unmute thread"
@@ -40141,7 +40259,9 @@ msgid "Unordered"
 msgstr "बिना क्रम के"
 
 #. Confirm button label on the unpin message alert.
+#. Soundboard sound menu item that releases a pinned sound from its slot. It is an action verb.
 #: src/features/channel/components/MessageActionUtils.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Unpin"
 msgstr "अनपिन करें"
 
@@ -43770,6 +43890,11 @@ msgstr "आपके पास इस इमोजी का नाम बदल
 msgid "You get a full refund to your original payment method, and the pass ends now."
 msgstr "आपको आपके मूल भुगतान विधि में पूरा रिफ़ंड मिल जाएगा, और पास अभी समाप्त हो जाएगा।"
 
+#. Error shown in the soundboard picker when the user tries to favorite a sound while at the limit of 100 favorites.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You have 100 favorites. Remove one to add another."
+msgstr "You have 100 favorites. Remove one to add another."
+
 #. Soundboard editor error when the user already has the maximum of 100 personal sounds.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "You have 100 sounds. Delete one to add another."
@@ -44770,6 +44895,11 @@ msgstr "आपका स्क्रीन शेयर किसी कम्�
 #: src/features/app/components/setup/SelfHostedSetupWizardGate.tsx
 msgid "Your setup token stopped working. Enter it again."
 msgstr "आपका सेटअप टोकन काम करना बंद कर चुका है। इसे फिर से डालें।"
+
+#. Error shown in the soundboard picker when saving favorites, pins or volume fails.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Your soundboard settings could not be saved."
+msgstr "Your soundboard settings could not be saved."
 
 #. Soundboard picker section heading for the sounds the user added themselves.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts

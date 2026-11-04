@@ -5,6 +5,7 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
 import SoundboardAudioCache from '@app/features/tetatet/soundboard/playback/SoundboardAudioCache';
 import {SOUNDBOARD_CLICK_TO_HEAR_DESCRIPTOR} from '@app/features/tetatet/soundboard/SoundboardMessages';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
+import SoundboardUserState from '@app/features/tetatet/soundboard/state/SoundboardUserState';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {resolveAudioContextConstructor} from '@app/features/voice/engine/VoiceSharedAudioContext';
 import VoiceSettings from '@app/features/voice/state/VoiceSettings';
@@ -218,7 +219,10 @@ class SoundboardPlaybackEngine {
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
 			const gain = ctx.createGain();
-			gain.gain.value = Math.max(0, Math.min(MAX_VOLUME_GAIN, VoiceSettings.getOutputVolume() / 100));
+			gain.gain.value = Math.max(
+				0,
+				Math.min(MAX_VOLUME_GAIN, (SoundboardUserState.volume / 100) * (VoiceSettings.getOutputVolume() / 100)),
+			);
 			source.connect(gain).connect(ctx.destination);
 			source.onended = () => {
 				this.liveSources = this.liveSources.filter((live) => live !== source);

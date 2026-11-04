@@ -3,10 +3,85 @@
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {computeHashSlot} from '@pkgs/kv_client/src/KVHashSlots';
 import {describe, expect, it, vi} from 'vitest';
+import {trendingWindowKeys} from '../SoundboardKeys';
 import {RedisSoundboardKvStore, type SoundboardKvStore} from '../SoundboardKvStore';
 import {InMemorySoundboardKvStore} from '../testing/InMemorySoundboardKvStore';
 
-export function runSoundboardKvStoreContract(makeStore: () => Promise<SoundboardKvStore>) {
+export function runSoundboardKvStoreContract(
+	makeStore: () => Promise<SoundboardKvStore>,
+	options: {injectedExpiry: boolean},
+) {
+	it('aggregates hourly windows, isolates scopes, and keeps the newest timestamp', async () => {
+		const s = await makeStore();
+		const hour = 3600000;
+		await s.recordTrendingPlay('a', '1', 11 * hour - 1);
+		await s.recordTrendingPlay('a', '1', 11 * hour);
+		expect(await s.readTrending('a', 11 * hour + 1800000)).toEqual([{soundId: '1', count: 2, lastMs: 11 * hour}]);
+		expect(await s.readTrending('other', 11 * hour)).toEqual([]);
+		for (const scope of ['edge-in', 'edge-out']) await s.recordTrendingPlay(scope, '1', hour);
+		expect(await s.readTrending('edge-in', 168 * hour)).toHaveLength(1);
+		expect(await s.readTrending('edge-out', 169 * hour)).toEqual([]);
+		await s.recordTrendingPlay('order', '1', 2000);
+		await s.recordTrendingPlay('order', '1', 1000);
+		await s.recordTrendingPlay('order', '2', 9000);
+		await s.recordTrendingPlay('order', '2', 10000);
+		expect(await s.readTrending('order', 10000)).toEqual(
+			expect.arrayContaining([
+				{soundId: '1', count: 2, lastMs: 2000},
+				{soundId: '2', count: 2, lastMs: 10000},
+			]),
+		);
+	});
+	it('caches populated and empty aggregates', async () => {
+		const s = await makeStore();
+		await s.recordTrendingPlay('cache', '1', 1000);
+		await s.readTrending('cache', 1000);
+		await s.recordTrendingPlay('cache', '1', 2000);
+		expect((await s.readTrending('cache', options.injectedExpiry ? 31000 : 2000))[0].count).toBe(1);
+		expect(await s.readTrending('empty', 1000)).toEqual([]);
+		await s.recordTrendingPlay('empty', '2', 2000);
+		expect(await s.readTrending('empty', options.injectedExpiry ? 31000 : 2000)).toEqual([]);
+		if (options.injectedExpiry) {
+			expect((await s.readTrending('cache', 62000))[0].count).toBe(2);
+			expect(await s.readTrending('empty', 62000)).toHaveLength(1);
+		}
+	});
+	it('keeps external plays newest, capped and age filtered', async () => {
+		const s = await makeStore();
+		await s.recordExternalPlay('g', 'x', 'u1', 9000);
+		await s.recordExternalPlay('g', 'x', 'u2', 10000);
+		await s.recordExternalPlay('g', 'x', 'u3', 1000);
+		expect(await s.listExternalPlays('g', 10000)).toEqual([{soundId: 'x', lastMs: 10000, senderId: 'u2'}]);
+		for (let i = 0; i < 60; i++) await s.recordExternalPlay('cap', String(i), `u${i}`, i);
+		const rows = await s.listExternalPlays('cap', 60);
+		expect(rows).toHaveLength(50);
+		expect(rows[0]).toEqual({soundId: '10', lastMs: 10, senderId: 'u10'});
+		const day = 86400000;
+		await s.recordExternalPlay('age', 'x', 'u', 0);
+		for (let i = 0; i <= 8; i++) await s.recordExternalPlay('age', 'y', 'u', i * day);
+		expect((await s.listExternalPlays('age', 8 * day + 1)).map((x) => x.soundId)).toEqual(['y']);
+		await s.recordExternalPlay('age', 'y', 'u', 9 * day);
+		if (options.injectedExpiry) {
+			expect(await s.listExternalPlays('age', 17 * day + 1)).toEqual([]);
+			await s.recordTrendingPlay('expiry', 'x', 0);
+			expect(await s.readTrending('expiry', 8 * day + 1)).toEqual([]);
+		}
+	});
+	it('creates one epoch and increments revisions atomically', async () => {
+		const s = await makeStore();
+		expect(await s.getUserRevision('missing')).toEqual({epoch: '', revision: 0});
+		expect(await s.bumpUserRevision('u', 'E1')).toEqual({epoch: 'E1', revision: 1});
+		expect(await s.bumpUserRevision('u', 'E2')).toEqual({epoch: 'E1', revision: 2});
+		expect(await s.bumpUserRevision('u', 'E3')).toEqual({epoch: 'E1', revision: 3});
+		expect(await s.getUserRevision('u')).toEqual({epoch: 'E1', revision: 3});
+		const results = await Promise.all(Array.from({length: 10}, (_, i) => s.bumpUserRevision('parallel', `E${i}`)));
+		expect(new Set(results.map((x) => x.epoch)).size).toBe(1);
+		expect(results.map((x) => x.revision).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+		if (s instanceof InMemorySoundboardKvStore) {
+			s.deleteUserRevisionForTesting('u');
+			expect(await s.bumpUserRevision('u', 'E4')).toEqual({epoch: 'E4', revision: 1});
+		}
+	});
 	it('claims, accepts and releases plays', async () => {
 		const s = await makeStore();
 		expect(await s.claimPlay('a', 'p')).toEqual({state: 'claimed'});
@@ -186,7 +261,12 @@ export function runSoundboardKvStoreContract(makeStore: () => Promise<Soundboard
 	});
 }
 describe('in-memory soundboard KV contract', () => {
-	runSoundboardKvStoreContract(async () => new InMemorySoundboardKvStore());
+	runSoundboardKvStoreContract(async () => new InMemorySoundboardKvStore(), {injectedExpiry: true});
+});
+it('puts the entire trending window in one cluster slot', () => {
+	const keys = trendingWindowKeys('g:1', 200);
+	expect(keys).toHaveLength(170);
+	expect(new Set(keys.map(computeHashSlot)).size).toBe(1);
 });
 describe('Redis quota seeding', () => {
 	it('registers the scope before creating the counter', async () => {

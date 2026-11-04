@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {randomUUID} from 'node:crypto';
-import {SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
+import {
+	SOUNDBOARD_RECENT_EXTERNAL_LIMIT,
+	SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+	SOUNDBOARD_TRENDING_BUCKET_MS,
+	SOUNDBOARD_TRENDING_CACHE_MS,
+	SOUNDBOARD_TRENDING_TTL_SECONDS,
+	SoundboardErrorCodes,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {IKVProvider} from '@pkgs/kv_client/src/IKVProvider';
 import {runSlotBatches, splitIntoSlotBatches} from '@pkgs/kv_client/src/KVHashSlots';
 import {SoundboardError} from './SoundboardErrors';
@@ -12,6 +19,15 @@ type GuildWindowResult =
 	| {allowed: true}
 	| {allowed: false; retryAfterMs: number; limit: number; reasons: Array<'cooldown' | 'channel'>};
 export interface SoundboardKvStore {
+	recordTrendingPlay(scope: string, soundId: string, nowMs: number): Promise<void>;
+	readTrending(scope: string, nowMs: number): Promise<Array<{soundId: string; count: number; lastMs: number}>>;
+	recordExternalPlay(guildId: string, soundId: string, senderId: string, nowMs: number): Promise<void>;
+	listExternalPlays(
+		guildId: string,
+		nowMs: number,
+	): Promise<Array<{soundId: string; lastMs: number; senderId: string | null}>>;
+	bumpUserRevision(userId: string, epochCandidate: string): Promise<{epoch: string; revision: number}>;
+	getUserRevision(userId: string): Promise<{epoch: string; revision: number}>;
 	checkGuildChannelWindows(
 		channelId: string,
 		senderId: string,
@@ -103,6 +119,13 @@ if cooldown > 0 then redis.call('DEL',KEYS[2]); redis.call('HSET',KEYS[2],'e',AR
 return {0,0,0,0}`;
 const REMOVE_GUILD_WINDOW = `redis.call('ZREM',KEYS[1],ARGV[1]); if redis.call('HGET',KEYS[2],'e') == ARGV[1] then redis.call('DEL',KEYS[2]) end; return 1`;
 const DELETING_BEFORE = `return redis.call('ZRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[1])`;
+const TRENDING_PLAY = `redis.call('ZINCRBY',KEYS[1],1,ARGV[1]); redis.call('EXPIRE',KEYS[1],ARGV[3]); local last=redis.call('HGET',KEYS[2],ARGV[1]); if not last or tonumber(last) <= tonumber(ARGV[2]) then redis.call('HSET',KEYS[2],ARGV[1],ARGV[2]) end; redis.call('EXPIRE',KEYS[2],ARGV[3]); return 1`;
+const TRENDING_READ = `if tonumber(redis.call('EXISTS',KEYS[1])) == 0 then redis.call('ZUNIONSTORE',KEYS[1],168,unpack(KEYS,3)); redis.call('ZADD',KEYS[1],0,'_'); redis.call('PEXPIRE',KEYS[1],ARGV[1]) end
+local rows=redis.call('ZRANGE',KEYS[1],0,-1,'WITHSCORES'); local result={}; for i=1,#rows,2 do if rows[i] ~= '_' then table.insert(result,rows[i]); table.insert(result,rows[i+1]); table.insert(result,redis.call('HGET',KEYS[2],rows[i]) or '0') end end; return result`;
+const EXTERNAL_PLAY = `local old=redis.call('ZSCORE',KEYS[1],ARGV[1]); if not old or tonumber(old) <= tonumber(ARGV[2]) then redis.call('ZADD',KEYS[1],ARGV[2],ARGV[1]); redis.call('HSET',KEYS[2],ARGV[1],ARGV[3]) end
+local expired=redis.call('ZRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[6]); for _,id in ipairs(expired) do redis.call('HDEL',KEYS[2],id) end; redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[6]); local excess=redis.call('ZRANGE',KEYS[1],0,-(tonumber(ARGV[4])+1)); for _,id in ipairs(excess) do redis.call('HDEL',KEYS[2],id) end; redis.call('ZREMRANGEBYRANK',KEYS[1],0,-(tonumber(ARGV[4])+1)); redis.call('EXPIRE',KEYS[1],ARGV[5]); redis.call('EXPIRE',KEYS[2],ARGV[5]); return 1`;
+const EXTERNAL_READ = `local rows=redis.call('ZRANGEBYSCORE',KEYS[1],ARGV[1],'+inf','WITHSCORES'); local ids={}; for i=1,#rows,2 do table.insert(ids,rows[i]) end; if #ids == 0 then return {} end; local senders=redis.call('HMGET',KEYS[2],unpack(ids)); local result={}; for i=1,#ids do table.insert(result,ids[i]); table.insert(result,rows[i*2]); table.insert(result,senders[i]) end; return result`;
+const REVISION_BUMP = `local e=redis.call('HGET',KEYS[1],'e'); if not e then e=ARGV[1]; redis.call('HSET',KEYS[1],'e',e) end; local v=redis.call('HINCRBY',KEYS[1],'v',1); return {e,v}`;
 export class RedisSoundboardKvStore implements SoundboardKvStore {
 	constructor(private readonly kv: IKVProvider) {}
 	private async guard<T>(fn: () => Promise<T>): Promise<T> {
@@ -118,6 +141,79 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 	private quotaKeys(scope: string): Array<string> {
 		return [keys.quotaCountKey(scope), keys.quotaPendingKey(scope), keys.quotaVersionKey(scope)];
 	}
+	async recordTrendingPlay(scope: string, soundId: string, nowMs: number) {
+		await this.guard(() =>
+			this.script(
+				'soundboardTrendingPlay',
+				TRENDING_PLAY,
+				[keys.trendingBucketKey(scope, Math.floor(nowMs / SOUNDBOARD_TRENDING_BUCKET_MS)), keys.trendingLastKey(scope)],
+				soundId,
+				nowMs,
+				SOUNDBOARD_TRENDING_TTL_SECONDS,
+			),
+		);
+	}
+	async readTrending(scope: string, nowMs: number) {
+		return this.guard(async () => {
+			const rows = (await this.script(
+				'soundboardTrendingRead',
+				TRENDING_READ,
+				keys.trendingWindowKeys(scope, Math.floor(nowMs / SOUNDBOARD_TRENDING_BUCKET_MS)),
+				SOUNDBOARD_TRENDING_CACHE_MS,
+			)) as Array<string>;
+			const result: Array<{soundId: string; count: number; lastMs: number}> = [];
+			for (let i = 0; i < rows.length; i += 3)
+				result.push({soundId: rows[i], count: Number(rows[i + 1]), lastMs: Number(rows[i + 2])});
+			return result;
+		});
+	}
+	async recordExternalPlay(guildId: string, soundId: string, senderId: string, nowMs: number) {
+		await this.guard(() =>
+			this.script(
+				'soundboardExternalPlay',
+				EXTERNAL_PLAY,
+				[keys.externalRecentKey(guildId), keys.externalByKey(guildId)],
+				soundId,
+				nowMs,
+				senderId,
+				SOUNDBOARD_RECENT_EXTERNAL_LIMIT,
+				SOUNDBOARD_TRENDING_TTL_SECONDS,
+				nowMs - SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+			),
+		);
+	}
+	async listExternalPlays(guildId: string, nowMs: number) {
+		return this.guard(async () => {
+			const rows = (await this.script(
+				'soundboardExternalRead',
+				EXTERNAL_READ,
+				[keys.externalRecentKey(guildId), keys.externalByKey(guildId)],
+				nowMs - SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+			)) as Array<string | null>;
+			const result: Array<{soundId: string; lastMs: number; senderId: string | null}> = [];
+			for (let i = 0; i < rows.length; i += 3)
+				result.push({soundId: rows[i]!, lastMs: Number(rows[i + 1]), senderId: rows[i + 2]});
+			return result;
+		});
+	}
+	async bumpUserRevision(userId: string, epochCandidate: string) {
+		return this.guard(async () => {
+			const [epoch, revision] = (await this.script(
+				'soundboardRevisionBump',
+				REVISION_BUMP,
+				[keys.userRevisionKey(userId)],
+				epochCandidate,
+			)) as [string, number];
+			return {epoch, revision: Number(revision)};
+		});
+	}
+	async getUserRevision(userId: string) {
+		return this.guard(async () => {
+			const row = await this.kv.hgetall(keys.userRevisionKey(userId));
+			return {epoch: row.e ?? '', revision: Number(row.v ?? 0)};
+		});
+	}
+
 	async claimPlay(senderId: string, playId: string) {
 		return this.guard(async () => {
 			const key = keys.playKey(senderId, playId);

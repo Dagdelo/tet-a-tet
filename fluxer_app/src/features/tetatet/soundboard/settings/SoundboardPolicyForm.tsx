@@ -8,6 +8,8 @@ import {
 	updateGuildPolicy,
 } from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {
+	SOUNDBOARD_ALLOW_EXTERNAL_DESCRIPTION_DESCRIPTOR,
+	SOUNDBOARD_ALLOW_EXTERNAL_LABEL_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_LOAD_FAILED_DESCRIPTOR,
 	SOUNDBOARD_POLICY_ALLOW_PERSONAL_HINT_DESCRIPTOR,
 	SOUNDBOARD_POLICY_ALLOW_PERSONAL_LABEL_DESCRIPTOR,
@@ -48,6 +50,7 @@ interface PolicyInputs {
 	cooldown: string;
 	channelLimit: string;
 	allowPersonal: boolean;
+	allowExternal: boolean;
 }
 
 function inputsFromDraft(draft: SoundboardPolicyDraft): PolicyInputs {
@@ -55,6 +58,7 @@ function inputsFromDraft(draft: SoundboardPolicyDraft): PolicyInputs {
 		cooldown: String(draft.cooldown_s),
 		channelLimit: String(draft.channel_limit_per_min),
 		allowPersonal: draft.allow_personal,
+		allowExternal: draft.allow_external,
 	};
 }
 
@@ -67,6 +71,7 @@ function draftFromInputs(inputs: PolicyInputs): SoundboardPolicyDraft {
 		cooldown_s: parseNumber(inputs.cooldown),
 		channel_limit_per_min: parseNumber(inputs.channelLimit),
 		allow_personal: inputs.allowPersonal,
+		allow_external: inputs.allowExternal,
 	};
 }
 
@@ -197,6 +202,14 @@ const SoundboardPolicyForm: React.FC<{guildId: string}> = observer(({guildId}) =
 					disabled={saving}
 					onChange={(value) => setInputs({...inputs, allowPersonal: value})}
 					data-flx="tetatet.soundboard.settings.policy.allow-personal"
+				/>
+				<Switch
+					label={i18n._(SOUNDBOARD_ALLOW_EXTERNAL_LABEL_DESCRIPTOR)}
+					description={i18n._(SOUNDBOARD_ALLOW_EXTERNAL_DESCRIPTION_DESCRIPTOR)}
+					value={inputs.allowExternal}
+					disabled={saving}
+					onChange={(value) => setInputs({...inputs, allowExternal: value})}
+					data-flx="tetatet.soundboard.settings.policy.allow-external"
 				/>
 				<div className={styles.formActions} data-flx="tetatet.soundboard.settings.policy.actions">
 					<Button

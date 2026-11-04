@@ -30,6 +30,7 @@ import {
 } from './SoundboardSoundService';
 import type {TetatetSoundRow} from './SoundboardTables';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
+import {removeFavoritesForSound} from './SoundboardUserStateService';
 
 const repo = new SoundboardRepository();
 const unknown = () => new SoundboardError(SoundboardErrorCodes.UNKNOWN_SOUND, 404);
@@ -172,6 +173,7 @@ export class SoundboardGuildSoundService {
 	async delete(input: {user: User; ipKey: string | null; guildId: GuildID; soundId: bigint; reason: string | null}) {
 		await checkSoundboardIpLimit('mutate', input.ipKey);
 		const {permissions} = await resolveGuildManageAccess(input);
+		let finished = false;
 		await withSoundLock(input.soundId, async (row) => {
 			if (!owned(row, input.guildId)) throw unknown();
 			assertModify(permissions, row, input.user);
@@ -190,7 +192,9 @@ export class SoundboardGuildSoundService {
 			}
 			await releaseSoundQuotas(row);
 			await finishDelete(input.soundId);
+			finished = true;
 		});
+		if (finished) await removeFavoritesForSound(input.soundId);
 	}
 }
 export class SoundboardGuildPurgeError extends Error {
