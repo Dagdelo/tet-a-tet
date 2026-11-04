@@ -9,7 +9,6 @@ import * as SoundCommands from '@app/features/ui/commands/SoundCommands';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import {
 	discardVoiceJoinChimeSequence,
-	playSelfJoinChimeOnce,
 	startVoiceJoinChimeSequence,
 } from '@app/features/voice/engine/VoiceSelfJoinChime';
 import VoiceRegionTeleport from '@app/features/voice/state/VoiceRegionTeleport';
@@ -95,15 +94,12 @@ function shouldPlayJoinChime(data: VoiceStateUpdatePayload): boolean {
 	if (!MediaEngine.connected) return false;
 	if (!data.channel_id) return false;
 	if (!data.connection_id) return false;
+	if (data.connection_id === MediaEngine.connectionId) return false;
 	if (MediaEngine.isVoiceConnectionIgnored(data.connection_id)) return false;
 	if (data.channel_id !== MediaEngine.channelId) return false;
 	const previousState = MediaEngine.getVoiceStateByConnectionId(data.connection_id);
 	if (previousState?.channel_id === data.channel_id) return false;
 	return true;
-}
-
-function shouldBypassSelfDeafenedForJoinChime(data: VoiceStateUpdatePayload): boolean {
-	return data.connection_id === MediaEngine.connectionId;
 }
 
 function shouldPlayLeaveChime(data: VoiceStateUpdatePayload): boolean {
@@ -144,10 +140,7 @@ export function handleVoiceStateUpdate(data: VoiceStateUpdatePayload, _context: 
 		void startVoiceJoinChimeSequence(
 			{userId: data.user_id, channelId: data.channel_id},
 			data.connection_id ?? null,
-			(signal) =>
-				shouldBypassSelfDeafenedForJoinChime(data)
-					? playSelfJoinChimeOnce(data.connection_id, 'gateway', signal)
-					: SoundCommands.playOneShotSoundImmediatelyBypassingSelfDeafened(SoundType.UserJoin, signal),
+			(signal) => SoundCommands.playOneShotSoundImmediatelyBypassingSelfDeafened(SoundType.UserJoin, signal),
 		);
 	} else if (playLeaveChime) {
 		if (data.connection_id) {

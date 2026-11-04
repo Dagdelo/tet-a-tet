@@ -2,6 +2,7 @@
 
 import {SoundType} from '@app/features/notification/utils/SoundUtils';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {claimSelfJoinChime, waitForLocalAudioReady} from '@app/features/tetatet/voice/SelfJoinChime';
 import * as SoundCommands from '@app/features/ui/commands/SoundCommands';
 import {isVoiceMeshRoom} from '@app/features/voice/engine/mesh/VoiceMeshRoom';
 import ScreenShareCodecNegotiation from '@app/features/voice/engine/ScreenShareCodecNegotiation';
@@ -324,22 +325,29 @@ export function bindRoomEvents(
 			dependencies.permissions.applyDeafen(room, getEffectiveAudioState().effectiveDeaf);
 			dependencies.connection.markConnected();
 			await callbacks.onConnected();
-			const {userId, connectionId} = parseVoiceParticipantIdentity(room.localParticipant.identity);
-			if (userId) {
-				void startVoiceJoinChimeSequence({userId, channelId}, connectionId || null, (signal) =>
-					suppressSelfJoinSound
-						? Promise.resolve(false)
-						: playSelfJoinChimeOnce(connectionId || null, 'livekit-room', signal),
-				);
-			} else if (!suppressSelfJoinSound) {
-				void playSelfJoinChimeOnce(connectionId || null, 'livekit-room');
-			}
-			await dependencies.media.playEntranceSound();
 			if (guildId && channelId) {
 				dependencies.permissions.syncWithPermissionState(guildId, channelId, room);
 			}
-			await dependencies.media.ensureMicrophone(room, channelId);
-			dependencies.media.applyAllLocalAudioPreferences(room);
+			const localAudioReady = (async () => {
+				await dependencies.media.ensureMicrophone(room, channelId);
+				dependencies.media.applyAllLocalAudioPreferences(room);
+			})();
+			await waitForLocalAudioReady(localAudioReady);
+			if (room.state === ConnectionState.Connected) {
+				const {userId, connectionId} = parseVoiceParticipantIdentity(room.localParticipant.identity);
+				const skipSelfJoinSound = !claimSelfJoinChime(channelId, connectionId || null) || suppressSelfJoinSound;
+				if (userId) {
+					void startVoiceJoinChimeSequence({userId, channelId}, connectionId || null, (signal) =>
+						skipSelfJoinSound
+							? Promise.resolve(false)
+							: playSelfJoinChimeOnce(connectionId || null, 'livekit-room', signal),
+					);
+				} else if (!skipSelfJoinSound) {
+					void playSelfJoinChimeOnce(connectionId || null, 'livekit-room');
+				}
+				await dependencies.media.playEntranceSound();
+			}
+			await localAudioReady;
 		}),
 	);
 	room.on(
