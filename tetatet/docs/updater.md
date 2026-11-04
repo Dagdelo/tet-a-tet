@@ -177,7 +177,7 @@ For comparison, A's trimmed tree measured 183.2 MB as a deflate-9 zip, and C's n
 | Electron upgrade delta size? | Unknown, 70-350 MB. Measured at the next Electron bump. |
 | Does a pruned shell boot? | Moot: we do not prune. |
 | How upstream fills pkgs.fluxer.com | Moot: we never call it. |
-| #201 MobX crash cycle | Still open. Spike W3-7 checks the updater paths. |
+| #201 MobX crash cycle | Found. The renderer update modals read `RuntimeConfig.productName` before an instance runtime is active. They now use `getActiveInstanceProductName()` (PATCHES.md). |
 | Does Windows "Download installer" save the HTML page? | Still open. Work item X7. |
 | Per-module sizes | Re-measured (table above). |
 | velopack 1.2.161 and 1.3.x | 1.2.161 exists on npm (2026-09-29). We pin it. 1.3.x is a prerelease. |

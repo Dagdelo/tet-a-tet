@@ -2,7 +2,7 @@
 
 import {ConfirmModal} from '@app/features/app/components/dialogs/ConfirmModal';
 import {DESKTOP_DOWNLOAD_URL} from '@app/features/app/config/I18nDisplayConstants';
-import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
+import {getActiveInstanceProductName} from '@app/features/app/state/ActiveInstanceProductName';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {isCanaryDesktop, openExternalUrl} from '@app/features/ui/utils/NativeUtils';
@@ -122,7 +122,7 @@ function openSoftwareCenter(appId: string = isCanaryDesktop() ? 'app.fluxer.Flux
 }
 
 function managedShellUpdateBody(version: string | null, flatpakAppId: string | null): string {
-	const productName = RuntimeConfig.productName;
+	const productName = getActiveInstanceProductName();
 	if (version == null) {
 		return i18n._(SYSTEM_MANAGED_UPDATE_BODY_DESCRIPTOR, {productName});
 	}
@@ -138,8 +138,13 @@ export function pushUpdateAvailableModal(version: string | null, onDownload: () 
 				title={i18n._(DESKTOP_UPDATE_AVAILABLE_DESCRIPTOR)}
 				description={
 					version
-						? i18n._(DESKTOP_VERSION_IS_READY_TO_DOWNLOAD_DESCRIPTOR, {version, productName: RuntimeConfig.productName})
-						: i18n._(A_NEW_DESKTOP_VERSION_IS_READY_TO_DOWNLOAD_DESCRIPTOR, {productName: RuntimeConfig.productName})
+						? i18n._(DESKTOP_VERSION_IS_READY_TO_DOWNLOAD_DESCRIPTOR, {
+								version,
+								productName: getActiveInstanceProductName(),
+							})
+						: i18n._(A_NEW_DESKTOP_VERSION_IS_READY_TO_DOWNLOAD_DESCRIPTOR, {
+								productName: getActiveInstanceProductName(),
+							})
 				}
 				primaryText={i18n._(DOWNLOAD_INSTALLER_DESCRIPTOR)}
 				secondaryText={i18n._(LATER_DESCRIPTOR)}
@@ -188,7 +193,7 @@ export function pushDesktopUpdateAvailableModal(onUpdate: () => void | Promise<v
 		modal(() => (
 			<ConfirmModal
 				title={i18n._(DESKTOP_UPDATE_AVAILABLE_DESCRIPTOR)}
-				description={i18n._(DESKTOP_UPDATE_RESTARTS_APP_DESCRIPTOR, {productName: RuntimeConfig.productName})}
+				description={i18n._(DESKTOP_UPDATE_RESTARTS_APP_DESCRIPTOR, {productName: getActiveInstanceProductName()})}
 				primaryText={i18n._(UPDATE_NOW_DESCRIPTOR)}
 				secondaryText={i18n._(LATER_DESCRIPTOR)}
 				onPrimary={async () => {
@@ -228,7 +233,7 @@ export function pushUnsupportedUpdateModal(
 				return (
 					<ConfirmModal
 						title={i18n._(SYSTEM_MANAGED_INSTALL_DESCRIPTOR)}
-						description={i18n._(SYSTEM_MANAGED_UPDATE_BODY_DESCRIPTOR, {productName: RuntimeConfig.productName})}
+						description={i18n._(SYSTEM_MANAGED_UPDATE_BODY_DESCRIPTOR, {productName: getActiveInstanceProductName()})}
 						primaryText={i18n._(OPEN_SOFTWARE_CENTER_DESCRIPTOR)}
 						onPrimary={() => openSoftwareCenter()}
 						data-flx="updater.updater-modal-commands.push-unsupported-update-modal.confirm-modal"
@@ -244,7 +249,7 @@ export function pushUnsupportedUpdateModal(
 					description={
 						reason === 'unpackaged'
 							? i18n._(DEVELOPMENT_BUILD_UPDATE_BODY_DESCRIPTOR)
-							: i18n._(MANUAL_UPDATE_BODY_DESCRIPTOR, {productName: RuntimeConfig.productName})
+							: i18n._(MANUAL_UPDATE_BODY_DESCRIPTOR, {productName: getActiveInstanceProductName()})
 					}
 					primaryText={i18n._(OPEN_DESKTOP_DOWNLOADS_DESCRIPTOR)}
 					secondaryText={i18n._(LATER_DESCRIPTOR)}
@@ -275,7 +280,7 @@ function pushUpdaterErrorModal(getTitle: () => string, getDescription: () => str
 export function pushUpdateCheckFailedModal(): void {
 	pushUpdaterErrorModal(
 		() => i18n._(UPDATE_CHECK_FAILED_DESCRIPTOR),
-		() => i18n._(UPDATE_CHECK_FAILED_BODY_DESCRIPTOR, {productName: RuntimeConfig.productName}),
+		() => i18n._(UPDATE_CHECK_FAILED_BODY_DESCRIPTOR, {productName: getActiveInstanceProductName()}),
 	);
 }
 
