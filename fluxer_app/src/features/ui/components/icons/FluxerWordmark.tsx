@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {DEFAULT_APP_SHELL_BRANDING, resolveAppShellBranding} from '@app/features/app/state/AppShellBranding';
+import {resolveAppShellBranding} from '@app/features/app/state/AppShellBranding';
 import RuntimeConfig from '@app/features/app/state/RuntimeConfig';
 import {type BrandSvgProps, getDataFlx, getImageSizingProps} from '@app/features/ui/components/icons/BrandImageUtils';
 import FluxerWordmarkMonochromeAsset from '@app/media/images/fluxer-logo-wordmark-monochrome.svg?react';
@@ -52,7 +52,7 @@ export const FluxerWordmark = observer(
 				/>
 			);
 		}
-		if (productName !== DEFAULT_APP_SHELL_BRANDING.productName) {
+		if (productName !== 'Fluxer') {
 			const style: React.CSSProperties = {
 				alignItems: 'center',
 				display: 'inline-flex',

@@ -295,7 +295,7 @@ function wireStartupNativeTitlebarControls(titlebar: HTMLElement): void {
 
 function readServedProductName(): string | null {
 	const content = document.head?.querySelector<HTMLMetaElement>(SERVED_PRODUCT_NAME_SELECTOR)?.getAttribute('content');
-	return readInstanceProductName(content);
+	return readInstanceProductName(content) ?? 'tetatet';
 }
 
 function installStartupNativeTitlebar(activeUseNativeTitleBar: boolean): void {

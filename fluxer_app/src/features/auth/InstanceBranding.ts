@@ -135,7 +135,7 @@ export function resolveAuthBrand(snapshot: BrandingSnapshot, options: AuthBrandO
 	const host = isOfficial ? null : ((options.isDocumentInstance ? options.documentHost : null) ?? apiHost);
 	return {
 		productName,
-		usesDefaultName: productName === PRODUCT_NAME,
+		usesDefaultName: productName === 'Fluxer',
 		logoCandidates,
 		wordmarkUrl: resolveUrl(branding.wordmark_url),
 		backdropUrl: isOfficial ? null : resolveUrl(branding.sign_in_backdrop_url),

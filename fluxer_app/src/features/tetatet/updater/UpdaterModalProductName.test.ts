@@ -42,22 +42,22 @@ describe('updater modals before an instance runtime is active', () => {
 		expect(RuntimeConfig.getSnapshotOrNull()).toBeNull();
 		modals.pushManagedShellUpdateModal({version: '1.2.1', flatpakAppId: null});
 		expect(lastDescription()).toBe(
-			'Fluxer 1.2.1 is available. Update it with your package manager, or download the new version.',
+			'tetatet 1.2.1 is available. Update it with your package manager, or download the new version.',
 		);
 		modals.pushManagedShellUpdateModal({version: '1.2.1', flatpakAppId: 'br.app.tetatet'});
-		expect(lastDescription()).toContain('Fluxer 1.2.1');
+		expect(lastDescription()).toContain('tetatet 1.2.1');
 		modals.pushManagedShellUpdateModal({version: null, flatpakAppId: null});
-		expect(lastDescription()).toContain('Update Fluxer');
+		expect(lastDescription()).toContain('Update tetatet');
 		modals.pushUpdateAvailableModal('1.2.1', () => undefined);
-		expect(lastDescription()).toContain('to update Fluxer');
+		expect(lastDescription()).toContain('to update tetatet');
 		modals.pushUpdateAvailableModal(null, () => undefined);
-		expect(lastDescription()).toContain('to update Fluxer');
+		expect(lastDescription()).toContain('to update tetatet');
 		modals.pushDesktopUpdateAvailableModal(() => undefined);
-		expect(lastDescription()).toContain('Fluxer closes');
+		expect(lastDescription()).toContain('tetatet closes');
 		modals.pushUnsupportedUpdateModal('managed-package');
-		expect(lastDescription()).toContain('Update Fluxer');
+		expect(lastDescription()).toContain('Update tetatet');
 		modals.pushUnsupportedUpdateModal('platform');
-		expect(lastDescription()).toContain('inside Fluxer');
+		expect(lastDescription()).toContain('inside tetatet');
 		modals.pushUpdateCheckFailedModal();
 		expect(() => renders.at(-1)?.()).not.toThrow();
 	});

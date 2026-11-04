@@ -122,7 +122,7 @@ function toolbarTextFor(color: string | null): string {
 function resolvePreviewBrand(draft: BrandingPreviewDraft): ResolvedPreviewBrand {
 	const {sources} = draft;
 	const productName = draft.productName.trim() || PRODUCT_NAME;
-	const usesDefaultName = productName === PRODUCT_NAME;
+	const usesDefaultName = productName === 'Fluxer';
 	const logoUrl = sources.logo ?? sources.icon ?? sources.symbol;
 	const accentVariables = getInstanceBrandVariables(draft.themeColor ?? DEFAULT_ACCENT, 'dark', 1);
 	return {
