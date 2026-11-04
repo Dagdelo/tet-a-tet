@@ -264,6 +264,10 @@ class VoiceEngineV2AppConnectionHostAdapter extends Store {
 		return this.reconnect.shouldAutoReconnect;
 	}
 
+	get reconnectDelay(): number {
+		return this.reconnect.reconnectDelay;
+	}
+
 	get disconnecting(): boolean {
 		return this.isLocalDisconnecting;
 	}

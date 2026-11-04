@@ -2593,6 +2593,10 @@ class MediaEngineFacade extends Store {
 		return voiceEngineV2AppConnectionHostAdapter.shouldAutoReconnect;
 	}
 
+	getReconnectDelay(): number {
+		return voiceEngineV2AppConnectionHostAdapter.reconnectDelay;
+	}
+
 	markReconnectionAttempted(): void {
 		voiceEngineV2AppConnectionHostAdapter.markReconnectionAttempted();
 	}

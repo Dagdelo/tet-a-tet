@@ -2,6 +2,7 @@
 
 import GatewaySessions from '@app/features/gateway/transport/GatewaySessionPool';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {scheduleVoiceReconnect} from '@app/features/tetatet/voice/VoiceReconnectScheduler';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import {AudioPlaybackPermissionModal} from '@app/features/voice/components/modals/AudioPlaybackPermissionModal';
@@ -15,31 +16,24 @@ const logger = new Logger('VoiceReconnectionManager');
 const AutoReconnectHandler = observer(() => {
 	useMediaEngineVersion();
 	const socket = GatewaySessions.foregroundConnection.socket;
-	const hasAttemptedReconnection = useRef(false);
 	const lastChannel = MediaEngine.getLastConnectedChannel();
 	const shouldReconnect = MediaEngine.getShouldReconnect();
 	const lastChannelGuildId = lastChannel?.guildId ?? null;
 	const lastChannelId = lastChannel?.channelId ?? null;
 	useEffect(() => {
-		if (!socket || hasAttemptedReconnection.current) {
-			return;
-		}
-		if (!lastChannelGuildId || !lastChannelId || !shouldReconnect) {
+		if (!socket || !lastChannelGuildId || !lastChannelId || !shouldReconnect) {
 			return;
 		}
 		const lastChannel = {guildId: lastChannelGuildId, channelId: lastChannelId};
-		logger.info('Attempting to reconnect to last voice channel', lastChannel);
-		hasAttemptedReconnection.current = true;
-		const timerId = setTimeout(() => {
-			const stillShouldReconnect = MediaEngine.getShouldReconnect();
-			if (stillShouldReconnect) {
-				MediaEngine.connectToVoiceChannel(lastChannel.guildId, lastChannel.channelId);
-				MediaEngine.markReconnectionAttempted();
-			} else {
-				logger.info('Reconnection was cancelled, skipping');
-			}
-		}, 1500);
-		return () => clearTimeout(timerId);
+		const delayMs = MediaEngine.getReconnectDelay();
+		logger.info('Attempting to reconnect to last voice channel', {...lastChannel, delayMs});
+		return scheduleVoiceReconnect(lastChannel, {
+			delayMs,
+			shouldReconnect: () => MediaEngine.getShouldReconnect(),
+			markAttempted: () => MediaEngine.markReconnectionAttempted(),
+			connect: (target) => void MediaEngine.connectToVoiceChannel(target.guildId, target.channelId),
+			onSkipped: () => logger.info('Reconnection was cancelled, skipping'),
+		});
 	}, [lastChannelGuildId, lastChannelId, shouldReconnect, socket]);
 	return null;
 });
