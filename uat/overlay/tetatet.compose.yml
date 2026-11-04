@@ -72,7 +72,7 @@ services:
   nats:         { cgroup_parent: tetatet_uat.slice }
   meilisearch:  { cgroup_parent: tetatet_uat.slice }
   media-proxy:
-    image: ghcr.io/dagdelo/tetatet-media-proxy@sha256:95abcc804f52996335f6a7c38d9eaa4708a9445f1fba5ff8eed96769f55a4c83
+    image: ghcr.io/dagdelo/tetatet-media-proxy@sha256:6c4498aafb05e77a57a887182a30ca905c23abd1ff3ddba65a63853debd94940
     cgroup_parent: tetatet_uat.slice
   push:         { cgroup_parent: tetatet_uat.slice }
   static-proxy: { cgroup_parent: tetatet_uat.slice }
