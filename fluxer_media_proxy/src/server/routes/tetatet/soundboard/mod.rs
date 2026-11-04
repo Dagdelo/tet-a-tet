@@ -110,7 +110,8 @@ async fn serve_inner(app: Arc<AppState>, read: ReadRequest, hooks: Hooks) -> Res
     } else {
         None
     };
-    let response = if app.cfg.mode != DeploymentMode::Mp {
+    let response = if !serves_media(app.cfg.mode) {
+        reason = "mode";
         text(StatusCode::NOT_FOUND, "Not Found")
     } else if check.as_ref() == Some(&OriginCheck::Refused)
         && app.cfg.cors.mode == PolicyMode::Enforce
@@ -265,6 +266,11 @@ async fn serve_inner(app: Arc<AppState>, read: ReadRequest, hooks: Hooks) -> Res
     }
     tracing::info!(target: "tetatet_soundboard", sound_id = %read.sound_id, user_id = %user, status = %response.status().as_u16(), cache, reason, "soundboard fetch");
     response
+}
+/// Matches the public media gate in `dispatch::catch_all`: Mp and Upload serve
+/// signed media, Static and Relay do not.
+fn serves_media(mode: DeploymentMode) -> bool {
+    matches!(mode, DeploymentMode::Mp | DeploymentMode::Upload)
 }
 fn deny() -> Response {
     attachment_signature::denied_response(Verdict::Mismatch)

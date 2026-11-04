@@ -98,7 +98,7 @@ import {DotsThreeIcon, PlusIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {reaction} from 'mobx';
 import {observer} from 'mobx-react-lite';
-import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 
 const logger = new Logger('SoundboardPicker');
 
@@ -358,15 +358,18 @@ const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onState
 						onTouchCancel={cancelPress}
 						data-flx="tetatet.soundboard.picker.tile"
 					>
-						<span
-							className={styles.tileEmoji}
-							aria-hidden="true"
-							data-flx="tetatet.soundboard.picker.soundboard-picker.sound-tile.tile-emoji"
-						>
-							{sound.emoji ?? ''}
-						</span>
+						{sound.emoji ? (
+							<span
+								className={styles.tileEmoji}
+								aria-hidden="true"
+								data-flx="tetatet.soundboard.picker.soundboard-picker.sound-tile.tile-emoji"
+							>
+								{sound.emoji}
+							</span>
+						) : null}
 						<span
 							className={styles.tileName}
+							title={sound.name}
 							data-flx="tetatet.soundboard.picker.soundboard-picker.sound-tile.tile-name"
 						>
 							{sound.name}
@@ -574,6 +577,12 @@ export const SoundboardPicker = observer(() => {
 	return (
 		<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
 			<div className={styles.volumeRow} data-flx="tetatet.soundboard.picker.volume-row">
+				<div className={styles.volumeHeader} data-flx="tetatet.soundboard.picker.volume-header">
+					<span data-flx="tetatet.soundboard.picker.volume-label">{i18n._(SOUNDBOARD_USER_VOLUME_DESCRIPTOR)}</span>
+					<span className={styles.volumeValue} data-flx="tetatet.soundboard.picker.volume-value">
+						{SoundboardUserState.volume}%
+					</span>
+				</div>
 				<Slider
 					minValue={SOUNDBOARD_MIN_VOLUME}
 					maxValue={SOUNDBOARD_MAX_VOLUME}
@@ -588,7 +597,7 @@ export const SoundboardPicker = observer(() => {
 				/>
 			</div>
 			{sections.map((section) => (
-				<Fragment key={section.key}>
+				<section key={section.key} className={styles.section} data-flx="tetatet.soundboard.picker.section">
 					<div className={styles.sectionHeader} data-flx="tetatet.soundboard.picker.soundboard-picker.section-header">
 						{i18n._(SECTION_LABELS[section.key])}
 					</div>
@@ -653,7 +662,7 @@ export const SoundboardPicker = observer(() => {
 							) : null}
 						</div>
 					)}
-				</Fragment>
+				</section>
 			))}
 			{footer}
 		</div>

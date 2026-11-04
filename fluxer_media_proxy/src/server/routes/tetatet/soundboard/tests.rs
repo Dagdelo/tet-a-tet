@@ -509,3 +509,110 @@ async fn fetch_logs_do_not_include_signature() {
     assert!(fluxer_common::attachment_url_signature::SIGNATURE_PARAMETER_NAMES.contains(&"ex"));
     assert!(fluxer_common::attachment_url_signature::SIGNATURE_PARAMETER_NAMES.contains(&"hm"));
 }
+
+fn log_lines(output: &Arc<std::sync::Mutex<Vec<u8>>>, sound_id: &str) -> String {
+    let logged = String::from_utf8(output.lock().unwrap().clone()).unwrap();
+    let needle = format!("sound_id={sound_id} ");
+    logged
+        .lines()
+        .filter(|line| line.contains(&needle))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+fn hm_of(req: &ReadRequest) -> String {
+    req.query
+        .as_ref()
+        .unwrap()
+        .split("hm=")
+        .nth(1)
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn upload_mode_serves_signed_media() {
+    let output = capture_logs();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let app = app("upload", &root, false);
+    assert_eq!(app.cfg.mode, DeploymentMode::Upload);
+    let data = b"upload mode serves";
+    object(&root, data);
+    let req = request("10020", data);
+    let sig = hm_of(&req);
+    let response = fetch(&app, req).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "audio/wav");
+    assert_eq!(body(response).await, &data[..]);
+    let ok = log_lines(&output, "10020");
+    assert!(
+        ok.contains("status=200") && ok.contains("reason=\"ok\""),
+        "{ok}"
+    );
+    assert!(!ok.contains(&sig), "{ok}");
+    let mut forged = request("10023", data);
+    let q = forged.query.as_mut().unwrap();
+    let i = q.len() - 1;
+    q.replace_range(i.., if q.ends_with('A') { "B" } else { "A" });
+    assert_eq!(fetch(&app, forged).await.status(), StatusCode::NOT_FOUND);
+    let denied = log_lines(&output, "10023");
+    assert!(denied.contains("reason=\"forged\""), "{denied}");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn static_and_relay_modes_refuse_with_mode_reason() {
+    let output = capture_logs();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let data = b"refused modes";
+    object(&root, data);
+    for (name, mode, id) in [
+        ("static", DeploymentMode::Static, "10021"),
+        ("relay", DeploymentMode::Relay, "10024"),
+    ] {
+        let app = app(name, &root, false);
+        assert_eq!(app.cfg.mode, mode);
+        let req = request(id, data);
+        let sig = hm_of(&req);
+        let response = fetch(&app, req).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{name}");
+        assert_eq!(body(response).await, "Not Found", "{name}");
+        let logged = log_lines(&output, id);
+        assert!(logged.contains("status=404"), "{name}: {logged}");
+        assert!(logged.contains("reason=\"mode\""), "{name}: {logged}");
+        assert!(!logged.contains("malformed"), "{name}: {logged}");
+        assert!(!logged.contains(&sig), "{name}: {logged}");
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn malformed_request_still_logs_malformed_in_upload_mode() {
+    let output = capture_logs();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let app = app("upload", &root, false);
+    let mut req = request("10022", b"x");
+    req.file = "bad.mp3".into();
+    assert_eq!(fetch(&app, req).await.status(), StatusCode::NOT_FOUND);
+    let logged = log_lines(&output, "10022");
+    assert!(logged.contains("reason=\"malformed\""), "{logged}");
+}
+
+#[tokio::test]
+async fn preflight_follows_mode_gate() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    for (name, status) in [
+        ("mp", StatusCode::NO_CONTENT),
+        ("upload", StatusCode::NO_CONTENT),
+        ("static", StatusCode::NO_CONTENT),
+        ("relay", StatusCode::NOT_FOUND),
+    ] {
+        let app = app(name, &root, false);
+        assert_eq!(
+            options(State(app), HeaderMap::new()).await.status(),
+            status,
+            "{name}"
+        );
+    }
+}
