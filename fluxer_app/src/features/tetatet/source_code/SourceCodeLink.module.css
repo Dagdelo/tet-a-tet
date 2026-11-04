@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.link {
+	display: block;
+	margin-top: 0.25rem;
+	font-size: 0.6875rem;
+	line-height: 0.875rem;
+	color: var(--text-link);
+}
+
+.link:hover {
+	text-decoration: underline;
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {existsSync, readdirSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import path, {dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {
@@ -385,6 +385,12 @@ function resolveBuildInfo() {
 	};
 }
 
+function resolveTetatetVersion() {
+	const versionFile = path.join(MONOREPO_ROOT, 'tetatet', 'VERSION');
+	const version = existsSync(versionFile) ? readFileSync(versionFile, 'utf8').trim() : '';
+	return /^\d+\.\d+\.\d+$/u.test(version) ? `v${version}` : 'dev';
+}
+
 function getChunkRuntimeNames(runtime) {
 	if (runtime == null) {
 		return [];
@@ -721,6 +727,7 @@ export default () => {
 				'import.meta.env.MODE': JSON.stringify(mode),
 				'import.meta.env.BUILD_VERSION': JSON.stringify(buildInfo.version),
 				'import.meta.env.BUILD_CHANNEL': JSON.stringify(buildInfo.channel),
+				'import.meta.env.TETATET_VERSION': JSON.stringify(resolveTetatetVersion()),
 			}),
 			{
 				apply(compiler) {

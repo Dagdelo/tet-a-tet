@@ -5,6 +5,7 @@ import Config from '@app/features/app/config/Config';
 import DeveloperMode from '@app/features/devtools/state/DeveloperMode';
 import {UNKNOWN_DESCRIPTOR} from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {formatClientBuildInfo, getClientInfo, getClientInfoSync} from '@app/features/platform/utils/ClientInfo';
+import {SourceCodeLink} from '@app/features/tetatet/source_code/SourceCodeLink';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import FocusRing from '@app/features/ui/focus_ring/FocusRing';
@@ -102,17 +103,20 @@ export const ClientInfo = observer(() => {
 		TextCopyCommands.copy(i18n, formatClientBuildInfo(clientInfo, {unknownLabel}));
 	};
 	return (
-		<Tooltip text={i18n._(CLICK_TO_COPY_DESCRIPTOR)} data-flx="app.client-info.tooltip">
-			<FocusRing data-flx="app.client-info.focus-ring">
-				<button type="button" onClick={onClick} className={styles.button} data-flx="app.client-info.button.click">
-					{desktopBuildLabel && <span data-flx="app.client-info.span">{desktopBuildLabel}</span>}
-					<span data-flx="app.client-info.span--2">{buildLabel}</span>
-					<span data-flx="app.client-info.span--4">
-						{browserName} {browserVersion}
-					</span>
-					<span data-flx="app.client-info.span--5">{osDescription}</span>
-				</button>
-			</FocusRing>
-		</Tooltip>
+		<>
+			<Tooltip text={i18n._(CLICK_TO_COPY_DESCRIPTOR)} data-flx="app.client-info.tooltip">
+				<FocusRing data-flx="app.client-info.focus-ring">
+					<button type="button" onClick={onClick} className={styles.button} data-flx="app.client-info.button.click">
+						{desktopBuildLabel && <span data-flx="app.client-info.span">{desktopBuildLabel}</span>}
+						<span data-flx="app.client-info.span--2">{buildLabel}</span>
+						<span data-flx="app.client-info.span--4">
+							{browserName} {browserVersion}
+						</span>
+						<span data-flx="app.client-info.span--5">{osDescription}</span>
+					</button>
+				</FocusRing>
+			</Tooltip>
+			<SourceCodeLink data-flx="app.client-info.source-code-link" />
+		</>
 	);
 });

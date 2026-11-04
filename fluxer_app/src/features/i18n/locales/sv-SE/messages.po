@@ -34884,6 +34884,11 @@ msgstr "Sounds you heard"
 msgid "Source"
 msgstr "Källa"
 
+#. Link under the build info in settings to the page with the source archive of each release. {version} is the running release, such as "v1.2.0", which names the archive.
+#: src/features/tetatet/source_code/SourceCodeLink.tsx
+msgid "Source code {version}"
+msgstr "Source code {version}"
+
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/DesktopSettingsIndex.ts
 msgid "Source maps"
