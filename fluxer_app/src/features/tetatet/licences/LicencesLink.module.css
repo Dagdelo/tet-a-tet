@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+
+.link {
+	display: block;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-link);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.link:hover {
+	text-decoration: underline;
+}

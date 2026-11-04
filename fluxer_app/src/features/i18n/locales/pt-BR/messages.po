@@ -10932,6 +10932,11 @@ msgstr "Não foi possível baixar sua exportação de dados"
 msgid "Could not load the instance configuration. Try reloading the page."
 msgstr "Não foi possível carregar a configuração da instância. Tente recarregar a página."
 
+#. Error in the licenses view when the license list file cannot be loaded.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Could not load the list of licenses."
+msgstr "Não foi possível carregar a lista de licenças."
+
 #. Shown when the YouTube player script fails to load.
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Could not load the YouTube player."
@@ -13287,9 +13292,11 @@ msgstr "Sistema de design"
 msgid "Desktop"
 msgstr "Computador"
 
+#. Heading in the licenses view, shown only in the desktop app.
 #. Setup wizard branding preview tab that shows the desktop app title bar.
 #. User settings tab label shown on desktop builds when the OS could not be identified (fallback for the per-OS labels).
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
+#: src/features/tetatet/licences/LicencesMessages.ts
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Desktop app"
 msgstr "Aplicativo para computador"
@@ -17196,6 +17203,11 @@ msgstr "Tamanho da fonte"
 msgid "Fonts"
 msgstr "Fontes"
 
+#. Heading in the licenses view above fonts, emoji, artwork and WebAssembly modules bundled in the app.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Fonts, artwork and other components"
+msgstr "Fontes, artes e outros componentes"
+
 #. Unicode emoji category label.
 #: src/features/expressions/utils/UnicodeEmojis.ts
 msgid "Food & drink"
@@ -17730,6 +17742,11 @@ msgstr "Alcance dinâmico total"
 #: src/features/moderation/components/report/ReportStepDetails.tsx
 msgid "Full legal name (optional for child sexual abuse reports)"
 msgstr "Nome completo conforme documento (opcional para denúncias de abuso sexual infantil)"
+
+#. Expandable row in the licenses view that shows the full text of the AGPL-3.0.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Full license text"
+msgstr "Texto completo da licença"
 
 #. Label of the name field in the Operator Pass withdrawal and cancel dialogs. Consumer law asks for the name.
 #: src/features/premium/components/operator_pass/OperatorPassWithdrawModal.tsx
@@ -21399,6 +21416,11 @@ msgstr "Biblioteca cheia (máx. de {max} sons). Exclua um antes de adicionar out
 #: src/features/user/components/modals/tabs/components/EntranceSoundSection.tsx
 msgid "Library: {count} of {max}"
 msgstr "Biblioteca: {count} de {max}"
+
+#. Link in the settings footer and title of the view that lists the app license and third-party licenses.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Licenses"
+msgstr "Licenças"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
@@ -36581,6 +36603,11 @@ msgstr "Termos de serviço"
 msgid "Test URL unfurls and rendered embeds"
 msgstr "Testar prévias de URLs e conteúdos incorporados renderizados"
 
+#. First paragraph of the licenses view. Keep "tetatet", "Fluxer" and the license name as they are.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "tetatet is a modified version of Fluxer. Both are free software under the GNU Affero General Public License, version 3 or later."
+msgstr "O tetatet é uma versão modificada do Fluxer. Os dois são software livre sob a GNU Affero General Public License, versão 3 ou posterior."
+
 #. US state name, shown next to the country name in the mature content gate.
 #: src/features/user/utils/UserGeo.ts
 msgctxt "us-state"
@@ -36858,6 +36885,11 @@ msgstr "O app travou"
 msgid "The app has crashed. Checking for updates that might fix this issue…"
 msgstr "O app travou. Verificando se há atualizações que possam resolver o problema…"
 
+#. Text under the third-party software heading in the licenses view.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "The app includes these packages. Each one keeps its own license. Select a package to read it."
+msgstr "O app inclui estes pacotes. Cada um mantém a própria licença. Selecione um pacote para ler a licença dele."
+
 #. Activity log detail line under a lifted ban, for a temporary ban that had already ended on its own before it was lifted. A ban is the community ban, not the feature that blocks a user. {date} is when the ban ended, shown as a formatted date and time.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "The ban had already expired on {date}"
@@ -36904,6 +36936,11 @@ msgstr "A comunidade de origem desativou a clonagem, então não é possível co
 #: src/features/app/components/layout/GuildLayout.tsx
 msgid "The community you're looking for may have been deleted or you may not have access to it."
 msgstr "A comunidade que você procura pode ter sido excluída ou você não tem acesso a ela."
+
+#. Text in the licenses view, desktop app only. Keep the file names as they are.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "The desktop app also includes Electron, under the MIT license, and Chromium, under BSD-3-Clause and other licenses. Their license texts are in LICENSE.electron.txt and LICENSES.chromium.html in the install folder."
+msgstr "O app para computador também inclui o Electron, sob a licença MIT, e o Chromium, sob a BSD-3-Clause e outras licenças. Os textos dessas licenças estão em LICENSE.electron.txt e LICENSES.chromium.html, na pasta de instalação."
 
 #. Modal body shown when a desktop update download fails.
 #: src/features/updater/commands/UpdaterModalCommands.tsx
@@ -37465,6 +37502,11 @@ msgstr "Terceira opção"
 #: src/features/user/components/settings_utils/search_index/AuthorizedAppsIndex.ts
 msgid "Third party"
 msgstr "Terceiros"
+
+#. Heading in the licenses view above the list of open source packages bundled in the app.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Third-party software"
+msgstr "Software de terceiros"
 
 #. Error in the import-template form when the desktop app loaded the template from the third-party platform named by {theOtherPlatform} but its contents were not in the expected shape.
 #: src/features/guild/components/modals/add_guild_modal/shared.ts
@@ -38283,6 +38325,11 @@ msgstr "Esta proposta não está mais aberta."
 #: src/features/channel/components/SlashCommandParamBar.tsx
 msgid "This option is required. Please provide a value."
 msgstr "Esta opção é obrigatória. Por favor, forneça um valor."
+
+#. Shown in the licenses view when an expanded package has no license file of its own.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "This package ships no license file."
+msgstr "Este pacote não traz arquivo de licença."
 
 #. Voice participant status tooltip shown when channel permissions or voice suppression prevent another participant from speaking.
 #: src/features/voice/utils/VoiceMessageDescriptors.ts

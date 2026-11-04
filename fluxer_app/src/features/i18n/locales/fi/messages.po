@@ -10932,6 +10932,11 @@ msgstr "Vientiä ei voitu ladata"
 msgid "Could not load the instance configuration. Try reloading the page."
 msgstr "Instanssin konfiguraatiota ei voitu ladata. Yritä ladata sivu uudelleen."
 
+#. Error in the licenses view when the license list file cannot be loaded.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Could not load the list of licenses."
+msgstr "Could not load the list of licenses."
+
 #. Shown when the YouTube player script fails to load.
 #: src/features/tetatet/watch_party/WatchPartyMessages.ts
 msgid "Could not load the YouTube player."
@@ -13287,9 +13292,11 @@ msgstr "Suunnittelujärjestelmä"
 msgid "Desktop"
 msgstr "Työpöytä"
 
+#. Heading in the licenses view, shown only in the desktop app.
 #. Setup wizard branding preview tab that shows the desktop app title bar.
 #. User settings tab label shown on desktop builds when the OS could not be identified (fallback for the per-OS labels).
 #: src/features/app/components/setup/SetupBrandingPreview.tsx
+#: src/features/tetatet/licences/LicencesMessages.ts
 #: src/features/user/components/settings_utils/section_registry/SharedDescriptors.ts
 msgid "Desktop app"
 msgstr "Työpöytäsovellus"
@@ -17196,6 +17203,11 @@ msgstr "Fonttikoko"
 msgid "Fonts"
 msgstr "Fontit"
 
+#. Heading in the licenses view above fonts, emoji, artwork and WebAssembly modules bundled in the app.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Fonts, artwork and other components"
+msgstr "Fonts, artwork and other components"
+
 #. Unicode emoji category label.
 #: src/features/expressions/utils/UnicodeEmojis.ts
 msgid "Food & drink"
@@ -17730,6 +17742,11 @@ msgstr "Täysi dynaaminen alue"
 #: src/features/moderation/components/report/ReportStepDetails.tsx
 msgid "Full legal name (optional for child sexual abuse reports)"
 msgstr "Koko virallinen nimi (valinnainen lasten seksuaalista hyväksikäyttöä koskevissa ilmoituksissa)"
+
+#. Expandable row in the licenses view that shows the full text of the AGPL-3.0.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Full license text"
+msgstr "Full license text"
 
 #. Label of the name field in the Operator Pass withdrawal and cancel dialogs. Consumer law asks for the name.
 #: src/features/premium/components/operator_pass/OperatorPassWithdrawModal.tsx
@@ -21399,6 +21416,11 @@ msgstr "Kirjasto täynnä (enintään {max} ääntä). Poista yksi ennen uuden l
 #: src/features/user/components/modals/tabs/components/EntranceSoundSection.tsx
 msgid "Library: {count} of {max}"
 msgstr "Kirjasto: {count}/{max}"
+
+#. Link in the settings footer and title of the view that lists the app license and third-party licenses.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Licenses"
+msgstr "Licenses"
 
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/OptionPresets.ts
@@ -36581,6 +36603,11 @@ msgstr "Käyttöehdot"
 msgid "Test URL unfurls and rendered embeds"
 msgstr "Testaa URL-osoitteiden esikatseluja ja upotuksia"
 
+#. First paragraph of the licenses view. Keep "tetatet", "Fluxer" and the license name as they are.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "tetatet is a modified version of Fluxer. Both are free software under the GNU Affero General Public License, version 3 or later."
+msgstr "tetatet is a modified version of Fluxer. Both are free software under the GNU Affero General Public License, version 3 or later."
+
 #. US state name, shown next to the country name in the mature content gate.
 #: src/features/user/utils/UserGeo.ts
 msgctxt "us-state"
@@ -36858,6 +36885,11 @@ msgstr "Sovellus kaatui"
 msgid "The app has crashed. Checking for updates that might fix this issue…"
 msgstr "Sovellus kaatui. Tarkistetaan päivityksiä, jotka voisivat korjata ongelman…"
 
+#. Text under the third-party software heading in the licenses view.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "The app includes these packages. Each one keeps its own license. Select a package to read it."
+msgstr "The app includes these packages. Each one keeps its own license. Select a package to read it."
+
 #. Activity log detail line under a lifted ban, for a temporary ban that had already ended on its own before it was lifted. A ban is the community ban, not the feature that blocks a user. {date} is when the ban ended, shown as a formatted date and time.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "The ban had already expired on {date}"
@@ -36904,6 +36936,11 @@ msgstr "Yhteisö, josta tämä on peräisin, on poistanut kloonauksen käytöst�
 #: src/features/app/components/layout/GuildLayout.tsx
 msgid "The community you're looking for may have been deleted or you may not have access to it."
 msgstr "Etsimääsi yhteisöä ei ehkä enää ole tai sinulla ei ole siihen pääsyä."
+
+#. Text in the licenses view, desktop app only. Keep the file names as they are.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "The desktop app also includes Electron, under the MIT license, and Chromium, under BSD-3-Clause and other licenses. Their license texts are in LICENSE.electron.txt and LICENSES.chromium.html in the install folder."
+msgstr "The desktop app also includes Electron, under the MIT license, and Chromium, under BSD-3-Clause and other licenses. Their license texts are in LICENSE.electron.txt and LICENSES.chromium.html in the install folder."
 
 #. Modal body shown when a desktop update download fails.
 #: src/features/updater/commands/UpdaterModalCommands.tsx
@@ -37465,6 +37502,11 @@ msgstr "Kolmas vaihtoehto"
 #: src/features/user/components/settings_utils/search_index/AuthorizedAppsIndex.ts
 msgid "Third party"
 msgstr "Kolmas osapuoli"
+
+#. Heading in the licenses view above the list of open source packages bundled in the app.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "Third-party software"
+msgstr "Third-party software"
 
 #. Error in the import-template form when the desktop app loaded the template from the third-party platform named by {theOtherPlatform} but its contents were not in the expected shape.
 #: src/features/guild/components/modals/add_guild_modal/shared.ts
@@ -38283,6 +38325,11 @@ msgstr "Tämä tarjous ei ole enää voimassa."
 #: src/features/channel/components/SlashCommandParamBar.tsx
 msgid "This option is required. Please provide a value."
 msgstr "Tämä valinta on pakollinen. Anna arvo."
+
+#. Shown in the licenses view when an expanded package has no license file of its own.
+#: src/features/tetatet/licences/LicencesMessages.ts
+msgid "This package ships no license file."
+msgstr "This package ships no license file."
 
 #. Voice participant status tooltip shown when channel permissions or voice suppression prevent another participant from speaking.
 #: src/features/voice/utils/VoiceMessageDescriptors.ts

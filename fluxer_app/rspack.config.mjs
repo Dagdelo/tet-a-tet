@@ -14,6 +14,7 @@ import {
 } from '@rspack/core';
 import {getLinguiSwcPluginConfig} from './scripts/build/rspack/lingui.mjs';
 import {staticFilesPlugin} from './scripts/build/rspack/static-files.mjs';
+import {licenceNoticesPlugin} from './scripts/build/rspack/tetatet/licence-notices.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -717,6 +718,7 @@ export default () => {
 				fontsDir: path.join(MONOREPO_ROOT, 'packages', 'fonts'),
 				wasmCratesDir: path.join(ROOT_DIR, 'rust'),
 			}),
+			licenceNoticesPlugin({monorepoRoot: MONOREPO_ROOT}),
 			new DefinePlugin({
 				define: 'undefined',
 				__FLUXER_PRECACHE_MANIFEST__: JSON.stringify([]),

@@ -25,6 +25,7 @@ import {
 import {isKeyboardActivationKey} from '@app/features/input/utils/KeyboardUtils';
 import {activateLatestServiceWorker} from '@app/features/platform/types/Versioning';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {LicencesLink} from '@app/features/tetatet/licences/LicencesLink';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as TextCopyCommands from '@app/features/ui/commands/TextCopyCommands';
@@ -568,6 +569,7 @@ const MobileSettingsList = observer(
 					data-flx="app.mobile-settings-view.mobile-settings-list.client-info-container"
 				>
 					<ClientInfo data-flx="app.mobile-settings-view.mobile-settings-list.client-info" />
+					<LicencesLink data-flx="app.mobile-settings-view.mobile-settings-list.licences-link" />
 				</div>
 			</Scroller>
 		);

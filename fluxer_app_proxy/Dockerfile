@@ -74,6 +74,9 @@ COPY fluxer_app/pkgs/livekit-client/ ./fluxer_app/pkgs/livekit-client/
 COPY fluxer_app/rust/ ./fluxer_app/rust/
 COPY fluxer_app/scripts/ ./fluxer_app/scripts/
 COPY fluxer_app/src/ ./fluxer_app/src/
+COPY LICENSE ./
+COPY fluxer_static/THIRD_PARTY_LICENSES.md ./fluxer_static/
+COPY fluxer_static/emoji/LICENSE fluxer_static/emoji/NOTICE.md ./fluxer_static/emoji/
 COPY tetatet/VERSION ./tetatet/VERSION
 
 ENV BUILD_VERSION=${BUILD_VERSION} \

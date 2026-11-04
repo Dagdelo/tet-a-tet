@@ -35,6 +35,7 @@ import {
 	WHATS_NEW_DESCRIPTOR,
 } from '@app/features/i18n/utils/CommonMessageDescriptors';
 import {ComponentBus} from '@app/features/platform/utils/ComponentBus';
+import {LicencesLink} from '@app/features/tetatet/licences/LicencesLink';
 import {remFromPx} from '@app/features/theme/layout/RemFromPx';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
@@ -490,6 +491,9 @@ export const DesktopSettingsView: React.FC<DesktopSettingsViewProps> = observer(
 										) : null}
 									</div>
 								) : null}
+								<div className={styles.legalLinks} data-flx="app.desktop-settings-view.tetatet-licences">
+									<LicencesLink data-flx="app.desktop-settings-view.licences-link" />
+								</div>
 								<div className={styles.footerSpacer} data-flx="app.desktop-settings-view.footer-spacer" />
 							</div>
 						</SettingsModalSidebarFooter>
