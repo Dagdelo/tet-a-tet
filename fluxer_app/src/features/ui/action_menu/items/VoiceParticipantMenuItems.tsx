@@ -1,18 +1,22 @@
 import * as VoiceStateCommands from '@app/features/devtools/commands/VoiceStateCommands';
-import {CheckboxItem, SubMenu as MenuItemSubmenu} from '@app/features/ui/action_menu/ContextMenu';
+import {
+	createEntranceSoundListenerActions,
+	getEntranceSoundListenerView,
+} from '@app/features/tetatet/entrance_sound/EntranceSoundListenerControls';
+import {ENTRANCE_SOUND_USE_DEFAULT_DESCRIPTOR} from '@app/features/tetatet/entrance_sound/EntranceSoundMessages';
+import {CheckboxItem, MenuItem, SubMenu as MenuItemSubmenu} from '@app/features/ui/action_menu/ContextMenu';
 import {LocalMuteIcon, SelfDeafenIcon, SelfMuteIcon} from '@app/features/ui/action_menu/ContextMenuIcons';
 import styles from '@app/features/ui/action_menu/items/MenuItems.module.css';
 import {MenuItemSlider} from '@app/features/ui/action_menu/MenuItemSlider';
 
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
-import EntranceSoundListenerPrefs from '@app/features/voice/state/EntranceSoundListenerPrefs';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import {VOICE_DEAFEN_DESCRIPTOR, VOICE_USER_VOLUME_DESCRIPTOR} from '@app/features/voice/utils/VoiceMessageDescriptors';
 import {msg} from '@lingui/core/macro';
 import {useLingui} from '@lingui/react/macro';
 import {observer} from 'mobx-react-lite';
 import type React from 'react';
-import {useCallback} from 'react';
+import {useCallback, useMemo} from 'react';
 
 const MUTE_DESCRIPTOR = msg({
 	message: 'Mute',
@@ -149,20 +153,10 @@ interface EntranceSoundListenerSubmenuProps {
 
 export const EntranceSoundListenerSubmenu: React.FC<EntranceSoundListenerSubmenuProps> = observer(({userId}) => {
 	const {i18n} = useLingui();
-	const isMuted = EntranceSoundListenerPrefs.isMuted(userId);
-	const volume = EntranceSoundListenerPrefs.getVolume(userId);
-	const handleMuteToggle = useCallback(
-		(checked: boolean) => {
-			EntranceSoundListenerPrefs.setMuted(userId, checked);
-		},
-		[userId],
-	);
-	const handleVolumeChange = useCallback(
-		(value: number) => {
-			EntranceSoundListenerPrefs.setVolume(userId, value);
-		},
-		[userId],
-	);
+	const {muted: isMuted, volume, usingDefault} = getEntranceSoundListenerView(userId);
+	const actions = useMemo(() => createEntranceSoundListenerActions(userId), [userId]);
+	const handleMuteToggle = actions.setMuted;
+	const handleVolumeChange = actions.setVolume;
 	return (
 		<MenuItemSubmenu
 			label={i18n._(ENTRANCE_SOUND_SUBMENU_DESCRIPTOR)}
@@ -182,6 +176,13 @@ export const EntranceSoundListenerSubmenu: React.FC<EntranceSoundListenerSubmenu
 						maxValue={200}
 						onChange={handleVolumeChange}
 						data-flx="ui.action-menu.items.voice-participant-menu-items.entrance-sound-volume-slider"
+					/>
+					<MenuItem
+						label={i18n._(ENTRANCE_SOUND_USE_DEFAULT_DESCRIPTOR)}
+						disabled={usingDefault}
+						closeOnSelect={false}
+						onSelect={actions.useDefault}
+						data-flx="ui.action-menu.items.voice-participant-menu-items.entrance-sound-use-default"
 					/>
 				</>
 			)}

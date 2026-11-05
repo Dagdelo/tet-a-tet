@@ -3,6 +3,7 @@
 import {wrapDesktopLocalResourceURL} from '@app/features/messaging/utils/DesktopResourceUrl';
 import {Logger} from '@app/features/platform/utils/AppLogger';
 import StreamerMode from '@app/features/streamer_mode/state/StreamerMode';
+import {getEntranceSoundVolumePercent} from '@app/features/tetatet/entrance_sound/EntranceSoundVolumeResolver';
 import Sound from '@app/features/ui/state/Sound';
 import {getEffectiveAudioState} from '@app/features/voice/engine/VoiceEffectiveAudioState';
 import {
@@ -147,7 +148,7 @@ class EntranceSoundPlaybackEngine {
 		this.applyOutputDevice(ctx);
 		const buffer = await this.fetchAndDecode(url, hash);
 		if (!buffer) return;
-		const listenerVolumePct = EntranceSoundListenerPrefs.getVolume(userId);
+		const listenerVolumePct = getEntranceSoundVolumePercent(userId);
 		const outputVolumePct = VoiceSettings.getOutputVolume();
 		const gainValue = Math.max(
 			0,

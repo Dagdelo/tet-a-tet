@@ -83,6 +83,8 @@ export const MenuItemSlider = React.forwardRef<HTMLDivElement, MenuItemSliderPro
 							mini={true}
 							value={localValue}
 							step={step}
+							ariaLabel={label}
+							ariaValueText={formattedValue}
 							data-flx="ui.action-menu.menu-item-slider.slider"
 						/>
 					</div>

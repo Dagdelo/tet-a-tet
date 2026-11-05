@@ -8,13 +8,16 @@ import {
 import {getCachedNumberFormat} from '@app/features/i18n/utils/IntlCache';
 import {formatFileSize} from '@app/features/messaging/utils/FileUtils';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {renderEntranceSoundSlice, sourceFromAudioBuffer} from '@app/features/tetatet/entrance_sound/EntranceSoundGain';
+import {EntranceSoundGainControl} from '@app/features/tetatet/entrance_sound/EntranceSoundGainControl';
+import {EntranceSoundPreview} from '@app/features/tetatet/entrance_sound/EntranceSoundPreview';
+import {createBrowserPreviewPlayer} from '@app/features/tetatet/soundboard/editor/SoundboardPreviewPlayer';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {Spinner} from '@app/features/ui/components/Spinner';
 import {AudioWaveform, computePeaks} from '@app/features/voice/components/AudioWaveform';
 import styles from '@app/features/voice/components/EntranceSoundTrimmerModal.module.css';
 import {resolveAudioContextConstructor} from '@app/features/voice/engine/VoiceSharedAudioContext';
-import {encodeAudioBufferSliceToWav} from '@app/features/voice/utils/AudioWavEncode';
 import {
 	ENTRANCE_SOUND_MAX_BYTES,
 	ENTRANCE_SOUND_MAX_DURATION_MS,
@@ -87,9 +90,10 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 	const [isPlaying, setIsPlaying] = useState(false);
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
+	const [gainDb, setGainDb] = useState(0);
 	const audioContextRef = useRef<AudioContext | null>(null);
-	const sourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
-	const playbackStartedAtRef = useRef<number>(0);
+	const previewRef = useRef<EntranceSoundPreview | null>(null);
+	const playTokenRef = useRef(0);
 	const playbackOffsetRef = useRef<number>(0);
 	const rafRef = useRef<number | null>(null);
 
@@ -139,16 +143,8 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 	}, []);
 
 	const stopPlayback = useCallback(() => {
-		const node = sourceNodeRef.current;
-		if (node) {
-			try {
-				node.stop();
-			} catch {}
-			try {
-				node.disconnect();
-			} catch {}
-		}
-		sourceNodeRef.current = null;
+		playTokenRef.current++;
+		previewRef.current?.stop();
 		stopRaf();
 		setIsPlaying(false);
 		setPlayheadSeconds(null);
@@ -157,6 +153,8 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 	useEffect(() => {
 		return () => {
 			stopPlayback();
+			previewRef.current?.dispose();
+			previewRef.current = null;
 			const ctx = audioContextRef.current;
 			if (ctx) void ctx.close().catch(() => {});
 			audioContextRef.current = null;
@@ -164,43 +162,42 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 	}, [stopPlayback]);
 
 	const tickPlayhead = useCallback(() => {
-		const ctx = audioContextRef.current;
-		if (!ctx) return;
-		const elapsed = ctx.currentTime - playbackStartedAtRef.current;
-		const next = playbackOffsetRef.current + elapsed;
-		if (next >= endSeconds) {
-			stopPlayback();
-			return;
+		const elapsed = previewRef.current?.getElapsedSeconds() ?? null;
+		if (elapsed !== null) {
+			const next = playbackOffsetRef.current + elapsed;
+			if (next >= endSeconds) {
+				stopPlayback();
+				return;
+			}
+			setPlayheadSeconds(next);
 		}
-		setPlayheadSeconds(next);
 		rafRef.current = requestAnimationFrame(tickPlayhead);
 	}, [endSeconds, stopPlayback]);
 
 	const startPlayback = useCallback(() => {
-		const ctx = audioContextRef.current;
-		if (!ctx || !audioBuffer) return;
+		if (!audioBuffer) return;
 		stopPlayback();
-		const node = ctx.createBufferSource();
-		node.buffer = audioBuffer;
-		node.connect(ctx.destination);
-		sourceNodeRef.current = node;
+		previewRef.current ??= new EntranceSoundPreview(() => createBrowserPreviewPlayer(resolveAudioContextConstructor));
+		const token = ++playTokenRef.current;
 		playbackOffsetRef.current = startSeconds;
-		playbackStartedAtRef.current = ctx.currentTime;
-		node.onended = () => {
-			if (sourceNodeRef.current === node) {
-				stopPlayback();
-			}
-		};
-		try {
-			node.start(0, startSeconds, Math.max(0.001, endSeconds - startSeconds));
-			setIsPlaying(true);
-			setPlayheadSeconds(startSeconds);
-			rafRef.current = requestAnimationFrame(tickPlayhead);
-		} catch (playErr) {
-			logger.warn('Failed to start preview playback', {error: playErr});
-			stopPlayback();
-		}
-	}, [audioBuffer, startSeconds, endSeconds, stopPlayback, tickPlayhead]);
+		setIsPlaying(true);
+		setPlayheadSeconds(startSeconds);
+		rafRef.current = requestAnimationFrame(tickPlayhead);
+		previewRef.current
+			.play({source: sourceFromAudioBuffer(audioBuffer), startSeconds, endSeconds, gainDb})
+			.catch((playErr) => {
+				logger.warn('Failed to start preview playback', {error: playErr});
+			})
+			.then(() => {
+				if (playTokenRef.current === token) stopPlayback();
+			});
+	}, [audioBuffer, startSeconds, endSeconds, gainDb, stopPlayback, tickPlayhead]);
+
+	const handleGainChange = useCallback((next: number) => {
+		setGainDb(next);
+		previewRef.current?.setGain(next);
+		setError(null);
+	}, []);
 
 	const togglePlayback = useCallback(() => {
 		if (isPlaying) {
@@ -246,10 +243,11 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 		setError(null);
 		setSubmitting(true);
 		try {
-			const blob = encodeAudioBufferSliceToWav(audioBuffer, {
+			const {wav: blob} = renderEntranceSoundSlice({
+				source: sourceFromAudioBuffer(audioBuffer),
 				startSeconds,
 				endSeconds,
-				downmixToMono: true,
+				gainDb,
 			});
 			if (blob.size > ENTRANCE_SOUND_MAX_BYTES) {
 				setError(i18n._(ENCODED_TOO_LARGE_DESCRIPTOR, {limit: formatFileSize(i18n.locale, ENTRANCE_SOUND_MAX_BYTES)}));
@@ -269,7 +267,7 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 			logger.error('Failed to confirm trimmed entrance sound', error);
 			setSubmitting(false);
 		}
-	}, [audioBuffer, selectionDuration, startSeconds, endSeconds, onConfirm, stopPlayback, i18n]);
+	}, [audioBuffer, selectionDuration, startSeconds, endSeconds, gainDb, onConfirm, stopPlayback, i18n]);
 
 	const selectionTooShort = selectionDuration < MIN_DURATION_SECONDS;
 	const selectionTooLong = selectionDuration > MAX_DURATION_SECONDS + 0.001;
@@ -333,6 +331,11 @@ const EntranceSoundTrimmerModal: React.FC<EntranceSoundTrimmerModalProps> = obse
 						</span>
 					</Button>
 				</div>
+				<EntranceSoundGainControl
+					gainDb={gainDb}
+					onChange={handleGainChange}
+					data-flx="voice.entrance-sound-trimmer-modal.gain-control"
+				/>
 				{error ? (
 					<p className={styles.errorText} data-flx="voice.entrance-sound-trimmer-modal.error">
 						{error}

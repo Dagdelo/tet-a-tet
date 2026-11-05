@@ -5260,6 +5260,11 @@ msgstr "ऐप्लिकेशन"
 msgid "Applications & bots"
 msgstr "ऐप्लिकेशन और बॉट"
 
+#. Help text under the gain slider in the entrance sound trimmer.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Applied to the saved sound, so everyone hears it at this level. Peaks stay under -1 dBFS."
+msgstr "Applied to the saved sound, so everyone hears it at this level. Peaks stay under -1 dBFS."
+
 #. Short label in the entrance sound section. Keep it concise.
 #: src/features/user/components/modals/tabs/components/EntranceSoundSection.tsx
 msgid "Applies to"
@@ -15854,9 +15859,11 @@ msgstr "पूरा सिस्टम"
 msgid "Entire system audio"
 msgstr "पूरे सिस्टम का ऑडियो"
 
+#. Heading of the entrance sound controls for one person in their profile popout.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Voice menu submenu label for per-user entrance sound controls.
 #. Voice menu submenu label that contains per-user entrance sound mute and volume controls.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
 #: src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
 #: src/features/ui/action_menu/items/VoiceParticipantMenuItems.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
@@ -15867,6 +15874,11 @@ msgstr "एंट्रेंस साउंड"
 #: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
 msgid "Entrance sound files must be {limit} or less."
 msgstr "एंट्रेंस साउंड फ़ाइलें {limit} या उससे कम की होनी चाहिए।"
+
+#. Accessible label of the gain slider in the entrance sound trimmer.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Entrance sound gain in decibels"
+msgstr "Entrance sound gain in decibels"
 
 #. Title of the error modal shown when the entrance sound library quota is reached.
 #: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
@@ -15883,12 +15895,19 @@ msgstr "एंट्रेंस साउंड हटाया गया"
 msgid "Entrance sound saved"
 msgstr "एंट्रेंस साउंड सेव किया गया"
 
+#. Slider label for the playback volume of one person's entrance sound, locally only.
 #. Voice menu slider label adjusting playback volume of this user's entrance sound, locally only.
 #. Voice menu slider label for a user's entrance sound playback volume.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
 #: src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
 #: src/features/ui/action_menu/items/VoiceParticipantMenuItems.tsx
 msgid "Entrance sound volume"
 msgstr "एंट्रेंस साउंड वॉल्यूम"
+
+#. Label of the voice settings slider that sets the volume of every entrance sound the user hears.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Entrance sounds"
+msgstr "Entrance sounds"
 
 #. Title of the error modal shown when custom entrance sounds are disabled on the instance.
 #: src/features/user/components/modals/tabs/hooks/useEntranceSound.ts
@@ -17235,6 +17254,11 @@ msgstr "फ़ॉलो कर रहे हैं"
 msgid "Following master • {effectiveValue}"
 msgstr "मास्टर के अनुसार • {effectiveValue}"
 
+#. Shown when no volume is set for a person. {volume} is a percentage such as 100%, taken from the entrance sounds volume in voice settings.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Following the default volume ({volume})"
+msgstr "Following the default volume ({volume})"
+
 #: src/features/voice/components/StreamSettingsMenuContent.tsx
 msgid "Follows your Windows sound settings"
 msgstr "आपके विंडोज ध्वनि सेटिंग्स का अनुसरण करता है"
@@ -17808,6 +17832,11 @@ msgstr "पूरा नाम"
 #: src/features/lexical/composer/nodes/ComposerMentionPill.tsx
 msgid "Full user tag: {tag}"
 msgstr "पूरा यूज़र टैग: {tag}"
+
+#. Label of the slider in the entrance sound trimmer that raises or lowers the loudness of the saved sound.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Gain"
+msgstr "Gain"
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/search_index/VoiceVideoIndex.ts
@@ -23905,8 +23934,10 @@ msgstr "DM म्यूट करें"
 msgid "Mute DMs"
 msgstr "DM म्यूट करें"
 
+#. Checkbox label. Locally silences one person's entrance sound, only for the current user.
 #. Voice menu checkbox label that locally silences a user's entrance sound.
 #. Voice menu checkbox label. Locally silences this user's custom entrance sound when they join, only for the current user.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
 #: src/features/ui/action_menu/items/VoiceParticipantMenuData.tsx
 #: src/features/ui/action_menu/items/VoiceParticipantMenuItems.tsx
 msgid "Mute entrance sound"
@@ -31498,6 +31529,11 @@ msgstr "<0>{displayName}</0> को नमस्ते कहें। आपक
 #: src/features/user/components/settings_utils/section_registry/AppearanceSections.ts
 msgid "Scale"
 msgstr "स्केल"
+
+#. Help text under the entrance sounds volume slider in voice settings.
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
+msgid "Scales every entrance sound you hear. A volume you set for one person replaces this value for them."
+msgstr "Scales every entrance sound you hear. A volume you set for one person replaces this value for them."
 
 #: src/features/auth/components/modals/MfaTotpEnableModal.tsx
 msgid "Scan the QR code with your authenticator app."
@@ -41191,8 +41227,10 @@ msgstr "डार्क थीम का इस्तेमाल करें"
 msgid "Use dark theme across the application"
 msgstr "पूरे ऐप्लिकेशन में डार्क थीम का इस्तेमाल करें"
 
+#. Button and menu item that removes the volume set for one person, so their entrance sound follows the entrance sounds volume from voice settings.
 #. Developer tools debug menu label. Internal-only surface for developers; translators may keep this terse.
 #: src/features/channel/components/channel_header_components/developer_tools/DeveloperToolsShared.ts
+#: src/features/tetatet/entrance_sound/EntranceSoundMessages.ts
 msgid "Use default"
 msgstr "डिफ़ॉल्ट इस्तेमाल करें"
 

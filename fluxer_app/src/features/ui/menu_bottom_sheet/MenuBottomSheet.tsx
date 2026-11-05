@@ -275,6 +275,8 @@ const MenuSliderItem: React.FC<{item: MenuSliderType; isLast: boolean}> = observ
 					value={item.value}
 					mini={true}
 					step={item.step ?? 1}
+					ariaLabel={item.label}
+					ariaValueText={item.onFormat?.(item.value)}
 					data-flx="ui.menu-bottom-sheet.menu-bottom-sheet.menu-slider-item.slider"
 				/>
 			</div>

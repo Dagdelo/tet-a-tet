@@ -14,6 +14,7 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
 import {usePresenceCustomStatus} from '@app/features/presence/hooks/usePresenceCustomStatus';
 import MemberPresenceSubscription from '@app/features/presence/state/MemberPresenceSubscription';
 import Relationships from '@app/features/relationship/state/Relationships';
+import {EntranceSoundProfileControls} from '@app/features/tetatet/entrance_sound/EntranceSoundProfileControls';
 import {
 	getUserMenuAvatarUrl,
 	getUserMenuBannerUrl,
@@ -336,6 +337,12 @@ export const UserProfilePopout: React.FC<UserProfilePopoutProps> = observer(
 						userId={user.id}
 						onNavigate={handleClosePopout}
 						data-flx="user.user-profile-popout.voice-activity-section"
+					/>
+				)}
+				{!isWebhook && !isCurrentUser && (
+					<EntranceSoundProfileControls
+						userId={user.id}
+						data-flx="user.user-profile-popout.entrance-sound-profile-controls"
 					/>
 				)}
 				{profile && (

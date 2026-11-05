@@ -50,6 +50,11 @@ import {
 	UNBLOCK_USER_ACTION_DESCRIPTOR,
 } from '@app/features/relationship/utils/RelationshipMessageDescriptors';
 import {
+	createEntranceSoundListenerActions,
+	getEntranceSoundListenerView,
+} from '@app/features/tetatet/entrance_sound/EntranceSoundListenerControls';
+import {ENTRANCE_SOUND_USE_DEFAULT_DESCRIPTOR} from '@app/features/tetatet/entrance_sound/EntranceSoundMessages';
+import {
 	AcceptFriendRequestIcon,
 	AddNoteIcon,
 	BanMemberIcon,
@@ -137,7 +142,6 @@ import * as VoiceSettingsCommands from '@app/features/voice/commands/VoiceSettin
 import {CameraPreviewModalInRoom} from '@app/features/voice/components/modals/CameraPreviewModal';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import CallMediaPrefs from '@app/features/voice/state/CallMediaPrefs';
-import EntranceSoundListenerPrefs from '@app/features/voice/state/EntranceSoundListenerPrefs';
 import ParticipantVolume from '@app/features/voice/state/ParticipantVolume';
 import PopoutWindowManager, {
 	isVoicePopoutSupported,
@@ -306,8 +310,11 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 	const showConnectionVolumeControls = VoiceSettings.showConnectionVolumeControls;
 	const participantVolume = ParticipantVolume.getVolume(user.id);
 	const isParticipantLocallyMuted = ParticipantVolume.isLocalMuted(user.id);
-	const entranceSoundMuted = EntranceSoundListenerPrefs.isMuted(user.id);
-	const entranceSoundVolume = EntranceSoundListenerPrefs.getVolume(user.id);
+	const {
+		muted: entranceSoundMuted,
+		volume: entranceSoundVolume,
+		usingDefault: entranceSoundUsingDefault,
+	} = getEntranceSoundListenerView(user.id);
 	const connectionVolume = connectionId ? ParticipantVolume.getConnectionVolume(connectionId) : 100;
 	const streamVolume = streamKey ? StreamAudioPrefs.getVolume(streamKey) : 100;
 	const isStreamMuted = streamKey ? StreamAudioPrefs.isMuted(streamKey) : false;
@@ -413,22 +420,29 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 			}
 			return volumeControls;
 		};
+		const entranceSoundActions = createEntranceSoundListenerActions(user.id);
 		const buildEntranceSoundControls = (): MenuSubmenuItemType => ({
 			label: i18n._(ENTRANCE_SOUND_SUBMENU_DESCRIPTOR),
 			items: [
 				{
 					label: i18n._(MUTE_ENTRANCE_SOUND_DESCRIPTOR),
 					checked: entranceSoundMuted,
-					onChange: (checked: boolean) => EntranceSoundListenerPrefs.setMuted(user.id, checked),
+					onChange: entranceSoundActions.setMuted,
 				},
 				{
 					label: i18n._(ENTRANCE_SOUND_VOLUME_DESCRIPTOR),
 					value: entranceSoundVolume,
 					minValue: 0,
 					maxValue: 200,
-					onChange: (value: number) => EntranceSoundListenerPrefs.setVolume(user.id, value),
+					onChange: entranceSoundActions.setVolume,
 					onFormat: (value: number) => formatRoundedPercentage(i18n.locale, value),
 					factoryDefaultValue: 100,
+				},
+				{
+					label: i18n._(ENTRANCE_SOUND_USE_DEFAULT_DESCRIPTOR),
+					disabled: entranceSoundUsingDefault,
+					closeOnSelect: false,
+					onClick: entranceSoundActions.useDefault,
 				},
 			],
 		});
@@ -1414,6 +1428,7 @@ export function useVoiceParticipantMenuData(options: VoiceParticipantMenuDataOpt
 		isParticipantLocallyMuted,
 		entranceSoundMuted,
 		entranceSoundVolume,
+		entranceSoundUsingDefault,
 		connectionVolume,
 		isVideoDisabled,
 		callId,

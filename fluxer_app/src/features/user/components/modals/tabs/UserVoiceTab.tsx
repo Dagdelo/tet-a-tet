@@ -12,6 +12,7 @@ import {openMacPermissionsModal} from '@app/features/permissions/system/commands
 import {macPermissionNameDescriptor} from '@app/features/permissions/system/components/useMacPermissionControl';
 import MacPermissions from '@app/features/permissions/system/state/MacPermissions';
 import NativePermission from '@app/features/permissions/system/state/NativePermission';
+import {EntranceSoundMasterVolumeControl} from '@app/features/tetatet/entrance_sound/EntranceSoundMasterVolumeControl';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
@@ -655,6 +656,7 @@ export const VoiceTab: React.FC<VoiceTabProps> = observer(({voiceSettings}) => {
 						data-flx="user.voice-tab.slider--2"
 					/>
 				</div>
+				<EntranceSoundMasterVolumeControl data-flx="user.voice-tab.entrance-sound-master-volume" />
 			</SettingsTabSection>
 			<SettingsTabSection title={<Trans>Voice processing</Trans>} data-flx="user.voice-tab.voice-processing-section">
 				<div className={styles.audioProcessing} data-flx="user.voice-tab.audio-processing">
