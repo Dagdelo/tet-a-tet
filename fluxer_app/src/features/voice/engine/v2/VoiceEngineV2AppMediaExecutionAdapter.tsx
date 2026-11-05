@@ -14,6 +14,7 @@ import MediaPermission from '@app/features/permissions/system/state/MediaPermiss
 import {ensureNativePermission} from '@app/features/permissions/system/utils/NativePermissions';
 import {http} from '@app/features/platform/transport/RestTransport';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {postEntranceSoundWithOwnRing} from '@app/features/tetatet/soundboard/speaking/OwnEntranceRing';
 import {isDesktop} from '@app/features/ui/utils/NativeUtils';
 import {Store} from '@app/features/voice/engine/Store';
 import VoiceDevicePermissionState from '@app/features/voice/engine/VoiceDevicePermissionState';
@@ -1396,7 +1397,14 @@ class VoiceEngineV2AppMediaExecutionAdapter extends Store {
 		const resolved = EntranceSoundLibrary.resolveForScope(scope);
 		if (!resolved) return;
 		try {
-			await http.post(Endpoints.VOICE_CHANNEL_ENTRANCE_SOUND(channelId), {body: {sound_id: resolved.sound.id}});
+			await postEntranceSoundWithOwnRing({
+				durationMs: resolved.sound.durationMs,
+				post: () => http.post(Endpoints.VOICE_CHANNEL_ENTRANCE_SOUND(channelId), {body: {sound_id: resolved.sound.id}}),
+				isStillInChannel: () => {
+					const now = getVoiceConnectionContextFromMediaEngine();
+					return now?.channelId === channelId && now.connectionId === connection?.connectionId && !now.reconnecting;
+				},
+			});
 			logger.debug('Entrance sound play requested', {soundId: resolved.sound.id, scopeKind: resolved.scope.kind});
 		} catch (error) {
 			logger.warn('Failed to request entrance sound play', {error});

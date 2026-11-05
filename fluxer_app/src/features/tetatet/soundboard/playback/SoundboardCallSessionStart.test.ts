@@ -36,6 +36,7 @@ vi.mock('@app/features/voice/engine/MediaEngineFacade', async () => {
 
 vi.stubGlobal('window', {});
 await import('@app/features/tetatet/soundboard/playback/SoundboardCallSession');
+const {default: SoundboardSpeaking} = await import('@app/features/tetatet/soundboard/speaking/SoundboardSpeaking');
 
 describe('soundboard call session start without a picker button', () => {
 	afterAll(() => vi.unstubAllGlobals());
@@ -60,5 +61,26 @@ describe('soundboard call session start without a picker button', () => {
 			(state.media as {connectionId: string}).connectionId = 'c';
 		});
 		expect(mocks.ensureContext).toHaveBeenCalledTimes(2);
+	});
+
+	it('clears the speaking ring on leave and on reconnect, and a late end does not hit the next call', () => {
+		runInAction(() => {
+			Object.assign(state.media as object, {connected: true, channelId: '300', connectionId: 'r1'});
+			(state.flag as {on: boolean}).on = true;
+		});
+		const end = SoundboardSpeaking.begin('100');
+		expect(SoundboardSpeaking.isSpeaking('100')).toBe(true);
+		runInAction(() => {
+			(state.media as {connectionId: string}).connectionId = 'r2';
+		});
+		expect(SoundboardSpeaking.isSpeaking('100')).toBe(false);
+		const second = SoundboardSpeaking.begin('100');
+		end();
+		expect(SoundboardSpeaking.isSpeaking('100')).toBe(true);
+		runInAction(() => {
+			(state.media as {connected: boolean}).connected = false;
+		});
+		expect(SoundboardSpeaking.isSpeaking('100')).toBe(false);
+		second();
 	});
 });

@@ -20,6 +20,7 @@ import {SoundType, setSoundOutputDeviceIdResolver} from '@app/features/notificat
 import MediaPermission from '@app/features/permissions/system/state/MediaPermission';
 import NativePermission from '@app/features/permissions/system/state/NativePermission';
 import {Logger} from '@app/features/platform/utils/AppLogger';
+import {useSoundboardSpeakingVersion} from '@app/features/tetatet/soundboard/speaking/SoundboardSpeakingVersion';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
 import {modal} from '@app/features/ui/commands/ModalCommands';
 import * as SoundCommands from '@app/features/ui/commands/SoundCommands';
@@ -2801,7 +2802,7 @@ class MediaEngineFacade extends Store {
 const instance = new MediaEngineFacade();
 
 export function useMediaEngineVersion(): number {
-	return useStoreVersion(instance);
+	return useStoreVersion(instance) + useSoundboardSpeakingVersion();
 }
 
 export function useVoiceEngineV2Model(): VoiceEngineV2Model {

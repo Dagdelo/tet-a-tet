@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
+import SoundboardSpeaking from '@app/features/tetatet/soundboard/speaking/SoundboardSpeaking';
 import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import {startSoundboardSessionSync} from '@app/features/tetatet/soundboard/state/SoundboardSessionSync';
@@ -13,11 +14,13 @@ export function startSoundboardCallSession(): void {
 	startSoundboardSessionSync();
 	if (!isSoundboardEnabled() || !MediaEngine.connected) {
 		startedCallKey = null;
+		SoundboardSpeaking.clear();
 		return;
 	}
 	const callKey = `${MediaEngine.channelId}:${MediaEngine.connectionId}`;
 	if (callKey === startedCallKey) return;
 	startedCallKey = callKey;
+	SoundboardSpeaking.clear();
 	SoundboardPlaybackEngine.ensureContext();
 	void SoundboardServerClock.ensureSample();
 }

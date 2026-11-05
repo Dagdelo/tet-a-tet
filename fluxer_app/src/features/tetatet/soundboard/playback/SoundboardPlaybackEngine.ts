@@ -27,6 +27,8 @@ export interface SoundboardPlayParams {
 	receiveMs?: number;
 	isCurrent?: () => boolean;
 	onStarted?: () => void;
+	// Runs once for a play that started, when its source ends, is stopped, or the engine drops it.
+	onEnded?: () => void;
 }
 
 interface HeldPlay {
@@ -43,6 +45,7 @@ class SoundboardPlaybackEngine {
 	private audioContext: AudioContext | null = null;
 	private lastAppliedSinkId: string | null = null;
 	private liveSources: Array<AudioBufferSourceNode> = [];
+	private finishers = new Map<AudioBufferSourceNode, () => void>();
 	private pending = new Map<string, Promise<AudioBuffer | null>>();
 	private held = new Set<HeldPlay>();
 	private gestureCleanup: (() => void) | null = null;
@@ -62,7 +65,7 @@ class SoundboardPlaybackEngine {
 			}
 			this.audioContext = ctx;
 			this.lastAppliedSinkId = null;
-			this.liveSources = [];
+			this.endAllSources();
 		}
 		if (ctx.state === 'suspended') {
 			this.tryResume(ctx);
@@ -205,6 +208,18 @@ class SoundboardPlaybackEngine {
 		});
 	}
 
+	private endAllSources(): void {
+		for (const [source, finish] of [...this.finishers]) {
+			try {
+				source.stop();
+			} catch {
+				// Already stopped.
+			}
+			finish();
+		}
+		this.liveSources = [];
+	}
+
 	private startSource(ctx: AudioContext, buffer: AudioBuffer, params: SoundboardPlayParams): boolean {
 		try {
 			this.applyOutputDevice(ctx);
@@ -215,6 +230,7 @@ class SoundboardPlaybackEngine {
 				} catch {
 					// Already stopped.
 				}
+				if (oldest) this.finishers.get(oldest)?.();
 			}
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
@@ -224,11 +240,18 @@ class SoundboardPlaybackEngine {
 				Math.min(MAX_VOLUME_GAIN, (SoundboardUserState.volume / 100) * (VoiceSettings.getOutputVolume() / 100)),
 			);
 			source.connect(gain).connect(ctx.destination);
+			const finish = (): void => {
+				if (!this.finishers.delete(source)) return;
+				this.liveSources = this.liveSources.filter((live) => live !== source);
+				params.onEnded?.();
+			};
 			source.onended = () => {
 				this.liveSources = this.liveSources.filter((live) => live !== source);
+				finish();
 			};
 			this.liveSources.push(source);
 			source.start();
+			this.finishers.set(source, finish);
 			if (params.playId !== undefined) {
 				logger.debug('Soundboard play timing', {
 					play_id: params.playId,
@@ -239,6 +262,7 @@ class SoundboardPlaybackEngine {
 			return true;
 		} catch (error) {
 			logger.warn('Failed to start soundboard source', {hash: params.hash, error_name: errorName(error)});
+			this.liveSources = this.liveSources.filter((live) => this.finishers.has(live));
 			return false;
 		}
 	}
@@ -270,7 +294,7 @@ class SoundboardPlaybackEngine {
 		for (const entry of this.held) clearTimeout(entry.timer);
 		this.held.clear();
 		this.gestureCleanup?.();
-		this.liveSources = [];
+		this.endAllSources();
 		this.pending.clear();
 		this.audioContext = null;
 		this.lastAppliedSinkId = null;

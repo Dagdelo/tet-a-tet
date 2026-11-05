@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import type {VoiceState} from '@app/features/gateway/types/GatewayVoiceTypes';
+import SoundboardSpeaking from '@app/features/tetatet/soundboard/speaking/SoundboardSpeaking';
 import {
 	isVoiceEngineV2AppParticipantSpeaking,
 	type VoiceEngineV2AppParticipantSpeakingSnapshot,
 } from '@app/features/voice/engine/v2/VoiceEngineV2AppSelectors';
 
 interface VoiceParticipantDisplaySnapshot extends VoiceEngineV2AppParticipantSpeakingSnapshot {
+	userId?: string | null;
 	isMicrophoneEnabled?: boolean | null;
 	isCameraEnabled?: boolean | null;
 	isScreenShareEnabled?: boolean | null;
@@ -50,6 +52,7 @@ function resolveSelfMute({
 }
 
 export function resolveVoiceParticipantSpeaking(args: ResolveVoiceParticipantSpeakingArgs): boolean {
+	if (SoundboardSpeaking.isSpeaking(args.voiceState?.user_id ?? args.participant?.userId)) return true;
 	if (!isVoiceEngineV2AppParticipantSpeaking(args.participant)) return false;
 	if (resolveSelfMute(args)) return false;
 	if (args.permissionMuted) return false;

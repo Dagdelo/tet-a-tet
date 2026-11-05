@@ -5,6 +5,7 @@ import {Logger} from '@app/features/platform/utils/AppLogger';
 import {startSoundboardCallSession} from '@app/features/tetatet/soundboard/playback/SoundboardCallSession';
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
 import {SOUNDBOARD_PLAYED_TOAST_DESCRIPTOR} from '@app/features/tetatet/soundboard/SoundboardMessages';
+import {trackSpeakingPlay} from '@app/features/tetatet/soundboard/speaking/SoundboardSpeaking';
 import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import SoundboardListenerPrefs from '@app/features/tetatet/soundboard/state/SoundboardListenerPrefs';
 import SoundboardRecentlyHeard from '@app/features/tetatet/soundboard/state/SoundboardRecentlyHeard';
@@ -92,6 +93,7 @@ export async function handleSoundboardSoundPlay(data: unknown, _context: Gateway
 	if (ParticipantVolume.isLocalMuted(event.sender_id)) return;
 	if (SoundboardListenerPrefs.isSoundMuted(event.sound.id)) return;
 
+	const ring = trackSpeakingPlay(event.sender_id);
 	await SoundboardPlaybackEngine.play({
 		hash: event.sound.hash,
 		url: event.url,
@@ -100,7 +102,9 @@ export async function handleSoundboardSoundPlay(data: unknown, _context: Gateway
 		receiveMs,
 		isCurrent,
 		onStarted: () => {
+			ring.onStarted();
 			if (event.sender_id !== Users.currentUserId) showPlayedToast(event.sender_id, event.guild_id, event.channel_id);
 		},
+		onEnded: ring.onEnded,
 	});
 }

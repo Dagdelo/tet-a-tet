@@ -15,10 +15,12 @@ import {
 	SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR,
 	SOUNDBOARD_TIMED_OUT_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
+import {trackSpeakingPlay} from '@app/features/tetatet/soundboard/speaking/SoundboardSpeaking';
 import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
 import SoundboardSeenPlays from '@app/features/tetatet/soundboard/state/SoundboardSeenPlays';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
+import Users from '@app/features/user/state/Users';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import {SOUNDBOARD_PLAY_MAX_AGE_MS, SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
@@ -70,12 +72,15 @@ export async function playSoundboardSound(sound: SoundboardSoundEntry): Promise<
 		}
 		const fresh = SoundboardServerClock.serverNow() - response.issued_at < SOUNDBOARD_PLAY_MAX_AGE_MS;
 		if (response.duplicate && !fresh) return 'skipped';
+		const ring = Users.currentUserId ? trackSpeakingPlay(Users.currentUserId) : null;
 		await SoundboardPlaybackEngine.play({
 			hash: sound.hash,
 			url: response.url,
 			issuedAt: response.issued_at,
 			playId,
 			isCurrent,
+			onStarted: ring?.onStarted,
+			onEnded: ring?.onEnded,
 		});
 		return 'played';
 	} catch (error) {

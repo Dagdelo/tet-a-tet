@@ -201,7 +201,7 @@ export function useVoiceParticipantAvatarEntries({
 	guildId?: string | null;
 	channelId?: string | null;
 } = {}): Array<VoiceParticipantAvatarEntry> {
-	useMediaEngineVersion();
+	const mediaEngineVersion = useMediaEngineVersion();
 	const voiceEngineV2Model = useVoiceEngineV2Model();
 	const participantSnapshots = MediaEngine.participants;
 	const connectionVoiceStates = MediaEngine.connectionVoiceStates;
@@ -252,7 +252,15 @@ export function useVoiceParticipantAvatarEntries({
 			channelId,
 			getTieBreaker: (entry) => entry.connectionId,
 		});
-	}, [channelId, connectionVoiceStates, guildId, localEffectiveSelfMute, localSelfDeaf, participantSnapshots]);
+	}, [
+		channelId,
+		connectionVoiceStates,
+		guildId,
+		localEffectiveSelfMute,
+		localSelfDeaf,
+		mediaEngineVersion,
+		participantSnapshots,
+	]);
 }
 
 interface VoiceParticipantPopoutRowProps {

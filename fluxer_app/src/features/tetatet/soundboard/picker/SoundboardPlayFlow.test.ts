@@ -72,10 +72,12 @@ vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
 	SOUNDBOARD_SOUND_BLOCKED_ERROR_DESCRIPTOR: {id: 'sound_blocked'},
 }));
 vi.mock('@app/features/ui/commands/ToastCommands', () => ({createToast: mocks.createToast}));
+vi.mock('@app/features/user/state/Users', () => ({default: {currentUserId: '200'}}));
 vi.mock('@app/features/voice/engine/MediaEngineFacade', () => ({default: mocks.media}));
 vi.mock('@lingui/core', () => ({i18n: {_: (descriptor: {id: string}) => descriptor.id}}));
 
 import {playSoundboardSound} from '@app/features/tetatet/soundboard/picker/SoundboardPlayFlow';
+import SoundboardSpeaking from '@app/features/tetatet/soundboard/speaking/SoundboardSpeaking';
 
 const SOUND = {
 	id: '555',
@@ -148,6 +150,24 @@ describe('playSoundboardSound', () => {
 		await playSoundboardSound(SOUND);
 		expect(mocks.play).toHaveBeenCalledTimes(1);
 		expect(mocks.play.mock.calls[0][0]).toMatchObject({hash: SOUND.hash, url: body.url, issuedAt: body.issued_at});
+	});
+
+	it('rings the sender own avatar from the local start to the local end', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response());
+		await playSoundboardSound(SOUND);
+		const params = mocks.play.mock.calls[0][0] as {onStarted: () => void; onEnded: () => void};
+		expect(SoundboardSpeaking.isSpeaking('200')).toBe(false);
+		params.onStarted();
+		expect(SoundboardSpeaking.isSpeaking('200')).toBe(true);
+		params.onEnded();
+		expect(SoundboardSpeaking.isSpeaking('200')).toBe(false);
+	});
+
+	it('does not ring when the engine never starts the play', async () => {
+		mocks.postSoundboardPlay.mockResolvedValue(response());
+		mocks.play.mockResolvedValue('dropped_stale');
+		await playSoundboardSound(SOUND);
+		expect(SoundboardSpeaking.isSpeaking('200')).toBe(false);
 	});
 
 	it('plays a duplicate issued under 2 s ago', async () => {
