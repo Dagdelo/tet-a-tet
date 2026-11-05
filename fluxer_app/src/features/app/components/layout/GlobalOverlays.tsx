@@ -6,6 +6,7 @@ import {MEDIA_VIEWER_PORTAL_ROOT_ID} from '@app/features/messaging/components/mo
 import {createNamedLoadableComponent} from '@app/features/platform/components/loadable/LoadableComponent';
 import * as QuickSwitcherCommands from '@app/features/search/commands/QuickSwitcherCommands';
 import QuickSwitcher from '@app/features/search/state/QuickSwitcher';
+import {DesktopUpdatePrompt} from '@app/features/tetatet/updater/DesktopUpdatePrompt';
 import {ContextMenu} from '@app/features/ui/action_menu/ContextMenu';
 import {Popouts} from '@app/features/ui/popover/PopoverPopouts';
 import LayerManager from '@app/features/ui/state/LayerManager';
@@ -52,6 +53,7 @@ const GlobalOverlays: React.FC = observer(() => {
 			/>
 			<ContextMenu ownerDocument={document} data-flx="app.global-overlays.context-menu" />
 			<Toasts data-flx="app.global-overlays.toasts" />
+			<DesktopUpdatePrompt data-flx="app.global-overlays.desktop-update-prompt" />
 			<PiPOverlay data-flx="app.global-overlays.pi-p-overlay" />
 			<VoicePopoutHost data-flx="app.global-overlays.voice-popout-host" />
 			{isMobile && quickSwitcherBottomSheetLoaded && (

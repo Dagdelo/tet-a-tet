@@ -2954,6 +2954,11 @@ msgstr "1분"
 msgid "A new desktop version is available. Download the installer, then run it to update {productName}."
 msgstr "새로운 데스크톱 버전이 있습니다. 설치 파일을 다운로드한 다음 실행하여 {productName}을 업데이트하세요."
 
+#. Title of the small card that appears in the desktop app when an update is available. productName is the app name.
+#: src/features/tetatet/updater/DesktopUpdatePromptMessages.ts
+msgid "A new version of {productName} is ready"
+msgstr "A new version of {productName} is ready"
+
 #. Description for has:poll. Sentence case, no trailing punctuation.
 #: src/features/search/utils/SearchUtils.ts
 msgid "a poll"
@@ -21173,10 +21178,12 @@ msgid "Latency graph"
 msgstr "지연 시간 그래프"
 
 #. Button label that dismisses the update modal without taking action.
+#. Button on the desktop update card. Hides the card for 24 hours.
 #. Button that closes the restart prompt without restarting.
 #. Native desktop dialog button that closes an update dialog without updating.
 #. Short label in the desktop settings tab. Keep it concise.
 #: src/features/platform/utils/DesktopLocaleBridge.ts
+#: src/features/tetatet/updater/DesktopUpdatePromptMessages.ts
 #: src/features/theme_settings/components/DesktopWindowSection.tsx
 #: src/features/updater/commands/UpdaterModalCommands.tsx
 #: src/features/user/utils/UserMessageDescriptors.ts
@@ -40708,8 +40715,10 @@ msgid "Update my status"
 msgstr "내 상태 업데이트"
 
 #. Button label that closes the desktop app and opens the updater to install an available update.
+#. Button on the desktop update card. Starts the update, then the app closes and reopens, or reloads, when it finishes.
 #. Native desktop dialog button that installs the waiting desktop update.
 #: src/features/platform/utils/DesktopLocaleBridge.ts
+#: src/features/tetatet/updater/DesktopUpdatePromptMessages.ts
 #: src/features/updater/commands/UpdaterModalCommands.tsx
 msgid "Update now"
 msgstr "지금 업데이트"
@@ -41794,6 +41803,11 @@ msgstr "버몬트"
 #: src/features/theme_settings/components/ThemeDetailsModal.tsx
 msgid "Version"
 msgstr "버전"
+
+#. Line under the title of the desktop update card, shown only when the new version number is known. version is a number such as 1.4.0.
+#: src/features/tetatet/updater/DesktopUpdatePromptMessages.ts
+msgid "Version {version} is available."
+msgstr "Version {version} is available."
 
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #: src/features/user/components/settings_utils/section_registry/AccessibilitySections.ts
@@ -43121,8 +43135,10 @@ msgstr "무슨 일이 일어나고 있나요?"
 msgid "What's included"
 msgstr "포함 사항"
 
+#. Button on the desktop update card. Opens the changelog on the website in the default browser.
 #. Settings menu entry that opens the latest patch notes for the app on the website.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/updater/DesktopUpdatePromptMessages.ts
 msgid "What's new"
 msgstr "새로운 기능"
 
