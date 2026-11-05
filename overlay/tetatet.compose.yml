@@ -17,6 +17,7 @@ services:
   postgres:
     profiles: [bundled-postgres]   # Neon (D16). Fallback: enable this profile, see "Neon fallback".
   api:
+    image: ghcr.io/dagdelo/tetatet-api@sha256:0808d028c4d1784e464f1c81cdf12ec66f14fa1bf1ef5878ed49f2ecf8c24967
     networks: !override
       fluxer:
         ipv4_address: 10.0.42.10   # LiveKit's webhook target
@@ -25,6 +26,7 @@ services:
       postgres: !reset null
     cgroup_parent: tetatet.slice
   worker:
+    image: ghcr.io/dagdelo/tetatet-api@sha256:0808d028c4d1784e464f1c81cdf12ec66f14fa1bf1ef5878ed49f2ecf8c24967
     extra_hosts: ["livekit:host-gateway"]
     depends_on:
       postgres: !reset null
@@ -38,6 +40,7 @@ services:
       postgres: !reset null
     cgroup_parent: tetatet.slice
   gateway:
+    image: ghcr.io/dagdelo/tetatet-gateway@sha256:86c8857cead781777aaa53c0cbb36342b4f09f193b7c9819fe258cad47f3302d
     extra_hosts: ["livekit:host-gateway"]
     cgroup_parent: tetatet.slice
   livekit:
@@ -85,7 +88,9 @@ services:
   valkey:       { cgroup_parent: tetatet.slice }
   nats:         { cgroup_parent: tetatet.slice }
   meilisearch:  { cgroup_parent: tetatet.slice }
-  media-proxy:  { cgroup_parent: tetatet.slice }
+  media-proxy:
+    image: ghcr.io/dagdelo/tetatet-media-proxy@sha256:6c4498aafb05e77a57a887182a30ca905c23abd1ff3ddba65a63853debd94940
+    cgroup_parent: tetatet.slice
   push:         { cgroup_parent: tetatet.slice }
   static-proxy: { cgroup_parent: tetatet.slice }
   app-proxy:    { cgroup_parent: tetatet.slice }
