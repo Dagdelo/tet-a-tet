@@ -49,6 +49,7 @@ import {
 	getSoundboardSettingsAccess,
 } from '@app/features/tetatet/soundboard/settings/SoundboardSettingsAccess';
 import styles from '@app/features/tetatet/soundboard/settings/SoundboardSettingsTab.module.css';
+import SoundboardSuggestionsSection from '@app/features/tetatet/soundboard/settings/SoundboardSuggestionsSection';
 import SoundboardGuildSounds from '@app/features/tetatet/soundboard/state/SoundboardGuildSounds';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 import {Button} from '@app/features/ui/button/Button';
@@ -402,6 +403,13 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 
 	return (
 		<div className={styles.container} data-flx="tetatet.soundboard.settings.container">
+			{access.canReviewSuggestions ? (
+				<SoundboardSuggestionsSection
+					guildId={guildId}
+					canManage={canManage}
+					data-flx="tetatet.soundboard.settings.soundboard-settings-tab.soundboard-suggestions-section"
+				/>
+			) : null}
 			{access.showSounds ? (
 				<div className={styles.section} data-flx="tetatet.soundboard.settings.sounds-section">
 					<div className={styles.sectionHeader} data-flx="tetatet.soundboard.settings.sounds-header">

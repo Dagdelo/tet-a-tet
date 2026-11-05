@@ -25,8 +25,16 @@ import {
 	SOUNDBOARD_AUDIT_PERSONAL_OFF_ROW,
 	SOUNDBOARD_AUDIT_PERSONAL_ON_ROW,
 	SOUNDBOARD_AUDIT_POLICY_SUMMARY,
+	SOUNDBOARD_AUDIT_REJECT_REASON_ROW,
 	SOUNDBOARD_AUDIT_REMOVED_DEFAULT_ROW,
 	SOUNDBOARD_AUDIT_RENAMED_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTED_AS_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_BY_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_UNNAMED_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_REJECT_BY_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_REJECT_UNNAMED_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTIONS_OFF_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTIONS_ON_ROW,
 	SOUNDBOARD_AUDIT_UNBLOCK_SUMMARY,
 	SOUNDBOARD_AUDIT_UNBLOCK_UNNAMED_SUMMARY,
 	SOUNDBOARD_AUDIT_UPDATE_SUMMARY,
@@ -221,6 +229,102 @@ describe('soundboard audit presenters', () => {
 		expect(unblockUnnamed.summary.descriptor).toBe(SOUNDBOARD_AUDIT_UNBLOCK_UNNAMED_SUMMARY);
 	});
 
+	test('233 shows the allow_suggestions toggle row on and off', () => {
+		const on = presentAuditLogEntry(
+			entry(
+				AuditLogActionType.TETATET_SOUNDBOARD_POLICY_UPDATE,
+				[{key: 'allow_suggestions', old_value: false, new_value: true}],
+				GUILD_ID,
+			),
+			context,
+		);
+		expect(on.rows.map((r) => [r.sentence.descriptor, r.tone])).toEqual([[SOUNDBOARD_AUDIT_SUGGESTIONS_ON_ROW, 'add']]);
+		const off = presentAuditLogEntry(
+			entry(
+				AuditLogActionType.TETATET_SOUNDBOARD_POLICY_UPDATE,
+				[{key: 'allow_suggestions', old_value: true, new_value: false}],
+				GUILD_ID,
+			),
+			context,
+		);
+		expect(off.rows.map((r) => [r.sentence.descriptor, r.tone])).toEqual([
+			[SOUNDBOARD_AUDIT_SUGGESTIONS_OFF_ROW, 'remove'],
+		]);
+	});
+
+	test('236 names the sound and the suggester, with rows for emoji and default', () => {
+		const result = presentAuditLogEntry(
+			entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE, [
+				{key: 'name', new_value: 'Airhorn'},
+				{key: 'emoji', new_value: '📣'},
+				{key: 'is_default', new_value: true},
+				{key: 'creator_id', new_value: UPLOADER_ID},
+			]),
+			context,
+		);
+		expect(result.summary.descriptor).toBe(SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_BY_SUMMARY);
+		expect(result.summary.values.sound).toEqual(SOUND);
+		expect(result.summary.values.user).toEqual({kind: 'user', id: UPLOADER_ID});
+		expect(result.rows.map((r) => [r.sentence.descriptor, r.tone])).toEqual([
+			[SOUNDBOARD_AUDIT_EMOJI_SET_ROW, 'add'],
+			[SOUNDBOARD_AUDIT_MADE_DEFAULT_ROW, 'add'],
+		]);
+	});
+
+	test('236 with suggested_name adds the suggested-as row, without it and without a default has none', () => {
+		const renamed = presentAuditLogEntry(
+			entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE, [
+				{key: 'name', new_value: 'Airhorn'},
+				{key: 'is_default', new_value: false},
+				{key: 'creator_id', new_value: UPLOADER_ID},
+				{key: 'suggested_name', new_value: 'horn'},
+			]),
+			context,
+		);
+		expect(renamed.rows.map((r) => [r.sentence.descriptor, r.tone])).toEqual([
+			[SOUNDBOARD_AUDIT_SUGGESTED_AS_ROW, 'neutral'],
+		]);
+		expect(renamed.rows[0]?.sentence.values.name).toEqual({kind: 'name', value: 'horn'});
+		const plain = presentAuditLogEntry(
+			entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE, [
+				{key: 'name', new_value: 'Airhorn'},
+				{key: 'creator_id', new_value: UPLOADER_ID},
+			]),
+			context,
+		);
+		expect(plain.rows).toEqual([]);
+		const unnamed = presentAuditLogEntry(entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE, []), context);
+		expect(unnamed.summary.descriptor).toBe(SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_UNNAMED_SUMMARY);
+	});
+
+	test('237 names the sound and the suggester from old_value, with a reason row only when given', () => {
+		const withReason = presentAuditLogEntry(
+			entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT, [
+				{key: 'name', old_value: 'Airhorn'},
+				{key: 'creator_id', old_value: UPLOADER_ID},
+				{key: 'reason', old_value: 'Too loud'},
+			]),
+			context,
+		);
+		expect(withReason.summary.descriptor).toBe(SOUNDBOARD_AUDIT_SUGGESTION_REJECT_BY_SUMMARY);
+		expect(withReason.summary.values.sound).toEqual(SOUND);
+		expect(withReason.summary.values.user).toEqual({kind: 'user', id: UPLOADER_ID});
+		expect(withReason.rows.map((r) => [r.sentence.descriptor, r.tone])).toEqual([
+			[SOUNDBOARD_AUDIT_REJECT_REASON_ROW, 'neutral'],
+		]);
+		expect(withReason.rows[0]?.sentence.values.reason).toEqual({kind: 'text', value: 'Too loud'});
+		const without = presentAuditLogEntry(
+			entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT, [
+				{key: 'name', old_value: 'Airhorn'},
+				{key: 'creator_id', old_value: UPLOADER_ID},
+			]),
+			context,
+		);
+		expect(without.rows).toEqual([]);
+		const unnamed = presentAuditLogEntry(entry(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT, []), context);
+		expect(unnamed.summary.descriptor).toBe(SOUNDBOARD_AUDIT_SUGGESTION_REJECT_UNNAMED_SUMMARY);
+	});
+
 	test('no soundboard action falls back to the unknown summary', () => {
 		for (const action of Object.keys(TETATET_SOUNDBOARD_AUDIT_PRESENTERS)) {
 			const result = presentAuditLogEntry(entry(Number(action), []), context);
@@ -238,10 +342,12 @@ describe('soundboard audit actions', () => {
 		expect(getActionKind(AuditLogActionType.TETATET_SOUNDBOARD_POLICY_UPDATE)).toBe(AuditLogActionKind.UPDATE);
 		expect(getActionKind(AuditLogActionType.TETATET_SOUNDBOARD_SOUND_DELETE)).toBe(AuditLogActionKind.DELETE);
 		expect(getActionKind(AuditLogActionType.TETATET_SOUNDBOARD_SOUND_UNBLOCK)).toBe(AuditLogActionKind.DELETE);
+		expect(getActionKind(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE)).toBe(AuditLogActionKind.CREATE);
+		expect(getActionKind(AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT)).toBe(AuditLogActionKind.DELETE);
 	});
 
 	test('every soundboard action has an icon', () => {
-		expect(Object.keys(TETATET_SOUNDBOARD_AUDIT_ICONS)).toHaveLength(6);
+		expect(Object.keys(TETATET_SOUNDBOARD_AUDIT_ICONS)).toHaveLength(8);
 	});
 
 	test('getTranslatedAuditLogActions contains the six labels', () => {

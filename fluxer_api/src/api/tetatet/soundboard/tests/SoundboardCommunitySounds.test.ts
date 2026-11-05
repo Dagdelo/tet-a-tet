@@ -441,3 +441,107 @@ describe('guild creation racing a purge', () => {
 		}
 	});
 });
+
+it('hides pending sounds from deletion and removes their index during community purge', async () => {
+	const {createGuildID} = await import('@app/api/BrandedTypes');
+	const {purgeSoundboardGuildSounds} = await import('../SoundboardGuildSoundService');
+	const {SoundboardSuggestionRepository} = await import('../SoundboardSuggestionRepository');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		const deps = await installSoundboardTestServices(harness);
+		const {guild, owner} = await setupSoundboardGuild(harness);
+		const response = await uploadGuildSound(harness, owner.token, guild.id);
+		const sound = (await response.json()) as {id: string};
+		const repo = new SoundboardRepository();
+		const row = (await repo.getSound(BigInt(sound.id)))!;
+		await repo.updateSound({...row, state: 'pending', approval: 'pending'});
+		const index = new SoundboardSuggestionRepository();
+		await index.insertIndex({
+			user_id: row.creator_id,
+			sound_id: row.sound_id,
+			guild_id: row.owner_id,
+			created_at: row.created_at,
+		});
+		const scopes = [`sug:${guild.id}`, `sugm:${guild.id}:${owner.userId}`];
+		for (const scope of scopes) await deps.kv.seedQuota(scope, 1);
+		expect(
+			(
+				await harness.requestJson({
+					path: `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`,
+					method: 'DELETE',
+					headers: {authorization: owner.token},
+				})
+			).status,
+		).toBe(404);
+		for (const scope of scopes) expect(await deps.kv.getQuota(scope)).toBe(1);
+		expect(await purgeSoundboardGuildSounds(createGuildID(BigInt(guild.id)))).toEqual({deleted: 1});
+		expect(await index.listIndexForUser(row.creator_id)).toEqual([]);
+		for (const scope of scopes) expect(await deps.kv.getQuota(scope)).toBe(0);
+	} finally {
+		resetSoundboardTestServices();
+		await harness.shutdown();
+	}
+});
+
+it('renames and deletes a legacy sound row through community routes', async () => {
+	const {defineTable} = await import('@app/api/database/CassandraTableDsl');
+	const {upsertOne} = await import('@app/api/database/CassandraQueryExecution');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		await installSoundboardTestServices(harness);
+		const {guild, owner} = await setupSoundboardGuild(harness);
+		const response = await uploadGuildSound(harness, owner.token, guild.id);
+		const sound = (await response.json()) as {id: string};
+		const repo = new SoundboardRepository();
+		const row = (await repo.getSound(BigInt(sound.id)))!;
+		const {approval: _a, reviewed_by: _b, reviewed_at: _c, review_reason: _d, ...legacy} = row;
+		await repo.deleteSoundRows(row.sound_id, 'guild', row.owner_id);
+		const table = defineTable<typeof legacy, 'sound_id'>({
+			name: 'tetatet_sound',
+			columns: [
+				'sound_id',
+				'owner_kind',
+				'owner_id',
+				'creator_id',
+				'name',
+				'emoji',
+				'hash',
+				'size_bytes',
+				'duration_ms',
+				'sample_rate',
+				'is_default',
+				'state',
+				'created_at',
+				'updated_at',
+				'deleted_at',
+				'retain_until',
+			],
+			primaryKey: ['sound_id'],
+		});
+		await upsertOne(table.upsertAll(legacy));
+		expect(await repo.getSound(row.sound_id)).toMatchObject({
+			approval: null,
+			reviewed_by: null,
+			reviewed_at: null,
+			review_reason: null,
+		});
+		const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`;
+		expect(
+			(
+				await harness.requestJson({
+					path,
+					method: 'PATCH',
+					headers: {authorization: owner.token},
+					body: {name: 'renamed'},
+				})
+			).status,
+		).toBe(200);
+		expect((await repo.getSound(row.sound_id))?.name).toBe('renamed');
+		expect((await harness.requestJson({path, method: 'DELETE', headers: {authorization: owner.token}})).status).toBe(
+			204,
+		);
+	} finally {
+		resetSoundboardTestServices();
+		await harness.shutdown();
+	}
+});

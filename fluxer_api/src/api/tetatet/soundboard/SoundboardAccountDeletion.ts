@@ -6,10 +6,12 @@ import {isAccountClosed} from '@app/api/user/UserHelpers';
 import {SOUNDBOARD_PLAY_MAX_AGE_MS, SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import {SoundboardError} from './SoundboardErrors';
 import {PLAY_ISSUE_DEADLINE_MS} from './SoundboardPlayService';
-import {favoritesQuotaScope, personalQuotaScope} from './SoundboardQuotaScopes';
+import {favoritesQuotaScope, memberSuggestionQuotaScope, personalQuotaScope} from './SoundboardQuotaScopes';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 import {deleteOwnedSound} from './SoundboardSoundService';
+import {isIndexRowExpired, SoundboardSuggestionRepository} from './SoundboardSuggestionRepository';
+import {withdrawSuggestionAsSystem} from './SoundboardSuggestionService';
 import {deleteSoundboardUserData} from './SoundboardUserStateService';
 
 const ACCOUNT_WRITE_FENCE_MS = 600_000;
@@ -77,7 +79,29 @@ export async function cleanSoundboardAccount(userId: bigint): Promise<{soundsDel
 		const delay = quietFrom + ACCOUNT_PLAY_QUIET_MS - getSoundboardDeps().now();
 		if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
 	}
+	const suggestions = new SoundboardSuggestionRepository();
+	const guilds = new Set<bigint>();
+	for (const index of await suggestions.listIndexForUser(userId)) {
+		guilds.add(index.guild_id);
+		try {
+			const sound = await repo.getSound(index.sound_id);
+			if (sound?.approval === 'pending' && sound.state === 'pending') {
+				await withdrawSuggestionAsSystem(index.sound_id, index.guild_id, userId);
+			} else if (sound || isIndexRowExpired(index, getSoundboardDeps().now())) {
+				await suggestions.deleteIndex(userId, index.sound_id);
+			} else {
+				unfinished.push(String(index.sound_id));
+			}
+		} catch (error) {
+			unfinished.push(String(index.sound_id));
+			Logger.error(
+				{error, userId: String(userId), soundId: String(index.sound_id)},
+				'Soundboard suggestion deletion failed',
+			);
+		}
+	}
 	const {kv} = getSoundboardDeps();
+	for (const guildId of guilds) await kv.dropQuotaScope(memberSuggestionQuotaScope(guildId, userId));
 	await kv.dropQuotaScope(personalQuotaScope(userId));
 	await kv.dropQuotaScope(favoritesQuotaScope(userId));
 	await deleteSoundboardUserData(userId);

@@ -153,6 +153,8 @@ describe('soundboard contracts', () => {
 
 	it('validates policy defaults and integer bounds', () => {
 		expect(SoundboardPolicy.parse(SOUNDBOARD_POLICY_DEFAULTS)).toEqual(SOUNDBOARD_POLICY_DEFAULTS);
+		const {allow_suggestions: _, ...legacyPolicy} = SOUNDBOARD_POLICY_DEFAULTS;
+		expect(SoundboardPolicy.safeParse(legacyPolicy).success).toBe(false);
 		for (const cooldown_s of [-1, 61, 1.5]) {
 			expect(SoundboardPolicy.safeParse({...SOUNDBOARD_POLICY_DEFAULTS, cooldown_s}).success).toBe(false);
 		}
@@ -164,6 +166,10 @@ describe('soundboard contracts', () => {
 	it('parses picker responses with or without personal_allowed', () => {
 		const picker = {server_time: 0, pinned: [], trending: [], defaults: [], favorites: [], personal: []};
 		expect(SoundboardPickerResponse.parse(picker)).toEqual(picker);
+		expect(SoundboardPickerResponse.parse({...picker, suggestions_allowed: false})).toEqual({
+			...picker,
+			suggestions_allowed: false,
+		});
 		expect(SoundboardPickerResponse.parse({...picker, personal_allowed: false})).toEqual({
 			...picker,
 			personal_allowed: false,
@@ -198,6 +204,9 @@ describe('soundboard contracts', () => {
 			INVALID_PIN: 'SOUNDBOARD_INVALID_PIN',
 			STATE_BUSY: 'SOUNDBOARD_STATE_BUSY',
 			REPORT_NOT_ALLOWED: 'SOUNDBOARD_REPORT_NOT_ALLOWED',
+			SUGGESTIONS_DISABLED: 'SOUNDBOARD_SUGGESTIONS_DISABLED',
+			MAX_SUGGESTIONS: 'MAX_SOUNDBOARD_SUGGESTIONS',
+			SUGGESTION_NOT_NEEDED: 'SOUNDBOARD_SUGGESTION_NOT_NEEDED',
 		});
 	});
 
@@ -212,7 +221,7 @@ describe('soundboard contracts', () => {
 	});
 
 	it('validates partial policy updates', () => {
-		for (const update of [{cooldown_s: 0}, {allow_external: false}]) {
+		for (const update of [{cooldown_s: 0}, {allow_external: false}, {allow_suggestions: true}]) {
 			expect(SoundboardPolicyUpdateRequest.safeParse(update).success).toBe(true);
 		}
 		for (const update of [{}, {cooldown_s: 61}, {channel_limit_per_min: 0}, {cooldown_s: 1.5}]) {

@@ -39,3 +39,17 @@ export function soundUpdateChanges(before: TetatetSoundRow, after: TetatetSoundR
 	changes.unshift({key: 'name', old_value: before.name, new_value: after.name});
 	return changes;
 }
+
+export function suggestionApproveChanges(row: TetatetSoundRow, original: TetatetSoundRow): GuildAuditLogChange {
+	const changes = getGuildAuditLogService().computeChanges(null, soundAuditSnapshot(row));
+	if (row.name !== original.name) changes.push({key: 'suggested_name', new_value: original.name});
+	return changes;
+}
+export function suggestionRejectChanges(row: TetatetSoundRow, reason: string | null): GuildAuditLogChange {
+	const changes = getGuildAuditLogService().computeChanges(
+		{name: row.name, creator_id: String(row.creator_id), duration_ms: row.duration_ms},
+		null,
+	);
+	if (reason !== null) changes.push({key: 'reason', old_value: reason});
+	return changes;
+}

@@ -344,6 +344,36 @@ export const SOUNDBOARD_AUDIT_SOUND_UNBLOCKED_DESCRIPTOR = msg({
 	comment:
 		'Option in the activity log "Filter by action" dropdown. It shows only entries where a blocked soundboard sound was allowed again in this community.',
 });
+export const SOUNDBOARD_AUDIT_SUGGESTION_APPROVED_DESCRIPTOR = msg({
+	message: 'Sound suggestion approved',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a suggested soundboard sound was approved and added to the community.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_REJECTED_DESCRIPTOR = msg({
+	message: 'Sound suggestion rejected',
+	comment:
+		'Option in the activity log "Filter by action" dropdown. It shows only entries where a suggested soundboard sound was rejected.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_SUMMARY = msg({
+	message: '{actor} approved the suggested sound {sound}',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was approved and added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_UNNAMED_SUMMARY = msg({
+	message: '{actor} approved a suggested sound',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was approved when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_REJECT_SUMMARY = msg({
+	message: '{actor} rejected the suggested sound {sound}',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was rejected. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_REJECT_UNNAMED_SUMMARY = msg({
+	message: '{actor} rejected a suggested sound',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was rejected when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.',
+});
 export const SOUNDBOARD_AUDIT_CREATE_SUMMARY = msg({
 	message: '{actor} added the sound {sound}',
 	comment:
@@ -641,4 +671,182 @@ export const SOUNDBOARD_REPORT_OWN_SOUND_ERROR_DESCRIPTOR = msg({
 export const SOUNDBOARD_REPORT_START_ERROR_DESCRIPTOR = msg({
 	message: 'The report could not be started. Try again in a moment.',
 	comment: 'Error toast when the report for a sound could not be started because of a temporary failure.',
+});
+export const SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_LABEL_DESCRIPTOR = msg({
+	message: 'Allow sound suggestions',
+	comment:
+		'Label of the switch in the community soundboard settings that lets members who cannot add community sounds suggest one for review.',
+});
+export const SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_HINT_DESCRIPTOR = msg({
+	message: 'Members who cannot add sounds can suggest one. Members who can add sounds approve or reject it.',
+	comment:
+		'Hint under the allow-sound-suggestions switch. Members who can manage expressions add sounds directly and review the suggestions of other members.',
+});
+export const SOUNDBOARD_SUGGEST_SOUND_DESCRIPTOR = msg({
+	message: 'Suggest a sound',
+	comment:
+		'Soundboard picker button that opens the editor to suggest a sound for the community soundboard. Shown to members who cannot add community sounds themselves.',
+});
+export const SOUNDBOARD_YOUR_SUGGESTIONS_DESCRIPTOR = msg({
+	message: 'Your suggestions',
+	comment:
+		'Soundboard picker section heading for the sounds the user suggested to the community and that are waiting for review or were reviewed recently.',
+});
+export const SOUNDBOARD_SUGGEST_EDITOR_TITLE_DESCRIPTOR = msg({
+	message: 'Suggest a sound',
+	comment: 'Soundboard editor title when the user is suggesting a sound to the community instead of adding one.',
+});
+export const SOUNDBOARD_SUGGEST_SEND_DESCRIPTOR = msg({
+	message: 'Send suggestion',
+	comment: 'Soundboard editor save button when the user is suggesting a sound to the community.',
+});
+export const SOUNDBOARD_SUGGESTION_SENT_DESCRIPTOR = msg({
+	message: 'Suggestion sent',
+	comment: 'Toast shown after a sound was suggested to the community and now waits for review.',
+});
+export const SOUNDBOARD_SUGGESTION_STATUS_PENDING_DESCRIPTOR = msg({
+	message: 'Pending',
+	comment:
+		'Status badge on a suggested soundboard sound that nobody has reviewed yet. Keep it short, it sits next to the sound name.',
+});
+export const SOUNDBOARD_SUGGESTION_STATUS_APPROVED_DESCRIPTOR = msg({
+	message: 'Approved',
+	comment:
+		'Status badge on a suggested soundboard sound that was approved and added to the community. Keep it short, it sits next to the sound name.',
+});
+export const SOUNDBOARD_SUGGESTION_STATUS_REJECTED_DESCRIPTOR = msg({
+	message: 'Rejected',
+	comment:
+		'Status badge on a suggested soundboard sound that was rejected by a reviewer. Keep it short, it sits next to the sound name.',
+});
+export const SOUNDBOARD_SUGGESTION_STATUS_WITHDRAWN_DESCRIPTOR = msg({
+	message: 'Withdrawn',
+	comment:
+		'Status badge on a suggested soundboard sound that was taken back, either by the member who suggested it or because they left the community. Keep it short, it sits next to the sound name.',
+});
+export const SOUNDBOARD_SUGGESTION_REASON_DESCRIPTOR = msg({
+	message: 'Reason: {reason}',
+	comment:
+		'Line under a rejected soundboard suggestion that shows why the reviewer rejected it. {reason} is the text the reviewer wrote.',
+});
+export const SOUNDBOARD_SUGGESTION_WITHDRAW_DESCRIPTOR = msg({
+	message: 'Withdraw',
+	comment:
+		'Button and confirm button on a pending soundboard suggestion that takes the suggestion back so nobody reviews it.',
+});
+export const SOUNDBOARD_SUGGESTION_WITHDRAW_CONFIRM_DESCRIPTOR = msg({
+	message: 'Withdraw {name}?',
+	comment:
+		'Confirmation title before the user takes back a pending soundboard suggestion. {name} is the name of the sound.',
+});
+export const SOUNDBOARD_SUGGESTIONS_EMPTY_DESCRIPTOR = msg({
+	message: 'You have not suggested any sounds.',
+	comment:
+		'Empty state of the "Your suggestions" section in the soundboard picker when the user has no recent suggestions.',
+});
+export const SOUNDBOARD_SUGGESTIONS_REVIEW_EMPTY_DESCRIPTOR = msg({
+	message: 'No suggestions are waiting for review.',
+	comment:
+		'Empty state of the suggestions list in the community soundboard settings when no member has a suggestion waiting.',
+});
+export const SOUNDBOARD_SUGGESTIONS_HEADING_DESCRIPTOR = msg({
+	message: 'Suggestions',
+	comment:
+		'Heading of the section in the community soundboard settings that lists the sounds members suggested and that wait for review.',
+});
+export const SOUNDBOARD_SUGGESTIONS_WAITING_DESCRIPTOR = msg({
+	message: '{count} waiting',
+	comment:
+		'Badge next to the suggestions heading in the community soundboard settings. {count} is the number of suggestions waiting for review.',
+});
+export const SOUNDBOARD_SUGGESTED_BY_DESCRIPTOR = msg({
+	message: 'Suggested by {name}',
+	comment:
+		'Caption under a suggested sound in the community soundboard settings. {name} is the display name of the member who suggested it.',
+});
+export const SOUNDBOARD_SUGGESTION_APPROVE_DESCRIPTOR = msg({
+	message: 'Approve',
+	comment: 'Button on a suggested sound in the community soundboard settings that adds the sound to the community.',
+});
+export const SOUNDBOARD_SUGGESTION_REJECT_DESCRIPTOR = msg({
+	message: 'Reject',
+	comment: 'Button on a suggested sound in the community soundboard settings that declines the suggestion.',
+});
+export const SOUNDBOARD_SUGGESTION_APPROVE_TITLE_DESCRIPTOR = msg({
+	message: 'Approve {name}',
+	comment:
+		'Title of the dialog where a reviewer approves a suggested sound. {name} is the name of the sound. The reviewer can still change the name and the emoji.',
+});
+export const SOUNDBOARD_SUGGESTION_REJECT_TITLE_DESCRIPTOR = msg({
+	message: 'Reject {name}',
+	comment: 'Title of the dialog where a reviewer rejects a suggested sound. {name} is the name of the sound.',
+});
+export const SOUNDBOARD_SUGGESTION_REASON_LABEL_DESCRIPTOR = msg({
+	message: 'Reason (optional)',
+	comment:
+		'Label of the text field in the reject dialog where the reviewer can tell the member why the suggestion was rejected.',
+});
+export const SOUNDBOARD_SUGGESTION_MAKE_DEFAULT_DESCRIPTOR = msg({
+	message: 'Make it a default sound',
+	comment:
+		"Label of the switch in the approve dialog that makes the sound a default sound, which shows up for every member in the community's voice channels.",
+});
+export const SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR = msg({
+	message: 'You already have 3 suggestions waiting. Withdraw one or wait for a review.',
+	comment:
+		'Error toast when suggesting a sound fails because the user already has the maximum of 3 suggestions waiting in this community.',
+});
+export const SOUNDBOARD_SUGGESTION_MAX_COMMUNITY_ERROR_DESCRIPTOR = msg({
+	message: 'This community has 20 suggestions waiting. Try again after some are reviewed.',
+	comment:
+		'Error toast when suggesting a sound fails because the community already has the maximum of 20 suggestions waiting for review.',
+});
+export const SOUNDBOARD_SUGGESTIONS_DISABLED_ERROR_DESCRIPTOR = msg({
+	message: 'This community is not taking sound suggestions.',
+	comment: 'Error toast when suggesting a sound fails because the community turned sound suggestions off.',
+});
+export const SOUNDBOARD_SUGGESTION_NOT_NEEDED_ERROR_DESCRIPTOR = msg({
+	message: 'You can add sounds to this community yourself, so there is nothing to suggest.',
+	comment:
+		'Error toast when a member who is allowed to add community sounds tries to suggest one. They can add the sound directly.',
+});
+export const SOUNDBOARD_SUGGESTION_APPROVE_FULL_ERROR_DESCRIPTOR = msg({
+	message: 'This community has 100 sounds. Delete one before approving this suggestion.',
+	comment:
+		'Error toast when approving a suggested sound fails because the community already has the maximum of 100 sounds.',
+});
+export const SOUNDBOARD_SUGGESTION_GONE_ERROR_DESCRIPTOR = msg({
+	message: 'This suggestion is no longer available.',
+	comment:
+		'Error toast when the user acts on a soundboard suggestion that was already reviewed, withdrawn or removed in the meantime.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_BY_SUMMARY = msg({
+	message: '{actor} approved {sound}, suggested by {user}',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was approved and added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold. {user} is the member who suggested it, shown as a clickable user chip.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTION_REJECT_BY_SUMMARY = msg({
+	message: '{actor} rejected {sound}, suggested by {user}',
+	comment:
+		'Activity log summary for a suggested soundboard sound that was rejected. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold. {user} is the member who suggested it, shown as a clickable user chip.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTED_AS_ROW = msg({
+	message: 'Suggested as {name}',
+	comment:
+		'Activity log detail line under an approved soundboard suggestion whose reviewer changed the name. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {name} is the name the member originally suggested, shown in bold.',
+});
+export const SOUNDBOARD_AUDIT_REJECT_REASON_ROW = msg({
+	message: 'Reason: {reason}',
+	comment:
+		'Activity log detail line under a rejected soundboard suggestion. It continues the entry summary, so it has no subject. {reason} is the text the reviewer gave for rejecting it.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTIONS_ON_ROW = msg({
+	message: 'Sound suggestions turned on',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members who cannot add community sounds can now suggest one for review.',
+});
+export const SOUNDBOARD_AUDIT_SUGGESTIONS_OFF_ROW = msg({
+	message: 'Sound suggestions turned off',
+	comment:
+		'Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer suggest sounds. Suggestions already waiting stay open for review.',
 });

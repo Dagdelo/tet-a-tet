@@ -13,6 +13,8 @@ import {
 	SOUNDBOARD_COMMUNITY_LOAD_FAILED_DESCRIPTOR,
 	SOUNDBOARD_POLICY_ALLOW_PERSONAL_HINT_DESCRIPTOR,
 	SOUNDBOARD_POLICY_ALLOW_PERSONAL_LABEL_DESCRIPTOR,
+	SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_HINT_DESCRIPTOR,
+	SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_LABEL_DESCRIPTOR,
 	SOUNDBOARD_POLICY_BUSY_DESCRIPTOR,
 	SOUNDBOARD_POLICY_CHANNEL_LIMIT_HINT_DESCRIPTOR,
 	SOUNDBOARD_POLICY_CHANNEL_LIMIT_LABEL_DESCRIPTOR,
@@ -51,6 +53,7 @@ interface PolicyInputs {
 	channelLimit: string;
 	allowPersonal: boolean;
 	allowExternal: boolean;
+	allowSuggestions: boolean;
 }
 
 function inputsFromDraft(draft: SoundboardPolicyDraft): PolicyInputs {
@@ -59,6 +62,7 @@ function inputsFromDraft(draft: SoundboardPolicyDraft): PolicyInputs {
 		channelLimit: String(draft.channel_limit_per_min),
 		allowPersonal: draft.allow_personal,
 		allowExternal: draft.allow_external,
+		allowSuggestions: draft.allow_suggestions,
 	};
 }
 
@@ -72,6 +76,7 @@ function draftFromInputs(inputs: PolicyInputs): SoundboardPolicyDraft {
 		channel_limit_per_min: parseNumber(inputs.channelLimit),
 		allow_personal: inputs.allowPersonal,
 		allow_external: inputs.allowExternal,
+		allow_suggestions: inputs.allowSuggestions,
 	};
 }
 
@@ -210,6 +215,14 @@ const SoundboardPolicyForm: React.FC<{guildId: string}> = observer(({guildId}) =
 					disabled={saving}
 					onChange={(value) => setInputs({...inputs, allowExternal: value})}
 					data-flx="tetatet.soundboard.settings.policy.allow-external"
+				/>
+				<Switch
+					label={i18n._(SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_LABEL_DESCRIPTOR)}
+					description={i18n._(SOUNDBOARD_POLICY_ALLOW_SUGGESTIONS_HINT_DESCRIPTOR)}
+					value={inputs.allowSuggestions}
+					disabled={saving}
+					onChange={(value) => setInputs({...inputs, allowSuggestions: value})}
+					data-flx="tetatet.soundboard.settings.policy.allow-suggestions"
 				/>
 				<div className={styles.formActions} data-flx="tetatet.soundboard.settings.policy.actions">
 					<Button

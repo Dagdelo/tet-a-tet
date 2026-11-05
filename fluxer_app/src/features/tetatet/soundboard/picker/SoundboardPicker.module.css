@@ -251,6 +251,7 @@
 
 .footer {
 	display: flex;
+	flex-wrap: wrap;
 	justify-content: center;
 	padding-top: var(--spacing-2);
 	border-top: 0.0625rem solid var(--background-modifier-accent);
@@ -303,4 +304,22 @@
 .heardSender {
 	font-size: 0.75rem;
 	color: var(--text-tertiary);
+}
+
+.suggestionStatus {
+	font-size: 0.75rem;
+	font-weight: 600;
+	color: var(--text-secondary);
+}
+
+.suggestionReason {
+	font-size: 0.75rem;
+	color: var(--text-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.suggestionActions {
+	display: flex;
+	flex-shrink: 0;
+	gap: 0.5rem;
 }

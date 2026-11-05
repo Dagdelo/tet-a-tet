@@ -11,6 +11,7 @@ import {decodeSoundboardSource} from '@app/features/tetatet/soundboard/editor/So
 import {dragCarriesFiles, pickDroppedFile} from '@app/features/tetatet/soundboard/editor/SoundboardDrop';
 import {
 	createGuildEditorDeps,
+	createSuggestionEditorDeps,
 	type SoundboardEditorErrorKey,
 	SoundboardEditorFlow,
 } from '@app/features/tetatet/soundboard/editor/SoundboardEditorFlow';
@@ -42,12 +43,16 @@ import {
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_SAVING_DESCRIPTOR,
 	SOUNDBOARD_STOP_PREVIEW_DESCRIPTOR,
+	SOUNDBOARD_SUGGEST_EDITOR_TITLE_DESCRIPTOR,
+	SOUNDBOARD_SUGGEST_SEND_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_SENT_DESCRIPTOR,
 	SOUNDBOARD_TRIM_HINT_DESCRIPTOR,
 	SOUNDBOARD_VOLUME_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
 import SoundboardLibrary from '@app/features/tetatet/soundboard/state/SoundboardLibrary';
 import {Button} from '@app/features/ui/button/Button';
 import * as ModalCommands from '@app/features/ui/commands/ModalCommands';
+import * as ToastCommands from '@app/features/ui/commands/ToastCommands';
 import {Input} from '@app/features/ui/components/form/FormInput';
 import {Slider} from '@app/features/ui/components/Slider';
 import {Spinner} from '@app/features/ui/components/Spinner';
@@ -85,13 +90,24 @@ const ERROR_DESCRIPTORS = {
 	save_failed: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 } satisfies Record<SoundboardEditorErrorKey, unknown>;
 
-export type SoundboardEditorTarget = {kind: 'personal'} | {kind: 'guild'; guildId: string};
+export type SoundboardEditorTarget =
+	| {kind: 'personal'}
+	| {kind: 'guild'; guildId: string}
+	| {kind: 'suggestion'; guildId: string; channelId: string};
+
+function targetDepsFor(target: SoundboardEditorTarget) {
+	switch (target.kind) {
+		case 'guild':
+			return createGuildEditorDeps(target.guildId);
+		case 'suggestion':
+			return createSuggestionEditorDeps(target.guildId, target.channelId);
+		default:
+			return {upload: uploadSoundboardSound, library: SoundboardLibrary};
+	}
+}
 
 function createFlow(target: SoundboardEditorTarget): SoundboardEditorFlow {
-	const targetDeps =
-		target.kind === 'guild'
-			? createGuildEditorDeps(target.guildId)
-			: {upload: uploadSoundboardSound, library: SoundboardLibrary};
+	const targetDeps = targetDepsFor(target);
 	return new SoundboardEditorFlow({
 		decode: (file) => decodeSoundboardSource(file),
 		render: renderSoundboardClip,
@@ -112,6 +128,7 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 	const [dragging, setDragging] = useState(false);
 	const [playhead, setPlayhead] = useState<number | null>(null);
 	const reducedMotion = Accessibility.useReducedMotion;
+	const isSuggestion = target.kind === 'suggestion';
 
 	useEffect(() => () => flow.dispose(), [flow]);
 
@@ -202,7 +219,11 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 
 	const handleSave = async () => {
 		await flow.save();
-		if (flow.getSnapshot().saved) close();
+		if (flow.getSnapshot().saved) {
+			if (isSuggestion)
+				ToastCommands.createToast({type: 'success', children: i18n._(SOUNDBOARD_SUGGESTION_SENT_DESCRIPTOR)});
+			close();
+		}
 	};
 
 	let body: React.ReactNode;
@@ -340,7 +361,7 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 	return (
 		<Modal.Root size="small" centered data-flx="tetatet.soundboard.editor.modal-root">
 			<Modal.Header
-				title={i18n._(SOUNDBOARD_NEW_SOUND_DESCRIPTOR)}
+				title={i18n._(isSuggestion ? SOUNDBOARD_SUGGEST_EDITOR_TITLE_DESCRIPTOR : SOUNDBOARD_NEW_SOUND_DESCRIPTOR)}
 				onClose={close}
 				data-flx="tetatet.soundboard.editor.modal-header"
 			/>
@@ -409,7 +430,9 @@ const SoundboardEditorModal: React.FC<{target: SoundboardEditorTarget}> = observ
 					submitting={view.state === 'saving'}
 					data-flx="tetatet.soundboard.editor.save-button"
 				>
-					{view.state === 'saving' ? i18n._(SOUNDBOARD_SAVING_DESCRIPTOR) : i18n._(SOUNDBOARD_SAVE_DESCRIPTOR)}
+					{view.state === 'saving'
+						? i18n._(SOUNDBOARD_SAVING_DESCRIPTOR)
+						: i18n._(isSuggestion ? SOUNDBOARD_SUGGEST_SEND_DESCRIPTOR : SOUNDBOARD_SAVE_DESCRIPTOR)}
 				</Button>
 			</Modal.Footer>
 		</Modal.Root>

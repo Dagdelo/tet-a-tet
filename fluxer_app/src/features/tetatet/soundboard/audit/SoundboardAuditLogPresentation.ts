@@ -34,8 +34,18 @@ import {
 	SOUNDBOARD_AUDIT_PERSONAL_OFF_ROW,
 	SOUNDBOARD_AUDIT_PERSONAL_ON_ROW,
 	SOUNDBOARD_AUDIT_POLICY_SUMMARY,
+	SOUNDBOARD_AUDIT_REJECT_REASON_ROW,
 	SOUNDBOARD_AUDIT_REMOVED_DEFAULT_ROW,
 	SOUNDBOARD_AUDIT_RENAMED_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTED_AS_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_BY_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_UNNAMED_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_REJECT_BY_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_REJECT_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTION_REJECT_UNNAMED_SUMMARY,
+	SOUNDBOARD_AUDIT_SUGGESTIONS_OFF_ROW,
+	SOUNDBOARD_AUDIT_SUGGESTIONS_ON_ROW,
 	SOUNDBOARD_AUDIT_UNBLOCK_SUMMARY,
 	SOUNDBOARD_AUDIT_UNBLOCK_UNNAMED_SUMMARY,
 	SOUNDBOARD_AUDIT_UPDATE_SUMMARY,
@@ -154,6 +164,7 @@ function presentPolicyUpdate(entry: GuildAuditLogEntryResponse): AuditLogDomainR
 		numberRow(entry, 'channel_limit_per_min', SOUNDBOARD_AUDIT_CHANNEL_LIMIT_ROW),
 		toggleRow(entry, 'allow_personal', SOUNDBOARD_AUDIT_PERSONAL_ON_ROW, SOUNDBOARD_AUDIT_PERSONAL_OFF_ROW),
 		toggleRow(entry, 'allow_external', SOUNDBOARD_AUDIT_EXTERNAL_ON_ROW, SOUNDBOARD_AUDIT_EXTERNAL_OFF_ROW),
+		toggleRow(entry, 'allow_suggestions', SOUNDBOARD_AUDIT_SUGGESTIONS_ON_ROW, SOUNDBOARD_AUDIT_SUGGESTIONS_OFF_ROW),
 	].filter((candidate): candidate is AuditLogDetailRow => candidate !== null);
 	return presentSound({descriptor: SOUNDBOARD_AUDIT_POLICY_SUMMARY, values: {actor: actorPlaceholder(entry)}}, rows);
 }
@@ -170,6 +181,74 @@ function presentSoundUnblock(entry: GuildAuditLogEntryResponse): AuditLogDomainR
 	);
 }
 
+function suggestionSummary(
+	entry: GuildAuditLogEntryResponse,
+	name: string | null,
+	suggesterId: string | null,
+	withSuggester: MessageDescriptor,
+	named: MessageDescriptor,
+	unnamed: MessageDescriptor,
+): AuditLogSentence {
+	if (name !== null && suggesterId !== null) {
+		return {
+			descriptor: withSuggester,
+			values: {
+				actor: actorPlaceholder(entry),
+				sound: namePlaceholder(name),
+				user: {kind: 'user', id: suggesterId},
+			},
+		};
+	}
+	return nameSummary(entry, name, named, unnamed);
+}
+
+function presentSuggestionApprove(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const rows: Array<AuditLogDetailRow> = [];
+	const suggestedName = readString(readChange(entry, 'suggested_name')?.newValue);
+	if (suggestedName !== null) {
+		rows.push(
+			row('suggested_name', 'neutral', SOUNDBOARD_AUDIT_SUGGESTED_AS_ROW, {name: namePlaceholder(suggestedName)}),
+		);
+	}
+	const emojiText = readString(readChange(entry, 'emoji')?.newValue);
+	if (emojiText !== null) {
+		rows.push(row('emoji', 'add', SOUNDBOARD_AUDIT_EMOJI_SET_ROW, {emoji: textPlaceholder(emojiText)}));
+	}
+	if (readBoolean(readChange(entry, 'is_default')?.newValue) === true) {
+		rows.push(row('is_default', 'add', SOUNDBOARD_AUDIT_MADE_DEFAULT_ROW));
+	}
+	return presentSound(
+		suggestionSummary(
+			entry,
+			readNewName(entry),
+			readSnowflake(readChange(entry, 'creator_id')?.newValue),
+			SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_BY_SUMMARY,
+			SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_SUMMARY,
+			SOUNDBOARD_AUDIT_SUGGESTION_APPROVE_UNNAMED_SUMMARY,
+		),
+		rows,
+	);
+}
+
+function presentSuggestionReject(entry: GuildAuditLogEntryResponse): AuditLogDomainResult {
+	const rows: Array<AuditLogDetailRow> = [];
+	const reason = readString(readChange(entry, 'reason')?.oldValue);
+	if (reason !== null) {
+		rows.push(row('reason', 'neutral', SOUNDBOARD_AUDIT_REJECT_REASON_ROW, {reason: textPlaceholder(reason)}));
+	}
+	return presentSound(
+		suggestionSummary(
+			entry,
+			readOldName(entry) ?? readNewName(entry),
+			readSnowflake(readChange(entry, 'creator_id')?.oldValue),
+			SOUNDBOARD_AUDIT_SUGGESTION_REJECT_BY_SUMMARY,
+			SOUNDBOARD_AUDIT_SUGGESTION_REJECT_SUMMARY,
+			SOUNDBOARD_AUDIT_SUGGESTION_REJECT_UNNAMED_SUMMARY,
+		),
+		rows,
+	);
+}
+
 export const TETATET_SOUNDBOARD_AUDIT_PRESENTERS: Record<TetatetSoundboardAuditLogActionType, AuditLogPresenter> = {
 	[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_CREATE]: presentSoundCreate,
 	[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_UPDATE]: presentSoundUpdate,
@@ -177,4 +256,6 @@ export const TETATET_SOUNDBOARD_AUDIT_PRESENTERS: Record<TetatetSoundboardAuditL
 	[AuditLogActionType.TETATET_SOUNDBOARD_POLICY_UPDATE]: presentPolicyUpdate,
 	[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_BLOCK]: presentSoundBlock,
 	[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_UNBLOCK]: presentSoundUnblock,
+	[AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE]: presentSuggestionApprove,
+	[AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT]: presentSuggestionReject,
 };

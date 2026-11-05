@@ -64,6 +64,7 @@ const CREATOR_CHANGE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
 	AuditLogActionType.EMOJI_DELETE,
 	AuditLogActionType.STICKER_DELETE,
 	AuditLogActionType.TETATET_SOUNDBOARD_SOUND_DELETE,
+	AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT,
 ]);
 
 const OVERWRITE_ACTIONS: ReadonlySet<AuditLogActionType> = new Set([
@@ -245,6 +246,9 @@ export function collectGuildAuditLogUserIds(log: GuildAuditLog): Array<UserID> {
 	}
 	if (CREATOR_CHANGE_ACTIONS.has(log.actionType)) {
 		addUserId(findChange(log.changes, 'creator_id')?.old_value);
+	}
+	if (log.actionType === AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE) {
+		addUserId(findChange(log.changes, 'creator_id')?.new_value);
 	}
 	if (OVERWRITE_ACTIONS.has(log.actionType) && log.options.get('type') === '1') {
 		addUserId(log.targetId);

@@ -9,6 +9,7 @@ vi.mock('@lingui/core/macro', () => ({
 	msg: (descriptor: {message: string}) => ({id: descriptor.message, message: descriptor.message}),
 }));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardGuildSounds', () => ({default: {upsert: vi.fn()}}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardSuggestions', () => ({default: {addMine: vi.fn()}}));
 
 import {
 	type SoundboardEditorDeps,

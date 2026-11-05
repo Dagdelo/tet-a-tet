@@ -3,6 +3,7 @@
 import {
 	buildPickerSections,
 	pickerEntryUrl,
+	pickerFooterActions,
 	pickerPrefetchOrder,
 	pickerView,
 } from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
@@ -192,5 +193,29 @@ describe('pickerView', () => {
 		expect(pickerView({...base, libraryFailed: true}).view).toBe('error');
 		expect(pickerView({...base, pickerFailed: true}).view).toBe('error');
 		expect(pickerView({...base, pickerFailed: true, personalCount: 2}).view).toBe('ready');
+	});
+});
+
+describe('pickerFooterActions', () => {
+	it('shows only report in a DM', () => {
+		expect(pickerFooterActions({suggestions_allowed: true}, false)).toEqual({
+			report: true,
+			suggest: false,
+			mine: false,
+		});
+		expect(pickerFooterActions(null, false)).toEqual({report: true, suggest: false, mine: false});
+	});
+
+	it('shows neither extra action when an older API omits the field', () => {
+		expect(pickerFooterActions({}, true)).toEqual({report: true, suggest: false, mine: false});
+		expect(pickerFooterActions(null, true)).toEqual({report: true, suggest: false, mine: false});
+	});
+
+	it('shows only "your suggestions" when suggestions are not allowed', () => {
+		expect(pickerFooterActions({suggestions_allowed: false}, true)).toEqual({report: true, suggest: false, mine: true});
+	});
+
+	it('shows both when suggestions are allowed', () => {
+		expect(pickerFooterActions({suggestions_allowed: true}, true)).toEqual({report: true, suggest: true, mine: true});
 	});
 });

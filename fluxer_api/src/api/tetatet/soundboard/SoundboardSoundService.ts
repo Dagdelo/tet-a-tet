@@ -18,7 +18,14 @@ import {SoundboardError} from './SoundboardErrors';
 import {assertSoundboardEnabled} from './SoundboardFlag';
 import {checkDecodeFailures, checkSoundboardIpLimit, recordDecodeFailure} from './SoundboardIpLimits';
 import * as keys from './SoundboardKeys';
-import {defaultsQuotaScope, guildQuotaScope, personalQuotaScope, reserveQuotaSlot} from './SoundboardQuotaScopes';
+import {
+	defaultsQuotaScope,
+	guildQuotaScope,
+	memberSuggestionQuotaScope,
+	personalQuotaScope,
+	reserveQuotaSlot,
+	suggestionQuotaScope,
+} from './SoundboardQuotaScopes';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 import type {TetatetSoundRow} from './SoundboardTables';
@@ -62,7 +69,11 @@ export async function createSoundForOwner({
 	emoji,
 	base64,
 	owner,
-	quota: quotaSpec,
+	quotas,
+	initial,
+	soundId,
+	createdAtMs,
+	writeDeadlineMs,
 	ipBucketChecked = false,
 }: {
 	user: User;
@@ -71,7 +82,11 @@ export async function createSoundForOwner({
 	emoji?: string | null;
 	base64: string;
 	owner: {kind: 'user' | 'guild'; id: bigint};
-	quota: {scope: string; limit: number};
+	quotas: Array<{scope: string; limit: number; full: () => SoundboardError}>;
+	initial?: {state: 'pending'; approval: 'pending'};
+	soundId?: bigint;
+	createdAtMs?: number;
+	writeDeadlineMs?: number;
 	ipBucketChecked?: boolean;
 }): Promise<TetatetSoundRow> {
 	assertSoundboardEnabled(user);
@@ -99,17 +114,7 @@ export async function createSoundForOwner({
 		throw new SoundboardError(SoundboardErrorCodes.INVALID_AUDIO, 400, {reason: 'decode'});
 	}
 	const hash = createHash('sha256').update(bytes).digest('hex');
-	const scope = quotaSpec.scope;
-	const reservation = randomUUID();
-	const quota = await reserveQuotaSlot({
-		scope,
-		limit: quotaSpec.limit,
-		reservationId: reservation,
-		nowMs: deps.now(),
-		fence,
-	});
-	if (quota === 'full') throw new SoundboardError(SoundboardErrorCodes.MAX_SOUNDS, 400, {max: quotaSpec.limit});
-	const id = generateSnowflake();
+	const id = soundId ?? generateSnowflake();
 	const now = new Date(deps.now());
 	let inserted = false;
 	let refCreated = false;
@@ -125,12 +130,41 @@ export async function createSoundForOwner({
 		duration_ms: wav.durationMs,
 		sample_rate: wav.sampleRate,
 		is_default: false,
-		state: 'live',
-		created_at: now,
+		state: initial?.state ?? 'live',
+		approval: initial?.approval ?? null,
+		reviewed_by: null,
+		reviewed_at: null,
+		review_reason: null,
+		created_at: createdAtMs === undefined ? now : new Date(createdAtMs),
 		updated_at: now,
 		deleted_at: null,
 		retain_until: null,
 	};
+	const reservations: Array<{scope: string; id: string}> = [];
+	try {
+		for (const quota of quotas) {
+			const id = randomUUID();
+			if (
+				(await reserveQuotaSlot({
+					scope: quota.scope,
+					limit: quota.limit,
+					reservationId: id,
+					nowMs: deps.now(),
+					fence,
+				})) === 'full'
+			)
+				throw quota.full();
+			reservations.push({scope: quota.scope, id});
+		}
+	} catch (error) {
+		if (fence.isFresh())
+			for (const reservation of reservations)
+				await deps.kv
+					.releaseQuota(reservation.scope, reservation.id)
+					.catch((error) => Logger.error({error}, 'Soundboard quota release failed'));
+		else Logger.warn({userId: String(user.id)}, 'Soundboard upload quota cleanup skipped after fence expired');
+		throw error;
+	}
 	try {
 		await retryLock(keys.objectLockKey(hash), 30, async () => {
 			fence.assertFresh();
@@ -147,11 +181,13 @@ export async function createSoundForOwner({
 					if (await deps.kv.isGuildPurging(String(owner.id)))
 						throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_GUILD, 404);
 					fence.assertFresh();
+					if (writeDeadlineMs !== undefined && deps.now() > writeDeadlineMs) throw unavailable();
 					await repository.insertSound(row);
 					inserted = true;
 				});
 			} else {
 				fence.assertFresh();
+				if (writeDeadlineMs !== undefined && deps.now() > writeDeadlineMs) throw unavailable();
 				await repository.insertSound(row);
 				inserted = true;
 			}
@@ -160,7 +196,11 @@ export async function createSoundForOwner({
 	} catch (error) {
 		if (!inserted && refCreated) await repository.deleteObjectRef(hash, id).catch(() => {});
 		if (!inserted) {
-			if (fence.isFresh()) await deps.kv.releaseQuota(scope, reservation);
+			if (fence.isFresh())
+				for (const reservation of reservations)
+					await deps.kv
+						.releaseQuota(reservation.scope, reservation.id)
+						.catch((error) => Logger.error({error}, 'Soundboard quota release failed'));
 			else Logger.warn({userId: String(user.id)}, 'Soundboard upload quota cleanup skipped after fence expired');
 			throw error instanceof SoundboardError ? error : unavailable();
 		}
@@ -168,9 +208,10 @@ export async function createSoundForOwner({
 		Logger.error({error, soundId: String(id)}, 'Soundboard upload cleanup failed after insert');
 	} finally {
 		if (inserted && fence.isFresh())
-			await deps.kv
-				.commitQuota(scope, reservation)
-				.catch((error) => Logger.error({error}, 'Soundboard quota commit failed'));
+			for (const reservation of reservations)
+				await deps.kv
+					.commitQuota(reservation.scope, reservation.id)
+					.catch((error) => Logger.error({error}, 'Soundboard quota commit failed'));
 		else if (inserted)
 			Logger.warn({userId: String(user.id)}, 'Soundboard upload quota cleanup skipped after fence expired');
 	}
@@ -187,7 +228,13 @@ export async function upload(input: {
 	return createSoundForOwner({
 		...input,
 		owner: {kind: 'user', id: input.user.id},
-		quota: {scope: personalQuotaScope(input.user.id), limit: SOUNDBOARD_MAX_PERSONAL_SOUNDS},
+		quotas: [
+			{
+				scope: personalQuotaScope(input.user.id),
+				limit: SOUNDBOARD_MAX_PERSONAL_SOUNDS,
+				full: () => new SoundboardError(SoundboardErrorCodes.MAX_SOUNDS, 400, {max: SOUNDBOARD_MAX_PERSONAL_SOUNDS}),
+			},
+		],
 	});
 }
 export async function withSoundLock<T>(soundId: bigint, fn: (row: TetatetSoundRow | null) => Promise<T>): Promise<T> {
@@ -199,10 +246,20 @@ export async function withSoundLock<T>(soundId: bigint, fn: (row: TetatetSoundRo
 }
 export const withGuildLifecycleLock = <T>(guildId: bigint, fn: () => Promise<T>) =>
 	retryLock(keys.guildLifecycleLockKey(String(guildId)), 10, fn);
+export const suggestionQuotaScopesForSound = (row: TetatetSoundRow): Array<string> => [
+	suggestionQuotaScope(row.owner_id),
+	memberSuggestionQuotaScope(row.owner_id, row.creator_id),
+];
 export function quotaScopesForSound(row: TetatetSoundRow): Array<string> {
 	if (row.owner_kind === 'user') return [personalQuotaScope(row.owner_id)];
+	if (row.approval === 'pending' || row.approval === 'rejected' || row.approval === 'withdrawn')
+		return suggestionQuotaScopesForSound(row);
 	return [guildQuotaScope(row.owner_id), ...(row.is_default ? [defaultsQuotaScope(row.owner_id)] : [])];
 }
+export const releaseMarkerScopesForSound = (row: TetatetSoundRow): Array<string> =>
+	row.approval === 'approved'
+		? [...quotaScopesForSound(row), ...suggestionQuotaScopesForSound(row)]
+		: quotaScopesForSound(row);
 // Each release carries a per-sound marker, so replaying a half-finished deletion never decrements a scope twice.
 export async function releaseSoundQuotas(row: TetatetSoundRow): Promise<void> {
 	const deps = getSoundboardDeps();

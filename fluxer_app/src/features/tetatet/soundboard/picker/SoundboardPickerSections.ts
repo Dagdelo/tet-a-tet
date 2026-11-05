@@ -107,3 +107,20 @@ export function pickerEntryUrl(entry: SoundboardSoundEntry, serverNowMs: number)
 	if (!entry.url || entry.url_expires_at === undefined) return null;
 	return entry.url_expires_at - serverNowMs > URL_REFRESH_MARGIN_MS ? entry.url : null;
 }
+
+export interface PickerFooterActions {
+	report: true;
+	suggest: boolean;
+	mine: boolean;
+}
+
+export function pickerFooterActions(
+	response: Pick<SoundboardPickerResponse, 'suggestions_allowed'> | null | undefined,
+	isGuild: boolean,
+): PickerFooterActions {
+	return {
+		report: true,
+		suggest: isGuild && response?.suggestions_allowed === true,
+		mine: isGuild && response?.suggestions_allowed !== undefined,
+	};
+}

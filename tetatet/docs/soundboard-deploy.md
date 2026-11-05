@@ -424,6 +424,10 @@ Fill in every row of `tetatet/docs/soundboard-screen-share.md` (on `main` once #
 
 Prod waits until every step of 5.1 to 5.10 passed [S2 6.6, S3 6.5, S4 6.6, S5 6.7]. Sections 5.11 and 5.12 gate enabling for everyone in prod, not the prod deploy itself [S1 5.3.7.4.5, 5.3.9; S2 4]. Restore the UAT WAF rule to your own address (2.1 item 5).
 
+### 5.15 Slice 6
+
+Run all 15 manual checks in section 5.3 of `plan-slice6.md` before the prod deploy. Include the next-morning prune and account deletion checks.
+
 ---
 
 ## 6. Backfills, jobs and config per slice
@@ -471,6 +475,14 @@ Prod waits until every step of 5.1 to 5.10 passed [S2 6.6, S3 6.5, S4 6.6, S5 6.
   1. **Moderator note.** Tell moderators that a report whose first note starts with `Soundboard sound report (Tetatet #224)` is about that sound, and that the clip sits at the note's `evidence_key` in the reports bucket (`tetatet-media-reports` in prod). The admin panel has no player. You download the clip from the R2 dashboard when asked [S5 6.4].
   2. **Watch** for `Soundboard account settle failed` lines and a non-zero `accountSettleErrors`. A user whose `attempts` keeps growing goes in a fix issue [S5 6.8].
   3. **Accounts deleted before T8.** Only for per-slice shipping, where Slice 1 reached an environment before Slice 5. Any account deleted there in between kept its personal sounds. List the `user` owners in `tetatet_sound_by_owner` whose user row is anonymized and insert a settle row for each with `upsertAccountSettle`, `closed_at` and `settle_after` both now. The next 04:25 UTC sweep cleans them [S5 6.8]. The script doesn't exist yet (2.2 item 8). With one release for all five slices, no environment ever ran Slice 1 without T8, so skip this.
+
+### 6.6 Slice 6
+
+- Rebuild the API image, which also runs the worker, and the web app from the release tag. Deploy the API before the app in each environment. Gateway and media proxy have no Slice 6 changes.
+- No config, flag change or backfill is needed. Postgres KV creates the new table and columns; `sug:` and `sugm:` counters seed on first use. Don't create counters by hand.
+- The release is a feature release. Members can suggest community sounds when allowed, and members with create-expression permission can approve them.
+- After a rollback to v1.4.0, pending suggestions remain unplayable and old community deletion can't finish them correctly. Use a one-off script to list pending owner rows and move them through `markDeleting` and `finishDelete`, or redeploy Slice 6 and let members withdraw them. Approved sounds need no cleanup. Old reconciliation reports the remaining `sug:` and `sugm:` scopes as unknown; remove them from `sb:q:scopes` if the rollback is permanent.
+- Deploy to prod only after all Slice 6 UAT checks in 5.15 pass.
 
 ---
 

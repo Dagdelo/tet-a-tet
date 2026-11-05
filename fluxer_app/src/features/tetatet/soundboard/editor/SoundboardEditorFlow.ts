@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import {toSoundboardError, uploadGuildSound} from '@app/features/tetatet/soundboard/api/SoundboardApi';
+import {
+	type SoundboardError,
+	suggestGuildSound,
+	toSoundboardError,
+	uploadGuildSound,
+} from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {SOUNDBOARD_LIMITER_THRESHOLD} from '@app/features/tetatet/soundboard/editor/SoundboardDsp';
 import {SoundboardDecodeError} from '@app/features/tetatet/soundboard/editor/SoundboardFileValidation';
 import {liveGainRatio, peakOf} from '@app/features/tetatet/soundboard/editor/SoundboardPlayhead';
@@ -13,8 +18,13 @@ import {SoundboardRenderError} from '@app/features/tetatet/soundboard/editor/Sou
 import {
 	SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_MAX_COMMUNITY_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_NOT_NEEDED_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTIONS_DISABLED_ERROR_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
 import SoundboardGuildSounds from '@app/features/tetatet/soundboard/state/SoundboardGuildSounds';
+import SoundboardSuggestions from '@app/features/tetatet/soundboard/state/SoundboardSuggestions';
 import {
 	SOUNDBOARD_EMOJI_MAX_LENGTH,
 	SOUNDBOARD_MAX_DURATION_MS,
@@ -26,6 +36,7 @@ import type {
 	SoundboardSoundCreateRequest,
 	SoundboardSoundEntry,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import type {SoundboardSuggestionEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSuggestionSchemas';
 import type {MessageDescriptor} from '@lingui/core';
 
 export type SoundboardEditorState = 'idle' | 'decoding' | 'ready' | 'saving' | 'error';
@@ -59,11 +70,13 @@ export interface SoundboardEditorDeps {
 	createPreviewPlayer: () => SoundboardPreviewPlayer;
 	quotaMessage?: MessageDescriptor;
 	permissionMessage?: MessageDescriptor;
+	/** Overrides the quota or permission message for a specific server error. */
+	errorMessage?: (error: SoundboardError) => MessageDescriptor | undefined;
 }
 
 export type SoundboardEditorGuildDeps = Pick<
 	SoundboardEditorDeps,
-	'upload' | 'library' | 'quotaMessage' | 'permissionMessage'
+	'upload' | 'library' | 'quotaMessage' | 'permissionMessage' | 'errorMessage'
 >;
 
 export function createGuildEditorDeps(guildId: string): SoundboardEditorGuildDeps {
@@ -72,6 +85,49 @@ export function createGuildEditorDeps(guildId: string): SoundboardEditorGuildDep
 		library: {add: (entry) => SoundboardGuildSounds.upsert(guildId, entry)},
 		quotaMessage: SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
 		permissionMessage: SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+	};
+}
+
+export function createSuggestionEditorDeps(guildId: string, channelId: string): SoundboardEditorGuildDeps {
+	let lastSent: SoundboardSuggestionEntry | null = null;
+	return {
+		upload: async (req) => {
+			const sent = await suggestGuildSound(guildId, {...req, channel_id: channelId});
+			lastSent = sent;
+			return sent.sound;
+		},
+		library: {
+			add: (entry) => {
+				const sent = lastSent?.sound.id === entry.id ? lastSent : null;
+				SoundboardSuggestions.addMine(
+					guildId,
+					sent ?? {
+						sound: entry,
+						status: 'pending',
+						suggested_at: new Date().toISOString(),
+						reviewed_by: null,
+						reviewed_at: null,
+						reason: null,
+					},
+				);
+			},
+		},
+		quotaMessage: SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR,
+		permissionMessage: SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+		errorMessage: ({code, scope}) => {
+			switch (code) {
+				case SoundboardErrorCodes.MAX_SUGGESTIONS:
+					return scope === 'community'
+						? SOUNDBOARD_SUGGESTION_MAX_COMMUNITY_ERROR_DESCRIPTOR
+						: SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR;
+				case SoundboardErrorCodes.SUGGESTIONS_DISABLED:
+					return SOUNDBOARD_SUGGESTIONS_DISABLED_ERROR_DESCRIPTOR;
+				case SoundboardErrorCodes.SUGGESTION_NOT_NEEDED:
+					return SOUNDBOARD_SUGGESTION_NOT_NEEDED_ERROR_DESCRIPTOR;
+				default:
+					return undefined;
+			}
+		},
 	};
 }
 
@@ -142,6 +198,7 @@ export class SoundboardEditorFlow {
 	private opCounter = 0;
 	private playCounter = 0;
 	private playing: {gainDb: number; peak: number} | null = null;
+	private lastError: SoundboardError | null = null;
 
 	constructor(private readonly deps: SoundboardEditorDeps) {}
 
@@ -258,17 +315,31 @@ export class SoundboardEditorFlow {
 	}
 
 	private messageFor(key: SoundboardEditorErrorKey | null): MessageDescriptor | null {
+		if (key === 'max_sounds' || key === 'permission') {
+			const specific = this.lastError ? this.deps.errorMessage?.(this.lastError) : undefined;
+			if (specific) return specific;
+		}
 		if (key === 'max_sounds') return this.deps.quotaMessage ?? null;
 		if (key === 'permission') return this.deps.permissionMessage ?? null;
 		return null;
 	}
 
 	private errorKeyFor(error: unknown): SoundboardEditorErrorKey {
+		this.lastError = null;
 		if (error instanceof SoundboardRenderError) return 'duration';
-		const {code} = toSoundboardError(error);
+		const parsed = toSoundboardError(error);
+		this.lastError = parsed;
+		const {code} = parsed;
 		if (code === SoundboardErrorCodes.INVALID_AUDIO) return 'unreadable';
-		if (code === SoundboardErrorCodes.MAX_SOUNDS) return 'max_sounds';
-		if (code === SoundboardErrorCodes.MISSING_PERMISSION && this.deps.permissionMessage) return 'permission';
+		if (code === SoundboardErrorCodes.MAX_SOUNDS || code === SoundboardErrorCodes.MAX_SUGGESTIONS) return 'max_sounds';
+		if (
+			(code === SoundboardErrorCodes.MISSING_PERMISSION ||
+				code === SoundboardErrorCodes.SUGGESTIONS_DISABLED ||
+				code === SoundboardErrorCodes.SUGGESTION_NOT_NEEDED) &&
+			this.deps.permissionMessage
+		) {
+			return 'permission';
+		}
 		return 'save_failed';
 	}
 

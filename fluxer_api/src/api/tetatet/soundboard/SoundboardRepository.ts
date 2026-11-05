@@ -63,11 +63,21 @@ export class SoundboardRepository {
 	async deleteAccountSettle(userId: bigint): Promise<void> {
 		await deleteOneOrMany(TetatetSoundboardAccountSettle.deleteByPk({bucket: 'open', user_id: userId}));
 	}
-	getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
-		return fetchOne(soundQuery.bind({sound_id: soundId}));
+	async getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
+		const row = await fetchOne<TetatetSoundRow>(soundQuery.bind({sound_id: soundId}));
+		return row
+			? {
+					...row,
+					approval: row.approval ?? null,
+					reviewed_by: row.reviewed_by ?? null,
+					reviewed_at: row.reviewed_at ?? null,
+					review_reason: row.review_reason ?? null,
+				}
+			: null;
 	}
-	listByOwner(ownerKind: 'user' | 'guild', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
-		return fetchMany(ownerQuery.bind({owner_kind: ownerKind, owner_id: ownerId}));
+	async listByOwner(ownerKind: 'user' | 'guild', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
+		const rows = await fetchMany<TetatetSoundByOwnerRow>(ownerQuery.bind({owner_kind: ownerKind, owner_id: ownerId}));
+		return rows.map((row) => ({...row, approval: row.approval ?? null}));
 	}
 	async insertSound(row: TetatetSoundRow): Promise<void> {
 		await this.updateSound(row);
@@ -82,6 +92,7 @@ export class SoundboardRepository {
 			duration_ms: row.duration_ms,
 			is_default: row.is_default,
 			state: row.state,
+			approval: row.approval,
 			deleted_at: row.deleted_at,
 		};
 		await new BatchBuilder()

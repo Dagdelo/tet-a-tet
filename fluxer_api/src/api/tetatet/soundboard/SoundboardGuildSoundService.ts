@@ -28,6 +28,7 @@ import {
 	withGuildLifecycleLock,
 	withSoundLock,
 } from './SoundboardSoundService';
+import {SoundboardSuggestionRepository} from './SoundboardSuggestionRepository';
 import type {TetatetSoundRow} from './SoundboardTables';
 import {mintSoundboardUrl} from './SoundboardUrlSigner';
 import {removeFavoritesForSound} from './SoundboardUserStateService';
@@ -89,7 +90,13 @@ export class SoundboardGuildSoundService {
 		const row = await createSoundForOwner({
 			...input,
 			owner: {kind: 'guild', id: input.guildId},
-			quota: {scope: guildQuotaScope(input.guildId), limit: SOUNDBOARD_MAX_GUILD_SOUNDS},
+			quotas: [
+				{
+					scope: guildQuotaScope(input.guildId),
+					limit: SOUNDBOARD_MAX_GUILD_SOUNDS,
+					full: () => new SoundboardError(SoundboardErrorCodes.MAX_SOUNDS, 400, {max: SOUNDBOARD_MAX_GUILD_SOUNDS}),
+				},
+			],
 			ipBucketChecked: true,
 		});
 		await recordSoundboardAudit({
@@ -175,7 +182,7 @@ export class SoundboardGuildSoundService {
 		const {permissions} = await resolveGuildManageAccess(input);
 		let finished = false;
 		await withSoundLock(input.soundId, async (row) => {
-			if (!owned(row, input.guildId)) throw unknown();
+			if (!owned(row, input.guildId) || row.state === 'pending') throw unknown();
 			assertModify(permissions, row, input.user);
 			if (row.state === 'deleted') return;
 			if (row.state === 'live') {
@@ -216,6 +223,12 @@ export async function purgeSoundboardGuildSounds(guildId: GuildID): Promise<{del
 				if (!owned(row, guildId) || row.state === 'deleted') return;
 				await beginDelete(row);
 				await finishDelete(row.sound_id);
+				if (row.approval === 'pending')
+					await new SoundboardSuggestionRepository()
+						.deleteIndex(row.creator_id, row.sound_id)
+						.catch((error) =>
+							Logger.error({error, soundId: String(row.sound_id)}, 'Soundboard suggestion index deletion failed'),
+						);
 				deleted++;
 			});
 		} catch (error) {

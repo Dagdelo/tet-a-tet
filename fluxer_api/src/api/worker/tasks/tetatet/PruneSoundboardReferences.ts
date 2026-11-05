@@ -12,6 +12,11 @@ import {SoundboardReportRepository} from '@app/api/tetatet/soundboard/Soundboard
 import {copySoundReportEvidence, writeSoundReportNote} from '@app/api/tetatet/soundboard/SoundboardReportService';
 import {SoundboardRepository} from '@app/api/tetatet/soundboard/SoundboardRepository';
 import {getSoundboardDeps} from '@app/api/tetatet/soundboard/SoundboardServices';
+import {
+	isIndexRowExpired,
+	SoundboardSuggestionRepository,
+} from '@app/api/tetatet/soundboard/SoundboardSuggestionRepository';
+import {isSuggesterMember, withdrawSuggestionAsSystem} from '@app/api/tetatet/soundboard/SoundboardSuggestionService';
 import type {TetatetSoundReportRow} from '@app/api/tetatet/soundboard/SoundboardTables';
 import {pruneUserReferences} from '@app/api/tetatet/soundboard/SoundboardUserStateService';
 import {getWorkerDependencies} from '@app/api/worker/WorkerContext';
@@ -32,6 +37,8 @@ export async function runPruneSoundboardReferences(now = new Date()): Promise<vo
 		pinsCleared: 0,
 		guilds: 0,
 		blocksRemoved: 0,
+		suggestionIndexRemoved: 0,
+		suggestionsWithdrawn: 0,
 		skipped: 0,
 		errors: 0,
 		reportRowsLinked: 0,
@@ -79,6 +86,40 @@ export async function runPruneSoundboardReferences(now = new Date()): Promise<vo
 		} catch (err) {
 			counts.errors++;
 			Logger.error({err, guild_id: String(guildId)}, 'Soundboard block prune failed');
+		}
+	}
+	const suggestions = new SoundboardSuggestionRepository();
+	for (const userId of await suggestions.listIndexUserIds()) {
+		try {
+			for (const index of await suggestions.listIndexForUser(userId)) {
+				try {
+					const sound = await sounds.getSound(index.sound_id);
+					if (sound && (sound.approval !== 'pending' || sound.state !== 'pending')) {
+						await suggestions.deleteIndex(userId, index.sound_id);
+						counts.suggestionIndexRemoved++;
+					} else if (!sound) {
+						if (isIndexRowExpired(index, now.getTime())) {
+							await suggestions.deleteIndex(userId, index.sound_id);
+							counts.suggestionIndexRemoved++;
+						} else counts.skipped++;
+					} else if (
+						!(await guildRepository.findUnique(createGuildID(index.guild_id))) ||
+						!(await isSuggesterMember(sound))
+					) {
+						await withdrawSuggestionAsSystem(index.sound_id, index.guild_id, userId);
+						counts.suggestionsWithdrawn++;
+					}
+				} catch (err) {
+					counts.errors++;
+					Logger.error(
+						{err, user_id: String(userId), sound_id: String(index.sound_id)},
+						'Soundboard suggestion prune failed',
+					);
+				}
+			}
+		} catch (err) {
+			counts.errors++;
+			Logger.error({err, user_id: String(userId)}, 'Soundboard suggestion index scan failed');
 		}
 	}
 	const reports = new SoundboardReportRepository();

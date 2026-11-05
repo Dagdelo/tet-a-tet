@@ -21,6 +21,7 @@ describe('getSoundboardSettingsAccess', () => {
 				canToggleDefaults: canManage,
 				showPolicy: canManageGuild,
 				canBlock: canManage,
+				canReviewSuggestions: canCreate,
 			});
 		});
 	}
@@ -32,6 +33,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canToggleDefaults: true,
 			showPolicy: false,
 			canBlock: true,
+			canReviewSuggestions: false,
 		});
 	});
 
@@ -42,6 +44,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canToggleDefaults: false,
 			showPolicy: true,
 			canBlock: false,
+			canReviewSuggestions: false,
 		});
 	});
 
@@ -52,6 +55,7 @@ describe('getSoundboardSettingsAccess', () => {
 			canToggleDefaults: false,
 			showPolicy: false,
 			canBlock: false,
+			canReviewSuggestions: true,
 		});
 	});
 });

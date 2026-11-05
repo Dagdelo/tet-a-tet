@@ -19,11 +19,13 @@ async function buildPicker({
 	guildId,
 	policy,
 	nowMs,
+	suggestionsAllowed,
 }: {
 	user: User;
 	guildId: bigint | null;
 	policy: SoundboardPolicy | null;
 	nowMs: number;
+	suggestionsAllowed?: boolean;
 }): Promise<SoundboardPickerResponse> {
 	const refs = new SoundboardReferenceRepository();
 	const repo = new SoundboardRepository();
@@ -95,10 +97,15 @@ async function buildPicker({
 		defaults: defaults.filter(playable).map(entry),
 		favorites: favs.map(entry),
 		personal: personal.filter(playable).map(entry),
-		...(policy ? {personal_allowed: policy.allow_personal} : {}),
+		...(policy ? {personal_allowed: policy.allow_personal, suggestions_allowed: suggestionsAllowed ?? false} : {}),
 	};
 }
 export const buildDmPicker = (input: {user: User; nowMs: number}) =>
 	buildPicker({...input, guildId: null, policy: null});
-export const buildGuildPicker = (input: {user: User; guildId: bigint; policy: SoundboardPolicy; nowMs: number}) =>
-	buildPicker(input);
+export const buildGuildPicker = (input: {
+	user: User;
+	guildId: bigint;
+	policy: SoundboardPolicy;
+	nowMs: number;
+	suggestionsAllowed: boolean;
+}) => buildPicker(input);

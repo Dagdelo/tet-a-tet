@@ -25,6 +25,10 @@ describe('soundboard repository', () => {
 		updated_at: new Date('2026-01-01'),
 		deleted_at: null,
 		retain_until: null,
+		approval: null,
+		reviewed_by: null,
+		reviewed_at: null,
+		review_reason: null,
 	};
 	beforeEach(() => {
 		executor = new InMemoryCassandraQueryExecutor();

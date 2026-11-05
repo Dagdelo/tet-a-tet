@@ -8,7 +8,7 @@ import {getChannelRepository} from '@app/api/middleware/ServiceSingletons';
 import {RateLimitConfigs} from '@app/api/RateLimitConfig';
 import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
-import {ChannelTypes} from '@fluxer/constants/src/ChannelConstants';
+import {ChannelTypes, Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {ChannelIdParam} from '@fluxer/schema/src/domains/common/CommonParamSchemas';
 import {
 	SOUNDBOARD_UPLOAD_BODY_LIMIT_BYTES,
@@ -163,9 +163,26 @@ export function SoundboardLibraryController(app: HonoApp): void {
 			if (!channel) throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_CHANNEL, 404);
 			const nowMs = getSoundboardDeps().now();
 			if (channel.guildId !== null) {
-				await resolveGuildSoundboardAccess({userId: user.id, channel, now: nowMs, picker: true});
+				const {member, permissions} = await resolveGuildSoundboardAccess({
+					userId: user.id,
+					channel,
+					now: nowMs,
+					picker: true,
+				});
 				const policy = await getSoundboardPolicyRepository().getPolicy(channel.guildId);
-				return ctx.json(await buildGuildPicker({user, guildId: channel.guildId, policy, nowMs}), 200);
+				return ctx.json(
+					await buildGuildPicker({
+						user,
+						guildId: channel.guildId,
+						policy,
+						nowMs,
+						suggestionsAllowed:
+							policy.allow_suggestions &&
+							!(permissions & Permissions.CREATE_EXPRESSIONS) &&
+							!(member.communicationDisabledUntil !== null && member.communicationDisabledUntil.getTime() > nowMs),
+					}),
+					200,
+				);
 			}
 			if (channel.type !== ChannelTypes.DM && channel.type !== ChannelTypes.GROUP_DM)
 				throw new SoundboardError(SoundboardErrorCodes.CHANNEL_NOT_SUPPORTED, 403);

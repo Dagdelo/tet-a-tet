@@ -16,6 +16,7 @@ export interface SoundboardPolicyDraft {
 	channel_limit_per_min: number;
 	allow_personal: boolean;
 	allow_external: boolean;
+	allow_suggestions: boolean;
 }
 
 export interface SoundboardPolicyDraftErrors {
@@ -50,6 +51,7 @@ export function draftFromPolicy(policy: SoundboardPolicy): SoundboardPolicyDraft
 		channel_limit_per_min: policy.channel_limit_per_min,
 		allow_personal: policy.allow_personal,
 		allow_external: policy.allow_external,
+		allow_suggestions: policy.allow_suggestions,
 	};
 }
 
@@ -58,7 +60,8 @@ export function isPolicyDirty(saved: SoundboardPolicyDraft, draft: SoundboardPol
 		saved.cooldown_s !== draft.cooldown_s ||
 		saved.channel_limit_per_min !== draft.channel_limit_per_min ||
 		saved.allow_personal !== draft.allow_personal ||
-		saved.allow_external !== draft.allow_external
+		saved.allow_external !== draft.allow_external ||
+		saved.allow_suggestions !== draft.allow_suggestions
 	);
 }
 
@@ -73,5 +76,6 @@ export function toPolicyUpdate(
 	}
 	if (saved.allow_personal !== draft.allow_personal) update.allow_personal = draft.allow_personal;
 	if (saved.allow_external !== draft.allow_external) update.allow_external = draft.allow_external;
+	if (saved.allow_suggestions !== draft.allow_suggestions) update.allow_suggestions = draft.allow_suggestions;
 	return update;
 }

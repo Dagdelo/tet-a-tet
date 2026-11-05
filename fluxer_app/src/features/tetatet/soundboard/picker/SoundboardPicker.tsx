@@ -13,6 +13,7 @@ import {
 	updateSoundboardSound,
 } from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import {openSoundboardEditorModal} from '@app/features/tetatet/soundboard/editor/SoundboardEditorModal';
+import {openSoundboardMySuggestionsModal} from '@app/features/tetatet/soundboard/picker/SoundboardMySuggestionsModal';
 import styles from '@app/features/tetatet/soundboard/picker/SoundboardPicker.module.css';
 import {loadSoundboardPickerPolicy} from '@app/features/tetatet/soundboard/picker/SoundboardPickerLoad';
 import {SOUNDBOARD_PICKER_POPOUT_KEY} from '@app/features/tetatet/soundboard/picker/SoundboardPickerPopout';
@@ -21,6 +22,7 @@ import {
 	type ChannelPickerResponse,
 	type PickerSectionKey,
 	pickerEntryUrl,
+	pickerFooterActions,
 	pickerResponseFor,
 	pickerView,
 } from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
@@ -61,11 +63,13 @@ import {
 	SOUNDBOARD_REPORT_HEARD_SOUND_TITLE_DESCRIPTOR,
 	SOUNDBOARD_REPORT_SOUND_ACTION_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
+	SOUNDBOARD_SUGGEST_SOUND_DESCRIPTOR,
 	SOUNDBOARD_TRENDING_DESCRIPTOR,
 	SOUNDBOARD_UNMUTE_SOUND_DESCRIPTOR,
 	SOUNDBOARD_UNPIN_DESCRIPTOR,
 	SOUNDBOARD_USER_VOLUME_DESCRIPTOR,
 	SOUNDBOARD_YOUR_SOUNDS_DESCRIPTOR,
+	SOUNDBOARD_YOUR_SUGGESTIONS_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
 import {isSoundboardEnabled} from '@app/features/tetatet/soundboard/state/SoundboardFlag';
 import SoundboardLibrary from '@app/features/tetatet/soundboard/state/SoundboardLibrary';
@@ -513,8 +517,36 @@ export const SoundboardPicker = observer(() => {
 	});
 
 	// Receipt-based reporting does not depend on picker permission or load state, so the footer shows in every state.
+	const footerActions = pickerFooterActions(pickerResponse, isGuild);
+	const footerGuildId = MediaEngine.guildId;
 	const footer = isSoundboardEnabled() ? (
 		<div className={styles.footer} data-flx="tetatet.soundboard.picker.footer">
+			{footerActions.suggest && footerGuildId && channelId ? (
+				<button
+					type="button"
+					className={styles.footerAction}
+					onClick={() => {
+						closeSoundboardPicker();
+						openSoundboardEditorModal({kind: 'suggestion', guildId: footerGuildId, channelId});
+					}}
+					data-flx="tetatet.soundboard.picker.suggest"
+				>
+					{i18n._(SOUNDBOARD_SUGGEST_SOUND_DESCRIPTOR)}
+				</button>
+			) : null}
+			{footerActions.mine && footerGuildId ? (
+				<button
+					type="button"
+					className={styles.footerAction}
+					onClick={() => {
+						closeSoundboardPicker();
+						openSoundboardMySuggestionsModal(footerGuildId);
+					}}
+					data-flx="tetatet.soundboard.picker.my-suggestions"
+				>
+					{i18n._(SOUNDBOARD_YOUR_SUGGESTIONS_DESCRIPTOR)}
+				</button>
+			) : null}
 			<button
 				type="button"
 				className={styles.footerAction}

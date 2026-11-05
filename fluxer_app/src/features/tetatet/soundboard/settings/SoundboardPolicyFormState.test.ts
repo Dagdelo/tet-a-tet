@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	draftFromPolicy,
 	isPolicyDirty,
 	type SoundboardPolicyDraft,
 	toPolicyUpdate,
@@ -13,6 +14,7 @@ const saved: SoundboardPolicyDraft = {
 	channel_limit_per_min: 10,
 	allow_personal: true,
 	allow_external: true,
+	allow_suggestions: false,
 };
 
 describe('validatePolicyDraft', () => {
@@ -53,6 +55,7 @@ describe('isPolicyDirty', () => {
 		expect(isPolicyDirty(saved, {...saved, channel_limit_per_min: 11})).toBe(true);
 		expect(isPolicyDirty(saved, {...saved, allow_personal: false})).toBe(true);
 		expect(isPolicyDirty(saved, {...saved, allow_external: false})).toBe(true);
+		expect(isPolicyDirty(saved, {...saved, allow_suggestions: true})).toBe(true);
 	});
 });
 
@@ -61,11 +64,35 @@ describe('toPolicyUpdate', () => {
 		expect(toPolicyUpdate(saved, {...saved, cooldown_s: 5})).toEqual({cooldown_s: 5});
 		expect(toPolicyUpdate(saved, {...saved, allow_personal: false})).toEqual({allow_personal: false});
 		expect(
-			toPolicyUpdate(saved, {cooldown_s: 0, channel_limit_per_min: 12, allow_personal: true, allow_external: true}),
+			toPolicyUpdate(saved, {
+				cooldown_s: 0,
+				channel_limit_per_min: 12,
+				allow_personal: true,
+				allow_external: true,
+				allow_suggestions: false,
+			}),
 		).toEqual({
 			cooldown_s: 0,
 			channel_limit_per_min: 12,
 		});
+	});
+
+	it('sends allow_suggestions alone when only that switch changed', () => {
+		const draft = {...saved, allow_suggestions: true};
+		expect(isPolicyDirty(saved, draft)).toBe(true);
+		expect(toPolicyUpdate(saved, draft)).toEqual({allow_suggestions: true});
+	});
+
+	it('builds the draft from a policy with allow_suggestions', () => {
+		expect(
+			draftFromPolicy({
+				cooldown_s: 3,
+				channel_limit_per_min: 10,
+				allow_personal: true,
+				allow_external: true,
+				allow_suggestions: true,
+			}),
+		).toEqual({...saved, allow_suggestions: true});
 	});
 
 	it('sends allow_external alone when only that switch changed', () => {

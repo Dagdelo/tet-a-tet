@@ -13,7 +13,7 @@ import {SoundboardRepository} from '@app/api/tetatet/soundboard/SoundboardReposi
 import {getSoundboardDeps} from '@app/api/tetatet/soundboard/SoundboardServices';
 import {
 	finishDelete,
-	quotaScopesForSound,
+	releaseMarkerScopesForSound,
 	releaseSoundQuotas,
 	repairDeletedSound,
 } from '@app/api/tetatet/soundboard/SoundboardSoundService';
@@ -108,7 +108,8 @@ export async function runSweepSoundboardObjects(
 				try {
 					const sound = await repo.getSound(row.sound_id);
 					if (sound) {
-						for (const scope of quotaScopesForSound(sound)) await kv.clearQuotaRelease(scope, String(row.sound_id));
+						for (const scope of releaseMarkerScopesForSound(sound))
+							await kv.clearQuotaRelease(scope, String(row.sound_id));
 					}
 					await repo.deleteObjectRef(row.hash, row.sound_id);
 					if (sound) await repo.deleteSoundRows(row.sound_id, sound.owner_kind, sound.owner_id);

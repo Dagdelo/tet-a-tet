@@ -10,8 +10,13 @@ vi.mock('@lingui/core/macro', () => ({
 }));
 const guildApi = vi.hoisted(() => ({
 	uploadGuildSound: vi.fn(),
+	suggestGuildSound: vi.fn(),
 	upsert: vi.fn(),
+	addMine: vi.fn(),
 	personalAdd: vi.fn(),
+}));
+vi.mock('@app/features/tetatet/soundboard/state/SoundboardSuggestions', () => ({
+	default: {addMine: guildApi.addMine},
 }));
 vi.mock('@app/features/tetatet/soundboard/state/SoundboardGuildSounds', () => ({
 	default: {upsert: guildApi.upsert},
@@ -22,10 +27,12 @@ vi.mock('@app/features/tetatet/soundboard/state/SoundboardLibrary', () => ({
 vi.mock('@app/features/tetatet/soundboard/api/SoundboardApi', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@app/features/tetatet/soundboard/api/SoundboardApi')>()),
 	uploadGuildSound: guildApi.uploadGuildSound,
+	suggestGuildSound: guildApi.suggestGuildSound,
 }));
 
 import {
 	createGuildEditorDeps,
+	createSuggestionEditorDeps,
 	type SoundboardEditorDeps,
 	SoundboardEditorFlow,
 	type SoundboardPreviewPlayer,
@@ -34,6 +41,10 @@ import {renderSoundboardClip} from '@app/features/tetatet/soundboard/editor/Soun
 import {
 	SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_MAX_COMMUNITY_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTION_NOT_NEEDED_ERROR_DESCRIPTOR,
+	SOUNDBOARD_SUGGESTIONS_DISABLED_ERROR_DESCRIPTOR,
 } from '@app/features/tetatet/soundboard/SoundboardMessages';
 import type {SoundboardSoundEntry} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 
@@ -318,13 +329,116 @@ describe('SoundboardEditorFlow guild target', () => {
 		expect(flow.getSnapshot().errorMessage).toBe(SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR);
 	});
 
-	it('leaves the personal target on the generic messages', async () => {
+	it('adds no suggestion wording to the personal target', async () => {
+		const {flow} = await readyFlow({
+			upload: async () => {
+				throw {status: 400, body: {code: 'MAX_SOUNDBOARD_SUGGESTIONS', scope: 'member'}};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(flow.getSnapshot().errorMessage).toBeNull();
+	});
+
+	it('keeps the personal target on the generic permission error', async () => {
 		const {flow} = await readyFlow({
 			upload: async () => {
 				throw {status: 403, body: {code: 'SOUNDBOARD_MISSING_PERMISSION'}};
 			},
 		});
 		flow.setTrim(0, 1);
+		await flow.save();
+		expect(flow.getSnapshot().errorKey).toBe('save_failed');
+		expect(flow.getSnapshot().errorMessage).toBeNull();
+	});
+});
+
+describe('SoundboardEditorFlow suggestion target', () => {
+	const sent = {
+		sound: entry,
+		status: 'pending',
+		suggested_at: '2026-01-01T00:00:00.000Z',
+		reviewed_by: null,
+		reviewed_at: null,
+		reason: null,
+	};
+
+	beforeEach(() => vi.clearAllMocks());
+
+	async function failWith(status: number, body: Record<string, unknown>) {
+		const {flow} = await readyFlow({
+			...createSuggestionEditorDeps('g1', 'c1'),
+			upload: async () => {
+				throw {status, body};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
+		return flow.getSnapshot();
+	}
+
+	it('suggests with the channel id, takes the sound and adds the sent entry to mine', async () => {
+		guildApi.suggestGuildSound.mockResolvedValue(sent);
+		const {flow} = await readyFlow(createSuggestionEditorDeps('g1', 'c1'));
+		flow.setTrim(0, 1);
+		await flow.save();
+		expect(guildApi.suggestGuildSound).toHaveBeenCalledTimes(1);
+		expect(guildApi.suggestGuildSound.mock.calls[0]?.[0]).toBe('g1');
+		expect(guildApi.suggestGuildSound.mock.calls[0]?.[1]).toMatchObject({name: 'boom', channel_id: 'c1'});
+		expect(guildApi.addMine).toHaveBeenCalledWith('g1', sent);
+		expect(guildApi.upsert).not.toHaveBeenCalled();
+		expect(guildApi.uploadGuildSound).not.toHaveBeenCalled();
+		expect(flow.getSnapshot().saved).toBe(true);
+	});
+
+	it('builds a pending entry when the library is handed a sound that was not sent here', () => {
+		createSuggestionEditorDeps('g1', 'c1').library.add(entry);
+		expect(guildApi.addMine).toHaveBeenCalledWith('g1', expect.objectContaining({sound: entry, status: 'pending'}));
+	});
+
+	it('shows the member-limit message', async () => {
+		const snapshot = await failWith(400, {code: 'MAX_SOUNDBOARD_SUGGESTIONS', scope: 'member', max: 3});
+		expect(snapshot.errorKey).toBe('max_sounds');
+		expect(snapshot.errorMessage).toBe(SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR);
+	});
+
+	it('shows the community-limit message', async () => {
+		const snapshot = await failWith(400, {code: 'MAX_SOUNDBOARD_SUGGESTIONS', scope: 'community', max: 20});
+		expect(snapshot.errorKey).toBe('max_sounds');
+		expect(snapshot.errorMessage).toBe(SOUNDBOARD_SUGGESTION_MAX_COMMUNITY_ERROR_DESCRIPTOR);
+	});
+
+	it('shows the disabled message as a permission error', async () => {
+		const snapshot = await failWith(403, {code: 'SOUNDBOARD_SUGGESTIONS_DISABLED'});
+		expect(snapshot.errorKey).toBe('permission');
+		expect(snapshot.errorMessage).toBe(SOUNDBOARD_SUGGESTIONS_DISABLED_ERROR_DESCRIPTOR);
+	});
+
+	it('shows the not-needed message as a permission error', async () => {
+		const snapshot = await failWith(400, {code: 'SOUNDBOARD_SUGGESTION_NOT_NEEDED'});
+		expect(snapshot.errorKey).toBe('permission');
+		expect(snapshot.errorMessage).toBe(SOUNDBOARD_SUGGESTION_NOT_NEEDED_ERROR_DESCRIPTOR);
+	});
+
+	it('falls back to the community permission message for a missing permission', async () => {
+		const snapshot = await failWith(403, {code: 'SOUNDBOARD_MISSING_PERMISSION'});
+		expect(snapshot.errorKey).toBe('permission');
+		expect(snapshot.errorMessage).toBe(SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR);
+	});
+
+	it('does not carry a suggestion message into a later unrelated error', async () => {
+		let attempt = 0;
+		const {flow} = await readyFlow({
+			...createSuggestionEditorDeps('g1', 'c1'),
+			upload: async () => {
+				attempt++;
+				throw attempt === 1
+					? {status: 403, body: {code: 'SOUNDBOARD_SUGGESTIONS_DISABLED'}}
+					: {status: 500, body: {code: 'SOUNDBOARD_UNAVAILABLE'}};
+			},
+		});
+		flow.setTrim(0, 1);
+		await flow.save();
 		await flow.save();
 		expect(flow.getSnapshot().errorKey).toBe('save_failed');
 		expect(flow.getSnapshot().errorMessage).toBeNull();

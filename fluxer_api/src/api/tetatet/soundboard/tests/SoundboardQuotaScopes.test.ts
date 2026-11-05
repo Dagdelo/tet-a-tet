@@ -41,3 +41,42 @@ it('counts every favorite row in the fav scope', async () => {
 	expect(await countLiveForQuotaScope('fav:5')).toBe(3);
 	expect(spy).toHaveBeenCalledWith(5n);
 });
+
+it('counts pending suggestions by community and creator and rejects malformed scopes', async () => {
+	expect(parseQuotaScope('sugm:1:2')).toEqual({kind: 'sugm', id: 1n, userId: 2n});
+	for (const scope of ['sugm:1', 'sugm:1:2:3', 'sug:-1', 'sugm:1:x']) expect(parseQuotaScope(scope)).toBeNull();
+	vi.spyOn(SoundboardRepository.prototype, 'listByOwner').mockResolvedValue([
+		{sound_id: 1n, state: 'pending'},
+		{sound_id: 2n, state: 'pending'},
+		{sound_id: 3n, state: 'live'},
+		{sound_id: 4n, state: 'deleting'},
+		{sound_id: 5n, state: 'deleted'},
+	] as never);
+	vi.spyOn(SoundboardRepository.prototype, 'getSound').mockImplementation(
+		async (id) => ({creator_id: id === 1n ? 2n : 3n}) as never,
+	);
+	expect(await countLiveForQuotaScope('sug:1')).toBe(2);
+	expect(await countLiveForQuotaScope('sugm:1:2')).toBe(1);
+});
+
+it('selects release scopes by approval and retains approval markers', async () => {
+	const {quotaScopesForSound, releaseMarkerScopesForSound} = await import('../SoundboardSoundService');
+	const row = {
+		owner_kind: 'guild',
+		owner_id: 1n,
+		creator_id: 2n,
+		is_default: false,
+		approval: null,
+	} as import('../SoundboardTables').TetatetSoundRow;
+	expect(quotaScopesForSound({...row, owner_kind: 'user'})).toEqual(['user:1']);
+	expect(quotaScopesForSound(row)).toEqual(['guild:1']);
+	expect(quotaScopesForSound({...row, is_default: true})).toEqual(['guild:1', 'def:1']);
+	for (const approval of ['pending', 'rejected', 'withdrawn'] as const)
+		expect(quotaScopesForSound({...row, approval})).toEqual(['sug:1', 'sugm:1:2']);
+	expect(releaseMarkerScopesForSound({...row, approval: 'approved', is_default: true})).toEqual([
+		'guild:1',
+		'def:1',
+		'sug:1',
+		'sugm:1:2',
+	]);
+});

@@ -18,19 +18,24 @@ vi.mock('@app/features/platform/utils/AppLogger', () => ({
 
 import {
 	addSoundboardFavorite,
+	approveGuildSuggestion,
 	blockGuildSound,
 	deleteGuildSound,
 	deleteSoundboardSound,
 	fetchGuildPolicy,
 	fetchGuildSoundBlocks,
 	fetchGuildSounds,
+	fetchGuildSuggestions,
+	fetchMyGuildSuggestions,
 	fetchSoundboardMe,
 	fetchSoundboardPicker,
 	fetchSoundboardReportTarget,
 	postSoundboardPlay,
+	rejectGuildSuggestion,
 	removeSoundboardFavorite,
 	reportSoundboardSound,
 	setSoundboardPins,
+	suggestGuildSound,
 	toSoundboardError,
 	unblockGuildSound,
 	updateGuildPolicy,
@@ -39,6 +44,7 @@ import {
 	updateSoundboardSound,
 	uploadGuildSound,
 	uploadSoundboardSound,
+	withdrawGuildSuggestion,
 } from '@app/features/tetatet/soundboard/api/SoundboardApi';
 import SoundboardServerClock from '@app/features/tetatet/soundboard/state/SoundboardServerClock';
 
@@ -144,6 +150,61 @@ describe('SoundboardApi', () => {
 		});
 		expect(toSoundboardError({status: 503, body: 'x'})).toEqual({code: null, status: 503});
 		expect(toSoundboardError(null)).toEqual({code: null, status: null});
+	});
+});
+
+describe('SoundboardApi suggestions', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		SoundboardServerClock.reset();
+	});
+
+	it('POST suggest sends channel_id with the sound body', async () => {
+		http.post.mockResolvedValue({body: {status: 'pending'}});
+		const req = {name: 'Hi', audio: 'AAAA', channel_id: '300'};
+		await expect(suggestGuildSound('5', req)).resolves.toEqual({status: 'pending'});
+		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/suggestions', {body: req});
+	});
+
+	it('GET both lists use their paths and feed the clock', async () => {
+		http.get.mockResolvedValue({body: {server_time: Date.now() + 5000, suggestions: [], users: []}});
+		await fetchGuildSuggestions('5');
+		expect(http.get).toHaveBeenLastCalledWith('/tetatet/soundboard/guilds/5/suggestions');
+		await fetchMyGuildSuggestions('5');
+		expect(http.get).toHaveBeenLastCalledWith('/tetatet/soundboard/guilds/5/suggestions/@me');
+		expect(SoundboardServerClock.hasSample()).toBe(true);
+	});
+
+	it('POST approve sends the overrides and returns the sound', async () => {
+		http.post.mockResolvedValue({body: {id: '7'}});
+		await expect(approveGuildSuggestion('5', '7', {name: 'New', is_default: true})).resolves.toEqual({id: '7'});
+		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/suggestions/7/approve', {
+			body: {name: 'New', is_default: true},
+		});
+		await approveGuildSuggestion('5', '7');
+		expect(http.post).toHaveBeenLastCalledWith('/tetatet/soundboard/guilds/5/suggestions/7/approve', {body: {}});
+	});
+
+	it('POST reject sends the reason', async () => {
+		http.post.mockResolvedValue({body: undefined});
+		await rejectGuildSuggestion('5', '7', {reason: 'no'});
+		expect(http.post).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/suggestions/7/reject', {body: {reason: 'no'}});
+	});
+
+	it('DELETE withdraw returns the withdrawn entry', async () => {
+		http.delete.mockResolvedValue({body: {status: 'withdrawn'}});
+		await expect(withdrawGuildSuggestion('5', '7')).resolves.toEqual({status: 'withdrawn'});
+		expect(http.delete).toHaveBeenCalledWith('/tetatet/soundboard/guilds/5/suggestions/7');
+	});
+
+	it('toSoundboardError reads the quota scope', () => {
+		expect(
+			toSoundboardError({status: 400, body: {code: 'MAX_SOUNDBOARD_SUGGESTIONS', scope: 'member', max: 3}}),
+		).toEqual({
+			code: 'MAX_SOUNDBOARD_SUGGESTIONS',
+			status: 400,
+			scope: 'member',
+		});
 	});
 });
 

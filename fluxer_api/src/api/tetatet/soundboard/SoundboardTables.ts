@@ -15,11 +15,15 @@ export interface TetatetSoundRow {
 	duration_ms: number;
 	sample_rate: number;
 	is_default: boolean;
-	state: 'live' | 'deleting' | 'deleted';
+	state: 'pending' | 'live' | 'deleting' | 'deleted';
 	created_at: Date;
 	updated_at: Date;
 	deleted_at: Date | null;
 	retain_until: Date | null;
+	approval: 'pending' | 'approved' | 'rejected' | 'withdrawn' | null;
+	reviewed_by: bigint | null;
+	reviewed_at: Date | null;
+	review_reason: string | null;
 }
 export interface TetatetSoundByOwnerRow {
 	owner_kind: 'user' | 'guild';
@@ -30,6 +34,7 @@ export interface TetatetSoundByOwnerRow {
 	duration_ms: number;
 	is_default: boolean;
 	state: TetatetSoundRow['state'];
+	approval: TetatetSoundRow['approval'];
 	deleted_at: Date | null;
 }
 export interface TetatetSoundObjectRefRow {
@@ -61,6 +66,10 @@ const SOUND_COLUMNS = [
 	'updated_at',
 	'deleted_at',
 	'retain_until',
+	'approval',
+	'reviewed_by',
+	'reviewed_at',
+	'review_reason',
 ] as const satisfies ReadonlyArray<keyof TetatetSoundRow>;
 const OWNER_COLUMNS = [
 	'owner_kind',
@@ -72,6 +81,7 @@ const OWNER_COLUMNS = [
 	'is_default',
 	'state',
 	'deleted_at',
+	'approval',
 ] as const satisfies ReadonlyArray<keyof TetatetSoundByOwnerRow>;
 const REF_COLUMNS = ['hash', 'sound_id', 'retain_until', 'pending_since'] as const satisfies ReadonlyArray<
 	keyof TetatetSoundObjectRefRow
@@ -113,6 +123,7 @@ export interface TetatetSoundboardPolicyRow {
 	channel_limit_per_min: number;
 	allow_personal: boolean;
 	allow_external: boolean;
+	allow_suggestions: boolean | null;
 	updated_at: Date;
 	updated_by: bigint | null;
 }
@@ -122,6 +133,7 @@ const POLICY_COLUMNS = [
 	'channel_limit_per_min',
 	'allow_personal',
 	'allow_external',
+	'allow_suggestions',
 	'updated_at',
 	'updated_by',
 ] as const satisfies ReadonlyArray<keyof TetatetSoundboardPolicyRow>;
@@ -270,4 +282,21 @@ export const TetatetSoundboardAccountSettle = defineTable<
 	columns: SETTLE_COLUMNS,
 	primaryKey: ['bucket', 'user_id'],
 	partitionKey: ['bucket'],
+});
+
+export interface TetatetSoundSuggestionByUserRow {
+	user_id: bigint;
+	sound_id: bigint;
+	guild_id: bigint;
+	created_at: Date;
+}
+export const TetatetSoundSuggestionByUser = defineTable<
+	TetatetSoundSuggestionByUserRow,
+	'user_id' | 'sound_id',
+	'user_id'
+>({
+	name: 'tetatet_sound_suggestion_by_user',
+	columns: ['user_id', 'sound_id', 'guild_id', 'created_at'],
+	primaryKey: ['user_id', 'sound_id'],
+	partitionKey: ['user_id'],
 });

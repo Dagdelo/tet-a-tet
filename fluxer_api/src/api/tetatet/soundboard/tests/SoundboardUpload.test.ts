@@ -380,3 +380,100 @@ describe('soundboard upload', () => {
 		}
 	}, 10000);
 });
+
+describe('multiple upload quotas', () => {
+	afterEach(() => {
+		resetSoundboardTestServices();
+		vi.restoreAllMocks();
+	});
+	it.each([
+		'first full',
+		'second full',
+		'second throws',
+		'storage',
+		'purging',
+		'deadline',
+		'success',
+		'commit failure',
+	] as const)('settles reservations on %s', async (scenario) => {
+		const {createUserID} = await import('@app/api/BrandedTypes');
+		const {getUserRepository} = await import('@app/api/middleware/ServiceSingletons');
+		const {createSoundForOwner} = await import('../SoundboardSoundService');
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			const deps = await installSoundboardTestServices(harness);
+			const account = await createTestAccount(harness);
+			const user = (await getUserRepository().findUnique(createUserID(BigInt(account.userId))))!;
+			const guild = 123n;
+			const scopes = [`sugm:${guild}:${user.id}`, `sug:${guild}`];
+			if (scenario === 'first full') await deps.kv.seedQuota(scopes[0], 1);
+			if (scenario === 'second full') await deps.kv.seedQuota(scopes[1], 1);
+			if (scenario === 'second throws') {
+				const seed = deps.kv.seedQuota.bind(deps.kv);
+				vi.spyOn(deps.kv, 'seedQuota').mockImplementation(async (scope, count) => {
+					if (scope === scopes[1]) throw new SoundboardError('SOUNDBOARD_UNAVAILABLE', 503);
+					return seed(scope, count);
+				});
+			}
+			if (scenario === 'storage')
+				vi.spyOn(harness.storageService, 'uploadObject').mockRejectedValueOnce(new Error('storage'));
+			if (scenario === 'purging') await deps.kv.markGuildPurging(String(guild));
+			const now = Date.now();
+			deps.setNow(now);
+			if (scenario === 'deadline') {
+				const upload = harness.storageService.uploadObject.bind(harness.storageService);
+				vi.spyOn(harness.storageService, 'uploadObject').mockImplementation(async (...args) => {
+					const result = await upload(...args);
+					deps.setNow(now + 2);
+					return result;
+				});
+			}
+			if (scenario === 'commit failure') {
+				const commit = deps.kv.commitQuota.bind(deps.kv);
+				vi.spyOn(deps.kv, 'commitQuota').mockImplementation(async (scope, id) => {
+					if (scope === scopes[0]) throw new Error('commit');
+					return commit(scope, id);
+				});
+			}
+			const bytes = makeTestWav({sampleRate: 8000, durationMs: 200});
+			const hash = createHash('sha256').update(bytes).digest('hex');
+			const call = createSoundForOwner({
+				user,
+				ipKey: null,
+				name: 'pending',
+				base64: Buffer.from(bytes).toString('base64'),
+				owner: {kind: 'guild', id: guild},
+				quotas: scopes.map((scope) => ({
+					scope,
+					limit: 1,
+					full: () => new SoundboardError('MAX_SOUNDBOARD_SUGGESTIONS', 400),
+				})),
+				initial: {state: 'pending', approval: 'pending'},
+				soundId: 999n,
+				...(scenario === 'deadline' ? {writeDeadlineMs: now + 1} : {}),
+			});
+			if (scenario === 'success' || scenario === 'commit failure') {
+				expect(await call).toMatchObject({sound_id: 999n, state: 'pending', approval: 'pending'});
+				expect(await new SoundboardRepository().listByOwner('guild', guild)).toMatchObject([
+					{state: 'pending', approval: 'pending'},
+				]);
+				expect(await deps.kv.getQuota(scopes[1])).toBe(1);
+				if (scenario === 'commit failure') expect(deps.kv.commitQuota).toHaveBeenCalledTimes(2);
+				else expect(await deps.kv.getQuota(scopes[0])).toBe(1);
+			} else {
+				let status = 503;
+				if (scenario.includes('full')) status = 400;
+				if (scenario === 'purging') status = 404;
+				await expect(call).rejects.toMatchObject({status});
+				expect(await new SoundboardRepository().getSound(999n)).toBeNull();
+				expect(await new SoundboardRepository().listObjectRefs(hash)).toEqual([]);
+				expect(await deps.kv.getQuota(scopes[0])).toBe(scenario === 'first full' ? 1 : 0);
+				if (scenario !== 'first full' && scenario !== 'second throws')
+					expect(await deps.kv.getQuota(scopes[1])).toBe(scenario === 'second full' ? 1 : 0);
+				if (scenario === 'first full') expect(await deps.kv.getQuota(scopes[1])).toBeNull();
+			}
+		} finally {
+			await harness.shutdown();
+		}
+	});
+});

@@ -21,6 +21,13 @@ import type {
 	SoundboardSoundUpdateRequest,
 	SoundboardUserState,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
+import type {
+	SoundboardSuggestionApproveRequest,
+	SoundboardSuggestionCreateRequest,
+	SoundboardSuggestionEntry,
+	SoundboardSuggestionListResponse,
+	SoundboardSuggestionRejectRequest,
+} from '@fluxer/schema/src/domains/tetatet/SoundboardSuggestionSchemas';
 
 const ME_PATH = '/tetatet/soundboard/@me';
 const SOUNDS_PATH = '/tetatet/soundboard/@me/sounds';
@@ -29,6 +36,7 @@ export interface SoundboardError {
 	code: string | null;
 	status: number | null;
 	retryAfter?: number;
+	scope?: string;
 }
 
 export function toSoundboardError(error: unknown): SoundboardError {
@@ -41,6 +49,9 @@ export function toSoundboardError(error: unknown): SoundboardError {
 	const result: SoundboardError = {code, status: typeof status === 'number' ? status : null};
 	if (record && typeof record.retry_after === 'number' && Number.isFinite(record.retry_after)) {
 		result.retryAfter = record.retry_after;
+	}
+	if (record && typeof record.scope === 'string') {
+		result.scope = record.scope;
 	}
 	return result;
 }
@@ -111,6 +122,46 @@ export async function updateGuildPolicy(
 	req: SoundboardPolicyUpdateRequest,
 ): Promise<SoundboardPolicy> {
 	const response = await http.patch<SoundboardPolicy>(`${guildPath(guildId)}/policy`, {body: req});
+	return response.body;
+}
+
+export async function suggestGuildSound(
+	guildId: string,
+	req: Omit<SoundboardSuggestionCreateRequest, 'channel_id'> & {channel_id: string},
+): Promise<SoundboardSuggestionEntry> {
+	const response = await http.post<SoundboardSuggestionEntry>(`${guildPath(guildId)}/suggestions`, {body: req});
+	return response.body;
+}
+
+export function fetchGuildSuggestions(guildId: string): Promise<SoundboardSuggestionListResponse> {
+	return timed(() => http.get<SoundboardSuggestionListResponse>(`${guildPath(guildId)}/suggestions`));
+}
+
+export function fetchMyGuildSuggestions(guildId: string): Promise<SoundboardSuggestionListResponse> {
+	return timed(() => http.get<SoundboardSuggestionListResponse>(`${guildPath(guildId)}/suggestions/@me`));
+}
+
+export async function approveGuildSuggestion(
+	guildId: string,
+	soundId: string,
+	req: SoundboardSuggestionApproveRequest = {},
+): Promise<SoundboardSoundEntry> {
+	const response = await http.post<SoundboardSoundEntry>(`${guildPath(guildId)}/suggestions/${soundId}/approve`, {
+		body: req,
+	});
+	return response.body;
+}
+
+export async function rejectGuildSuggestion(
+	guildId: string,
+	soundId: string,
+	req: SoundboardSuggestionRejectRequest = {},
+): Promise<void> {
+	await http.post(`${guildPath(guildId)}/suggestions/${soundId}/reject`, {body: req});
+}
+
+export async function withdrawGuildSuggestion(guildId: string, soundId: string): Promise<SoundboardSuggestionEntry> {
+	const response = await http.delete<SoundboardSuggestionEntry>(`${guildPath(guildId)}/suggestions/${soundId}`);
 	return response.body;
 }
 

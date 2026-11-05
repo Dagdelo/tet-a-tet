@@ -29,6 +29,16 @@ export const TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPE_PAIRS = [
 		'TETATET_SOUNDBOARD_SOUND_UNBLOCK',
 		'Soundboard sound was unblocked in the guild',
 	],
+	[
+		AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_APPROVE,
+		'TETATET_SOUNDBOARD_SUGGESTION_APPROVE',
+		'Soundboard suggestion was approved',
+	],
+	[
+		AuditLogActionType.TETATET_SOUNDBOARD_SUGGESTION_REJECT,
+		'TETATET_SOUNDBOARD_SUGGESTION_REJECT',
+		'Soundboard suggestion was rejected',
+	],
 ] as const;
 export type TetatetSoundboardAuditLogActionType = (typeof TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPE_PAIRS)[number][0];
 export const TETATET_SOUNDBOARD_AUDIT_LOG_ACTION_TYPES: ReadonlyArray<TetatetSoundboardAuditLogActionType> =

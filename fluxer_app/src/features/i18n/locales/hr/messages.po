@@ -143,6 +143,21 @@ msgstr "{actor} added the sound {sound}"
 msgid "{actor} added the sticker {name}"
 msgstr "{actor} je dodao naljepnicu {name}"
 
+#. Activity log summary for a suggested soundboard sound that was approved and added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold. {user} is the member who suggested it, shown as a clickable user chip.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} approved {sound}, suggested by {user}"
+msgstr "{actor} approved {sound}, suggested by {user}"
+
+#. Activity log summary for a suggested soundboard sound that was approved when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} approved a suggested sound"
+msgstr "{actor} approved a suggested sound"
+
+#. Activity log summary for a suggested soundboard sound that was approved and added to the community. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} approved the suggested sound {sound}"
+msgstr "{actor} approved the suggested sound {sound}"
+
 #. Activity log summary for a user who was banned from the community with no end date. A ban removes the user from the community and stops them from joining again. It is not the feature that blocks a user. {actor} is the member who made the ban, shown as a clickable user chip, or the word System. {target} is the banned user, shown as a clickable user chip.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} banned {target}"
@@ -592,6 +607,21 @@ msgstr "{actor} je prikvačio poruku u {channel}"
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
 msgid "{actor} pruned inactive members"
 msgstr "{actor} je uklonio neaktivne članove"
+
+#. Activity log summary for a suggested soundboard sound that was rejected. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold. {user} is the member who suggested it, shown as a clickable user chip.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} rejected {sound}, suggested by {user}"
+msgstr "{actor} rejected {sound}, suggested by {user}"
+
+#. Activity log summary for a suggested soundboard sound that was rejected when its name was not recorded. {actor} is the member who did it, shown as a clickable user chip, or the word System.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} rejected a suggested sound"
+msgstr "{actor} rejected a suggested sound"
+
+#. Activity log summary for a suggested soundboard sound that was rejected. {actor} is the member who did it, shown as a clickable user chip, or the word System. {sound} is the name of the sound, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{actor} rejected the suggested sound {sound}"
+msgstr "{actor} rejected the suggested sound {sound}"
 
 #. Activity log summary for a nickname that someone removed from another member in the community. {actor} is the member who removed the nickname, shown as a clickable user chip, or the word System. {nick} is the nickname that was removed. The app shows it in bold, so do not add ** or <b>. {target} is the member who lost the nickname, shown as a clickable user chip.
 #: src/features/guild/utils/guild_tabs/audit_log/AuditLogMemberMessages.ts
@@ -1513,6 +1543,11 @@ msgstr "{count} of {max} default sounds"
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "{count} of {max} sounds"
 msgstr "{count} of {max} sounds"
+
+#. Badge next to the suggestions heading in the community soundboard settings. {count} is the number of suggestions waiting for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "{count} waiting"
+msgstr "{count} waiting"
 
 #. Custom status clear-time label. dayLabel is a relative day such as "today" or a formatted date; timeString is the localized time.
 #: src/features/user/components/modals/CustomStatusModal.tsx
@@ -4526,6 +4561,11 @@ msgstr "Dopusti spominjanje uloge"
 msgid "Allow selecting text in the app"
 msgstr "Dopusti odabir teksta u aplikaciji"
 
+#. Label of the switch in the community soundboard settings that lets members who cannot add community sounds suggest one for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Allow sound suggestions"
+msgstr "Allow sound suggestions"
+
 #. Label of the toggle in the community soundboard settings that lets members play their favorite sounds from other communities.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Allow sounds from other communities"
@@ -5313,13 +5353,25 @@ msgstr "Primijeni temu"
 msgid "Apply to all communities"
 msgstr "Primijeni na sve zajednice"
 
+#. Button on a suggested sound in the community soundboard settings that adds the sound to the community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Approve"
+msgstr "Approve"
+
+#. Title of the dialog where a reviewer approves a suggested sound. {name} is the name of the sound. The reviewer can still change the name and the emoji.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Approve {name}"
+msgstr "Approve {name}"
+
 #. Hint under the sign-in option on fluxer.com that pairs a newly installed app with the old installed app. productName is the app name.
 #: src/features/auth/flow/AuthLoginLayout.tsx
 msgid "Approve this app from the {productName} app you already use. No password needed."
 msgstr "Odobrite ovu aplikaciju iz aplikacije {productName} koju već koristite. Lozinka nije potrebna."
 
 #. Status badge for the application to Explore, shown in the "Explore" tab in community settings. The community has been approved and is listed.
+#. Status badge on a suggested soundboard sound that was approved and added to the community. Keep it short, it sits next to the sound name.
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Approved"
 msgstr "Odobreno"
 
@@ -22077,6 +22129,11 @@ msgstr "Make default"
 msgid "Make group owner"
 msgstr "Postavi za vlasnika grupe"
 
+#. Label of the switch in the approve dialog that makes the sound a default sound, which shows up for every member in the community's voice channels.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Make it a default sound"
+msgstr "Make it a default sound"
+
 #. Setup wizard title for the theme color and images.
 #: src/features/app/components/setup/SetupBrandingFields.tsx
 msgid "Make it look like yours"
@@ -22776,6 +22833,11 @@ msgstr "Members can play their favorites from other communities they belong to i
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Members who can manage posts can add or remove it."
 msgstr "Članovi koji mogu upravljati objavama mogu ga dodati ili ukloniti."
+
+#. Hint under the allow-sound-suggestions switch. Members who can manage expressions add sounds directly and review the suggestions of other members.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Members who cannot add sounds can suggest one. Members who can add sounds approve or reject it."
+msgstr "Members who cannot add sounds can suggest one. Members who can add sounds approve or reject it."
 
 #. Channel pins empty-state body shown to community members. Pin permission name is interpolated.
 #: src/features/app/components/shared/ChannelPinsContent.tsx
@@ -25193,6 +25255,11 @@ msgstr "Nema naljepnica koje odgovaraju pretrazi"
 msgid "No stickers yet"
 msgstr "Još nema naljepnica"
 
+#. Empty state of the suggestions list in the community soundboard settings when no member has a suggestion waiting.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "No suggestions are waiting for review."
+msgstr "No suggestions are waiting for review."
+
 #. Empty-state text in the system welcome section.
 #: src/features/guild/components/modals/guild_tabs/guild_overview_tab/sections/SystemWelcomeSection.tsx
 msgid "No system channel"
@@ -27400,9 +27467,11 @@ msgid "Payments are unavailable"
 msgstr "Plaćanja su nedostupna"
 
 #. Status badge for the application to Explore, shown in the "Explore" tab in community settings. The application is awaiting staff review.
+#. Status badge on a suggested soundboard sound that nobody has reviewed yet. Keep it short, it sits next to the sound name.
 #. Tab label in the DM friends view showing pending friend requests.
 #: src/features/channel/components/direct_message/DMFriendsView.tsx
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Pending"
 msgstr "Na čekanju"
 
@@ -29244,8 +29313,10 @@ msgstr "Razlog"
 
 #. Label of the optional reason input in the destructive ban-member modal. Reason is recorded in the activity log.
 #. Label of the optional reason textarea in the timeout-member modal. The reason is recorded in the activity log.
+#. Label of the text field in the reject dialog where the reviewer can tell the member why the suggestion was rejected.
 #: src/features/moderation/components/modals/BanMemberModal.tsx
 #: src/features/moderation/components/modals/TimeoutMemberModal.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Reason (optional)"
 msgstr "Razlog (neobavezno)"
 
@@ -29258,6 +29329,12 @@ msgstr "Razlog (neobavezno)."
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
 msgid "Reason: {0}"
 msgstr "Razlog: {0}"
+
+#. Activity log detail line under a rejected soundboard suggestion. It continues the entry summary, so it has no subject. {reason} is the text the reviewer gave for rejecting it.
+#. Line under a rejected soundboard suggestion that shows why the reviewer rejected it. {reason} is the text the reviewer wrote.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Reason: {reason}"
+msgstr "Reason: {reason}"
 
 #. Column header for opening a billing receipt or invoice.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
@@ -29610,12 +29687,21 @@ msgid "Regular expression"
 msgstr "Regularni izraz"
 
 #. Button label for rejecting an incoming direct call.
+#. Button on a suggested sound in the community soundboard settings that declines the suggestion.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/voice/utils/VoiceMessageDescriptors.ts
 msgid "Reject"
 msgstr "Odbij"
 
+#. Title of the dialog where a reviewer rejects a suggested sound. {name} is the name of the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Reject {name}"
+msgstr "Reject {name}"
+
 #. Status badge for the application to Explore, shown in the "Explore" tab in community settings. The application was declined by staff.
+#. Status badge on a suggested soundboard sound that was rejected by a reviewer. Keep it short, it sits next to the sound name.
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Rejected"
 msgstr "Odbijeno"
 
@@ -32687,6 +32773,11 @@ msgstr "Pošalji poveznicu za ponovno postavljanje"
 msgid "Send saved media {memeName}"
 msgstr "Pošalji spremljeni medij {memeName}"
 
+#. Soundboard editor save button when the user is suggesting a sound to the community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Send suggestion"
+msgstr "Send suggestion"
+
 #. Permission description in the role/permission editor for the Send TTS Messages permission. Keep "text-to-speech" spelled out for clarity. "/tts" is a literal command prefix typed in the message box and must not be translated.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
 msgid "Send text-to-speech messages with /tts. Members who turned text-to-speech on hear them read aloud."
@@ -34927,6 +35018,26 @@ msgstr "Zvučni efekt"
 msgid "Sound for this scope"
 msgstr "Zvuk za ovaj opseg"
 
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a suggested soundboard sound was approved and added to the community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound suggestion approved"
+msgstr "Sound suggestion approved"
+
+#. Option in the activity log "Filter by action" dropdown. It shows only entries where a suggested soundboard sound was rejected.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound suggestion rejected"
+msgstr "Sound suggestion rejected"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members can no longer suggest sounds. Suggestions already waiting stay open for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound suggestions turned off"
+msgstr "Sound suggestions turned off"
+
+#. Activity log detail line under an edited soundboard sound or settings change. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. Members who cannot add community sounds can now suggest one for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sound suggestions turned on"
+msgstr "Sound suggestions turned on"
+
 #. Option in the activity log "Filter by action" dropdown. It shows only entries where a blocked soundboard sound was allowed again in this community.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Sound unblocked"
@@ -36058,6 +36169,22 @@ msgstr "Sitni tekst"
 msgid "Success"
 msgstr "Uspjeh"
 
+#. Soundboard editor title when the user is suggesting a sound to the community instead of adding one.
+#. Soundboard picker button that opens the editor to suggest a sound for the community soundboard. Shown to members who cannot add community sounds themselves.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Suggest a sound"
+msgstr "Suggest a sound"
+
+#. Activity log detail line under an approved soundboard suggestion whose reviewer changed the name. It continues the entry summary, so it has no subject. It is a past tense record of a change already made, never an instruction to the reader. {name} is the name the member originally suggested, shown in bold.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Suggested as {name}"
+msgstr "Suggested as {name}"
+
+#. Caption under a suggested sound in the community soundboard settings. {name} is the display name of the member who suggested it.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Suggested by {name}"
+msgstr "Suggested by {name}"
+
 #. Accessible label for the row of suggested theme colors in the setup wizard branding step.
 #: src/features/app/components/setup/SetupBrandingFields.tsx
 msgid "Suggested colors"
@@ -36073,9 +36200,16 @@ msgstr "Preporučeno za većinu zajednica"
 msgid "Suggestion {position} of {total}"
 msgstr "Prijedlog {position} od {total}"
 
+#. Toast shown after a sound was suggested to the community and now waits for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Suggestion sent"
+msgstr "Suggestion sent"
+
+#. Heading of the section in the community soundboard settings that lists the sounds members suggested and that wait for review.
 #. Settings search synonym. Used to match this term when the user types it in the settings search bar.
 #. Short label in the channel and chat autocomplete. Keep it concise.
 #: src/features/channel/components/Autocomplete.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/user/components/settings_utils/section_registry/ChatSettingsSections.ts
 msgid "Suggestions"
 msgstr "Prijedlozi"
@@ -37893,6 +38027,11 @@ msgstr "Ova zajednica još nema poveznica za pozivnice. Idite na kanal i izradit
 msgid "This community doesn't have any webhooks yet. Go to {channelWebhooksSettingsPath} to create one."
 msgstr "Ova zajednica još nema webhookova. Idite na {channelWebhooksSettingsPath} da biste ga stvorili."
 
+#. Error toast when approving a suggested sound fails because the community already has the maximum of 100 sounds.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has 100 sounds. Delete one before approving this suggestion."
+msgstr "This community has 100 sounds. Delete one before approving this suggestion."
+
 #. Soundboard editor error when the community already has the maximum of 100 sounds.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This community has 100 sounds. Delete one to add another."
@@ -37902,6 +38041,11 @@ msgstr "This community has 100 sounds. Delete one to add another."
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This community has 16 default sounds. Remove one from the defaults first."
 msgstr "This community has 16 default sounds. Remove one from the defaults first."
+
+#. Error toast when suggesting a sound fails because the community already has the maximum of 20 suggestions waiting for review.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community has 20 suggestions waiting. Try again after some are reviewed."
+msgstr "This community has 20 suggestions waiting. Try again after some are reviewed."
 
 #. Error shown in the community soundboard settings when the limit of 1,000 blocked sounds is reached.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
@@ -37964,6 +38108,11 @@ msgstr "Ova je zajednica označena kao sadržaj za odrasle i može sadržavati m
 #: src/features/discovery/commands/DiscoveryJoinCommands.tsx
 msgid "This community is no longer available"
 msgstr "Ova zajednica više nije dostupna"
+
+#. Error toast when suggesting a sound fails because the community turned sound suggestions off.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This community is not taking sound suggestions."
+msgstr "This community is not taking sound suggestions."
 
 #. Description text in the user profile shared popout.
 #: src/features/user/utils/UserMessageDescriptors.ts
@@ -38623,6 +38772,11 @@ msgstr "This sound is no longer available to report."
 #: src/features/expressions/components/ExpressionInfoCard.tsx
 msgid "This sticker is from"
 msgstr "Ova naljepnica dolazi iz"
+
+#. Error toast when the user acts on a soundboard suggestion that was already reviewed, withdrawn or removed in the meantime.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "This suggestion is no longer available."
+msgstr "This suggestion is no longer available."
 
 #. Error message in the selections tab.
 #: src/features/user/components/modals/tabs/component_gallery_tab/SelectionsTab.tsx
@@ -43475,9 +43629,16 @@ msgstr "S pogreškom"
 msgid "With reduced motion on, stickers only animate on interaction. Choose \"Always animate\" to override."
 msgstr "Smanjeno kretanje ograničava animaciju naljepnica na interakciju. Odaberite „Uvijek animiraj” za nadjačavanje."
 
+#. Button and confirm button on a pending soundboard suggestion that takes the suggestion back so nobody reviews it.
 #: src/features/guild/components/modals/guild_tabs/GuildDiscoveryTab.tsx
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Withdraw"
 msgstr "Povuci"
+
+#. Confirmation title before the user takes back a pending soundboard suggestion. {name} is the name of the sound.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Withdraw {name}?"
+msgstr "Withdraw {name}?"
 
 #. Title of the dialog that withdraws from a paid Operator Pass purchase that was not delivered yet. "Withdraw" means using the EU consumer right of withdrawal on a paid Operator Pass purchase that was not delivered yet, for a full refund. Never a word for taking money out.
 #: src/features/premium/components/operator_pass/OperatorPassWithdrawModal.tsx
@@ -43493,6 +43654,11 @@ msgstr "Odustati od ugovora"
 #: src/features/premium/components/operator_pass/OperatorPassWithdrawModal.tsx
 msgid "Withdrawal confirmed. We emailed you a receipt."
 msgstr "Odustajanje od ugovora potvrđeno. Poslali smo vam e-poruku s potvrdom."
+
+#. Status badge on a suggested soundboard sound that was taken back, either by the member who suggested it or because they left the community. Keep it short, it sits next to the sound name.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Withdrawn"
+msgstr "Withdrawn"
 
 #. Permission description in the channel-scoped permissions editor for the Use Voice Activity permission. Explains the inverse: without it, the user must use push-to-talk in this voice channel.
 #: src/features/permissions/utils/PermissionLabelDescriptors.ts
@@ -43635,6 +43801,11 @@ msgstr "Vi"
 msgid "You already have {count} videos in the queue."
 msgstr "You already have {count} videos in the queue."
 
+#. Error toast when suggesting a sound fails because the user already has the maximum of 3 suggestions waiting in this community.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You already have 3 suggestions waiting. Withdraw one or wait for a review."
+msgstr "You already have 3 suggestions waiting. Withdraw one or wait for a review."
+
 #: src/features/guild/components/modals/DuplicateGroupConfirmModal.tsx
 msgid "You already have a group with these users. Do you really want to create a new one? That's fine too!"
 msgstr "Već imate grupu s ovim korisnicima. Želite li stvarno stvoriti novu? I to je u redu!"
@@ -43721,6 +43892,11 @@ msgstr "Možete dodati komentare prije prijenosa. Držite Shift za izravan prije
 #: src/features/channel/components/direct_message/AddFriendView.tsx
 msgid "You can add friends with their username."
 msgstr "Prijatelje možete dodati pomoću njihovog korisničkog imena."
+
+#. Error toast when a member who is allowed to add community sounds tries to suggest one. They can add the sound directly.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You can add sounds to this community yourself, so there is nothing to suggest."
+msgstr "You can add sounds to this community yourself, so there is nothing to suggest."
 
 #: src/features/user/components/modals/tabs/privacy_safety_tab/ConnectionsTab.tsx
 msgid "You can also change this setting per-community by right-clicking the community name and selecting privacy settings."
@@ -44157,6 +44333,11 @@ msgstr "Još nemate prijatelja"
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "You have no sounds yet. Add one to play it in this call."
 msgstr "You have no sounds yet. Add one to play it in this call."
+
+#. Empty state of the "Your suggestions" section in the soundboard picker when the user has no recent suggestions.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "You have not suggested any sounds."
+msgstr "You have not suggested any sounds."
 
 #. Title of the error modal shown when a self-serve refund is blocked by the cooldown period.
 #: src/features/app/components/dialogs/components/plutonium/SelfServeRefundSection.tsx
@@ -45222,6 +45403,11 @@ msgstr "Vaša će se pretplata prebaciti na mjesečnu naplatu pri sljedećoj obn
 #: src/features/app/components/dialogs/components/plutonium/hooks/useSubscriptionActions.ts
 msgid "Your subscription will switch to yearly billing at the next renewal."
 msgstr "Vaša pretplata prebacit će se na godišnju naplatu pri sljedećoj obnovi."
+
+#. Soundboard picker section heading for the sounds the user suggested to the community and that are waiting for review or were reviewed recently.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Your suggestions"
+msgstr "Your suggestions"
 
 #. Inline informational note in the screen share picker on Linux systems where no hardware video encoder is available, for example NVIDIA-only machines. Not an error.
 #: src/features/voice/components/modals/screen_share_picker_modal/SoftwareEncodeNotice.tsx

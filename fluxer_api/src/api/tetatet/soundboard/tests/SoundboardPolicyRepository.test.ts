@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {createGuildID, createUserID} from '@app/api/BrandedTypes';
 import {fetchOne, setCassandraQueryExecutorForTesting, upsertOne} from '@app/api/database/CassandraQueryExecution';
+import {defineTable} from '@app/api/database/CassandraTableDsl';
+import type {PreparedQuery} from '@app/api/database/CassandraTypes';
 import {InMemoryCassandraQueryExecutor} from '@app/api/test/InMemoryCassandraQueryExecutor';
 import {SOUNDBOARD_POLICY_DEFAULTS} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
@@ -61,6 +63,43 @@ describe('policy compare and set', () => {
 	const now = new Date('2026-01-01');
 	beforeEach(() => setCassandraQueryExecutorForTesting(new InMemoryCassandraQueryExecutor()));
 	afterEach(() => setCassandraQueryExecutorForTesting(null));
+	it('updates a legacy row that lacks allow_suggestions', async () => {
+		class PostgresProjectionExecutor extends InMemoryCassandraQueryExecutor {
+			override async executeQuery<T>(query: PreparedQuery): Promise<Array<T>> {
+				const rows = await super.executeQuery<T>(query);
+				if (query.kvMeta?.action === 'select' && query.kvMeta.table.name === 'tetatet_soundboard_policy') {
+					for (const row of rows) {
+						const policy = row as Record<string, unknown>;
+						if (policy.allow_suggestions === null) delete policy.allow_suggestions;
+					}
+				}
+				return rows;
+			}
+		}
+		setCassandraQueryExecutorForTesting(new PostgresProjectionExecutor());
+		type LegacyRow = Omit<TetatetSoundboardPolicyRow, 'allow_suggestions'>;
+		const legacyTable = defineTable<LegacyRow, 'guild_id'>({
+			name: 'tetatet_soundboard_policy',
+			columns: [
+				'guild_id',
+				'cooldown_s',
+				'channel_limit_per_min',
+				'allow_personal',
+				'allow_external',
+				'updated_at',
+				'updated_by',
+			],
+			primaryKey: ['guild_id'],
+		});
+		const {allow_suggestions: _, ...legacyDefaults} = SOUNDBOARD_POLICY_DEFAULTS;
+		await upsertOne(legacyTable.upsertAll({...legacyDefaults, guild_id: guild, updated_at: now, updated_by: actor}));
+		const snapshot = await repo.getPolicyForWrite(guild);
+		expect(snapshot.row).not.toHaveProperty('allow_suggestions');
+		expect(snapshot.policy).toEqual(SOUNDBOARD_POLICY_DEFAULTS);
+		const next = {...snapshot.policy, allow_suggestions: true};
+		expect(await repo.compareAndSetPolicy(guild, snapshot.row, next, actor, now)).toBe(true);
+		expect(await repo.getPolicy(guild)).toEqual(next);
+	});
 	it('reads defaults and raw rows, and compares the entire row', async () => {
 		expect(await repo.getPolicyForWrite(guild)).toEqual({policy: SOUNDBOARD_POLICY_DEFAULTS, row: null});
 		const next = {...SOUNDBOARD_POLICY_DEFAULTS, cooldown_s: 7};

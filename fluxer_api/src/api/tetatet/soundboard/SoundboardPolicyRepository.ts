@@ -26,6 +26,7 @@ function policyFromRow(row: TetatetSoundboardPolicyRow | null): SoundboardPolicy
 		),
 		allow_personal: row.allow_personal,
 		allow_external: row.allow_external,
+		allow_suggestions: row.allow_suggestions ?? false,
 	};
 }
 export class SoundboardPolicyRepository {
@@ -59,6 +60,7 @@ export class SoundboardPolicyRepository {
 					channel_limit_per_min: Db.set(next.channel_limit_per_min),
 					allow_personal: Db.set(next.allow_personal),
 					allow_external: Db.set(next.allow_external),
+					allow_suggestions: Db.set(next.allow_suggestions),
 					updated_by: Db.set(next.updated_by),
 					updated_at: Db.set(next.updated_at),
 				},

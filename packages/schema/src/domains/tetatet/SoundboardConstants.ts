@@ -54,6 +54,9 @@ export const SoundboardErrorCodes = {
 	INVALID_PIN: 'SOUNDBOARD_INVALID_PIN',
 	STATE_BUSY: 'SOUNDBOARD_STATE_BUSY',
 	REPORT_NOT_ALLOWED: 'SOUNDBOARD_REPORT_NOT_ALLOWED',
+	SUGGESTIONS_DISABLED: 'SOUNDBOARD_SUGGESTIONS_DISABLED',
+	MAX_SUGGESTIONS: 'MAX_SOUNDBOARD_SUGGESTIONS',
+	SUGGESTION_NOT_NEEDED: 'SOUNDBOARD_SUGGESTION_NOT_NEEDED',
 } as const;
 export type SoundboardErrorCode = (typeof SoundboardErrorCodes)[keyof typeof SoundboardErrorCodes];
 export type SoundboardInvalidAudioReason = 'size' | 'format' | 'duration' | 'decode';
@@ -65,6 +68,7 @@ export const SOUNDBOARD_POLICY_DEFAULTS = {
 	channel_limit_per_min: 30,
 	allow_personal: true,
 	allow_external: true,
+	allow_suggestions: false,
 } as const;
 export const SOUNDBOARD_MIN_COOLDOWN_SECONDS = 0;
 export const SOUNDBOARD_MAX_COOLDOWN_SECONDS = 60;
@@ -100,3 +104,11 @@ export const SOUNDBOARD_REPORT_UNLINKED_GRACE_MINUTES = 10;
 export const SOUNDBOARD_RECENTLY_HEARD_LIMIT = 20;
 export const SoundboardReportEvidenceStates = ['pending', 'copied', 'lost', 'cleared'] as const;
 export type SoundboardReportEvidenceState = (typeof SoundboardReportEvidenceStates)[number];
+
+export const SOUNDBOARD_MAX_PENDING_SUGGESTIONS = 20;
+export const SOUNDBOARD_MAX_PENDING_SUGGESTIONS_PER_MEMBER = 3;
+export const SOUNDBOARD_SUGGESTION_REASON_MAX_LENGTH = 200;
+export const SOUNDBOARD_SUGGESTION_HISTORY_DAYS = 30;
+export const SoundboardSuggestionStatuses = ['pending', 'approved', 'rejected', 'withdrawn'] as const;
+export type SoundboardSuggestionStatus = (typeof SoundboardSuggestionStatuses)[number];
+export type SoundboardSuggestionLimitScope = 'member' | 'community';

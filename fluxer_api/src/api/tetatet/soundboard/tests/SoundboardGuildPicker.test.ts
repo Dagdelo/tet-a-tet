@@ -128,3 +128,34 @@ it('returns only live defaults in creation and ID order', async () => {
 		await harness.shutdown();
 	}
 });
+
+it('does not offer suggestions in DMs or expose pending sounds in a call', async () => {
+	const {createFriendship, createGroupDmChannel} = await import('@app/api/channel/tests/ChannelTestUtils');
+	const {setSuggestionsAllowed, suggestGuildSound} = await import('../testing/SoundboardGuildFixtures');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		await installSoundboardTestServices(harness);
+		const ctx = await setupGuildCall(harness);
+		await setSuggestionsAllowed(harness, ctx.owner.token, ctx.guild.id, true);
+		const created = await suggestGuildSound(harness, ctx.sender.token, ctx.guild.id, ctx.channel.id);
+		expect(created.status).toBe(201);
+		const suggestion = (await created.json()) as {sound: {id: string}};
+		const picker = (await (await ctx.picker()).json()) as {suggestions_allowed: boolean; personal: Array<{id: string}>};
+		expect(picker.suggestions_allowed).toBe(true);
+		expect(picker.personal.map((sound) => sound.id)).not.toContain(suggestion.sound.id);
+		expect(await (await ctx.play(ctx.sender, 'c0', 'pending-play-000001', suggestion.sound.id)).json()).toMatchObject({
+			code: 'SOUNDBOARD_SOUND_NOT_PLAYABLE',
+		});
+		await createFriendship(harness, ctx.sender, ctx.members[1]);
+		const dm = await createGroupDmChannel(harness, ctx.sender.token, [ctx.members[1].userId]);
+		const dmPicker = (await (
+			await harness.requestJson({
+				path: `/tetatet/soundboard/channels/${dm.id}/picker`,
+				headers: {authorization: ctx.sender.token},
+			})
+		).json()) as Record<string, unknown>;
+		expect(dmPicker).not.toHaveProperty('suggestions_allowed');
+	} finally {
+		await harness.shutdown();
+	}
+});

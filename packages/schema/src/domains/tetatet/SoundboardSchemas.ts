@@ -74,6 +74,7 @@ export const SoundboardPickerResponse = z.object({
 	favorites: z.array(SoundboardSoundEntry),
 	personal: z.array(SoundboardSoundEntry), // only section filled in Slice 1
 	personal_allowed: z.boolean().optional(),
+	suggestions_allowed: z.boolean().optional(),
 });
 export const SoundboardPlayRequest = z.object({
 	sound_id: SnowflakeStringType, // string on the wire; the server converts with BigInt()
@@ -121,6 +122,7 @@ export const SoundboardPolicy = z.object({
 		.max(SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE),
 	allow_personal: z.boolean(),
 	allow_external: z.boolean(),
+	allow_suggestions: z.boolean(),
 });
 
 export const SoundboardGuildSoundParams = z.object({guild_id: SnowflakeType, sound_id: SnowflakeType});
