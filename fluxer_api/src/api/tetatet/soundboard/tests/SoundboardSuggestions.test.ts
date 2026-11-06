@@ -108,6 +108,7 @@ it('authorizes the channel, lists and withdraws suggestions across policy and pe
 		expect(
 			await (
 				await request('/tetatet/soundboard/@me/pins', 'PUT', ctx.plain.token, {
+					scope: 'dm',
 					slots: [{kind: 'favorite', id: created.sound.id}],
 				})
 			).json(),
@@ -343,10 +344,8 @@ it('approves the same object, enforces default permissions, and audits both deci
 		const path = `/tetatet/soundboard/guilds/${ctx.guild.id}/suggestions`;
 		const decide = (id: string, action: string, token: string, body: object) =>
 			harness.requestJson({path: `${path}/${id}/${action}`, method: 'POST', headers: {authorization: token}, body});
-		expect((await decide(first.sound.id, 'approve', ctx.creator.token, {is_default: true})).status).toBe(403);
-		expect((await decide(first.sound.id, 'approve', ctx.manager.token, {is_default: true})).status).toBe(403);
 		const uploads = harness.storageService.uploadObjectSpy.mock.calls.length;
-		const response = await decide(first.sound.id, 'approve', ctx.admin.token, {
+		const response = await decide(first.sound.id, 'approve', ctx.creator.token, {
 			name: 'renamed',
 			emoji: '🎵',
 			is_default: true,
@@ -357,13 +356,13 @@ it('approves the same object, enforces default permissions, and audits both deci
 			hash: first.sound.hash,
 			name: 'renamed',
 			emoji: '🎵',
-			is_default: true,
+			is_default: false,
 		});
 		expect(harness.storageService.uploadObjectSpy).toHaveBeenCalledTimes(uploads);
 		expect(deps.evictions).toHaveLength(0);
 		for (const [scope, count] of [
 			[`guild:${ctx.guild.id}`, 1],
-			[`def:${ctx.guild.id}`, 1],
+			[`def:${ctx.guild.id}`, null],
 			[`sug:${ctx.guild.id}`, 0],
 			[`sugm:${ctx.guild.id}:${ctx.plain.userId}`, 0],
 		] as const)
@@ -392,6 +391,7 @@ it('approves the same object, enforces default permissions, and audits both deci
 				})
 			).json()) as {users: Array<{id: string}>; audit_log_entries: Array<{changes: Array<Record<string, unknown>>}>};
 			expect(audit.users.map((user) => user.id)).toContain(ctx.plain.userId);
+			expect(audit.audit_log_entries[0].changes).not.toContainEqual(expect.objectContaining({key: 'is_default'}));
 			expect(audit.audit_log_entries[0].changes).toContainEqual(
 				expect.objectContaining({key: 'creator_id', [key]: ctx.plain.userId}),
 			);
@@ -409,7 +409,7 @@ it('approves the same object, enforces default permissions, and audits both deci
 	}
 });
 
-it.each(['guild-reserve', 'default-reserve', 'write', 'purge', 'commit', 'release', 'index'] as const)(
+it.each(['guild-reserve', 'write', 'purge', 'commit', 'release', 'index'] as const)(
 	'handles approval failure at %s',
 	async (failure) => {
 		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
@@ -423,12 +423,10 @@ it.each(['guild-reserve', 'default-reserve', 'write', 'purge', 'commit', 'releas
 			).sound;
 			const guildScope = `guild:${ctx.guild.id}`;
 			const defaultScope = `def:${ctx.guild.id}`;
-			if (failure === 'guild-reserve' || failure === 'default-reserve') {
+			if (failure === 'guild-reserve') {
 				const original = deps.kv.reserveQuota.bind(deps.kv);
 				vi.spyOn(deps.kv, 'reserveQuota').mockImplementation((scope, ...args) =>
-					scope === (failure === 'guild-reserve' ? guildScope : defaultScope)
-						? Promise.reject(new Error('injected'))
-						: original(scope, ...args),
+					scope === guildScope ? Promise.reject(new Error('injected')) : original(scope, ...args),
 				);
 			}
 			if (failure === 'write')
@@ -473,7 +471,7 @@ it.each(['guild-reserve', 'default-reserve', 'write', 'purge', 'commit', 'releas
 					`sug:${ctx.guild.id}`,
 					`sugm:${ctx.guild.id}:${ctx.plain.userId}`,
 				])
-					expect(await deps.kv.getQuota(scope)).toBe(await countLiveForQuotaScope(scope));
+					expect((await deps.kv.getQuota(scope)) ?? 0).toBe(await countLiveForQuotaScope(scope));
 			}
 			if (!written) {
 				expect((await deps.kv.getQuota(guildScope)) ?? 0).toBe(0);
@@ -618,7 +616,9 @@ it('clears every approval and deletion release marker after retention', async ()
 				})
 			).status,
 		).toBe(204);
-		const row = (await new SoundboardRepository().getSound(BigInt(sound.id)))!;
+		const repo = new SoundboardRepository();
+		const row = (await repo.getSound(BigInt(sound.id)))!;
+		await repo.updateSound({...row, is_default: true});
 		const clear = vi.spyOn(deps.kv, 'clearQuotaRelease');
 		deps.setNow(row.retain_until!.getTime() + 1);
 		await runSweepSoundboardObjects(new Date(row.retain_until!.getTime() + 1));
@@ -653,16 +653,9 @@ it('keeps suggestions pending when community or default capacity is full', async
 			expect(response.status).toBe(201);
 			if (i < 16) {
 				const uploaded = (await response.json()) as {id: string};
-				expect(
-					(
-						await harness.requestJson({
-							path: `${root}/sounds/${uploaded.id}`,
-							method: 'PATCH',
-							headers: {authorization: ctx.admin.token},
-							body: {is_default: true},
-						})
-					).status,
-				).toBe(200);
+				const repo = new SoundboardRepository();
+				const row = (await repo.getSound(BigInt(uploaded.id)))!;
+				await repo.updateSound({...row, is_default: true});
 			}
 		}
 		const approve = (body: object) =>
@@ -684,10 +677,12 @@ it('keeps suggestions pending when community or default capacity is full', async
 				})
 			).status,
 		).toBe(204);
-		expect(await (await approve({is_default: true})).json()).toMatchObject({code: 'MAX_SOUNDBOARD_DEFAULTS', max: 16});
-		expect(await deps.kv.getQuota(`guild:${ctx.guild.id}`)).toBe(99);
-		expect(await deps.kv.getQuota(`def:${ctx.guild.id}`)).toBe(16);
-		expect((await new SoundboardRepository().getSound(BigInt(sound.id)))?.state).toBe('pending');
+		const approved = await approve({is_default: true});
+		expect(approved.status).toBe(200);
+		expect(await approved.json()).toMatchObject({is_default: false});
+		expect(await deps.kv.getQuota(`guild:${ctx.guild.id}`)).toBe(100);
+		expect(await deps.kv.getQuota(`def:${ctx.guild.id}`)).toBeNull();
+		expect((await new SoundboardRepository().getSound(BigInt(sound.id)))?.state).toBe('live');
 	} finally {
 		await harness.shutdown();
 	}

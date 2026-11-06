@@ -105,10 +105,6 @@ class SoundboardGuildSounds {
 		state.sounds = state.sounds.filter((sound) => sound.id !== soundId);
 	}
 
-	defaultsCount(guildId: string): number {
-		return this.get(guildId).sounds.filter((sound) => sound.is_default).length;
-	}
-
 	async urlFor(guildId: string, soundId: string): Promise<string | null> {
 		if (!this.isUrlFresh(this.find(guildId, soundId))) {
 			await this.load(guildId, {force: true});

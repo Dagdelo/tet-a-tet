@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
-	SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_SOUND_BUSY_DESCRIPTOR,
@@ -28,7 +27,6 @@ export interface SuggestionRowButtons {
 export interface ApproveDraft {
 	name: string;
 	emoji: string;
-	isDefault: boolean;
 }
 
 export interface SuggestionErrorOutcome {
@@ -50,29 +48,20 @@ export function getSuggestionRowButtons(p: {canReview: boolean; busy: boolean}):
 	return {preview: true, approve: p.canReview && !p.busy, reject: p.canReview && !p.busy};
 }
 
-export function showMakeDefaultSwitch(p: {canManage: boolean}): boolean {
-	return p.canManage;
-}
-
 export function approveDraftFromSound(sound: SoundboardSoundEntry): ApproveDraft {
-	return {name: sound.name, emoji: sound.emoji ?? '', isDefault: false};
+	return {name: sound.name, emoji: sound.emoji ?? ''};
 }
 
 export function isApproveDraftValid(draft: ApproveDraft): boolean {
 	return draft.name.trim().length > 0;
 }
 
-export function buildApproveBody(
-	sound: SoundboardSoundEntry,
-	draft: ApproveDraft,
-	canManage: boolean,
-): SoundboardSuggestionApproveRequest {
+export function buildApproveBody(sound: SoundboardSoundEntry, draft: ApproveDraft): SoundboardSuggestionApproveRequest {
 	const body: SoundboardSuggestionApproveRequest = {};
 	const name = draft.name.trim();
 	if (name.length > 0 && name !== sound.name) body.name = name;
 	const emoji = draft.emoji.trim();
 	if (emoji !== (sound.emoji ?? '')) body.emoji = emoji.length > 0 ? emoji : null;
-	if (canManage && draft.isDefault) body.is_default = true;
 	return body;
 }
 
@@ -87,8 +76,6 @@ export function getSuggestionErrorOutcome(code: string | null): SuggestionErrorO
 			return {message: SOUNDBOARD_SUGGESTION_GONE_ERROR_DESCRIPTOR, reload: true};
 		case SoundboardErrorCodes.MAX_SOUNDS:
 			return {message: SOUNDBOARD_SUGGESTION_APPROVE_FULL_ERROR_DESCRIPTOR, reload: false};
-		case SoundboardErrorCodes.MAX_DEFAULTS:
-			return {message: SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR, reload: false};
 		case SoundboardErrorCodes.MISSING_PERMISSION:
 			return {message: SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR, reload: false};
 		case SoundboardErrorCodes.SOUND_BUSY:

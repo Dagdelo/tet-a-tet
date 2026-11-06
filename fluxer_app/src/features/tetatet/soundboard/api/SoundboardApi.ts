@@ -9,6 +9,8 @@ import type {
 	SoundboardGuildSoundUpdateRequest,
 	SoundboardMeResponse,
 	SoundboardPickerResponse,
+	SoundboardPinScope,
+	SoundboardPinsUpdateResponse,
 	SoundboardPlayRequest,
 	SoundboardPlayResponse,
 	SoundboardPolicy,
@@ -185,8 +187,13 @@ export async function removeSoundboardFavorite(soundId: string): Promise<Soundbo
 	return response.body;
 }
 
-export async function setSoundboardPins(slots: Array<SoundboardSoundRef | null>): Promise<SoundboardUserState> {
-	const response = await http.put<SoundboardUserState>('/tetatet/soundboard/@me/pins', {body: {slots}});
+export async function setSoundboardPins(
+	scope: SoundboardPinScope,
+	slots: Array<SoundboardSoundRef | null>,
+): Promise<SoundboardPinsUpdateResponse> {
+	const response = await http.put<SoundboardPinsUpdateResponse>('/tetatet/soundboard/@me/pins', {
+		body: {scope, slots},
+	});
 	return response.body;
 }
 

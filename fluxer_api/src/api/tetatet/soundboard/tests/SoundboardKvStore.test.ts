@@ -11,6 +11,25 @@ export function runSoundboardKvStoreContract(
 	makeStore: () => Promise<SoundboardKvStore>,
 	options: {injectedExpiry: boolean},
 ) {
+	it('keeps recent plays ordered, capped, age filtered, and removable', async () => {
+		const s = await makeStore();
+		await s.recordRecentPlay('u', 'x', 3000);
+		await s.recordRecentPlay('u', 'x', 1000);
+		await s.recordRecentPlay('u', 'y', 4000);
+		expect(await s.readRecentPlays('u', 4000)).toEqual([
+			{soundId: 'y', lastMs: 4000},
+			{soundId: 'x', lastMs: 3000},
+		]);
+		for (let i = 0; i < 101; i++) await s.recordRecentPlay('cap', String(i), i);
+		expect(await s.readRecentPlays('cap', 101)).toHaveLength(100);
+		expect((await s.readRecentPlays('cap', 101))[0]).toEqual({soundId: '100', lastMs: 100});
+		expect(await s.readRecentPlays('u', 4000 + 2_592_000_000)).toEqual([]);
+		await s.recordRecentPlay('age', 'old', 1);
+		await s.recordRecentPlay('age', 'new', 2_592_000_002);
+		expect(await s.readRecentPlays('age', 2)).toEqual([{soundId: 'new', lastMs: 2_592_000_002}]);
+		await s.dropRecentPlays('u');
+		expect(await s.readRecentPlays('u', 4000)).toEqual([]);
+	});
 	it('reads receipts for the correct user and sound and expires them', async () => {
 		let now = 1000;
 		const clock = options.injectedExpiry ? vi.spyOn(Date, 'now').mockImplementation(() => now) : null;
@@ -120,6 +139,14 @@ export function runSoundboardKvStoreContract(
 		await s.dropUserRevision('drop');
 		await s.dropUserRevision('drop');
 		expect(await s.getUserRevision('drop')).toEqual({epoch: '', revision: 0});
+	});
+	it('retires a quota scope and its keys', async () => {
+		const s = await makeStore();
+		await s.seedQuota('def:retire', 3);
+		await s.retireQuotaScope('def:retire');
+		expect(await s.getQuota('def:retire')).toBeNull();
+		expect(await s.listQuotaScopes()).not.toContain('def:retire');
+		await s.retireQuotaScope('def:retire');
 	});
 	it('claims, accepts and releases plays', async () => {
 		const s = await makeStore();

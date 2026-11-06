@@ -9,7 +9,6 @@ import {mapUserToPartialResponse} from '@app/api/user/UserMappers';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
-	SOUNDBOARD_MAX_DEFAULT_SOUNDS,
 	SOUNDBOARD_MAX_GUILD_SOUNDS,
 	SOUNDBOARD_MAX_PENDING_SUGGESTIONS,
 	SOUNDBOARD_MAX_PENDING_SUGGESTIONS_PER_MEMBER,
@@ -25,7 +24,6 @@ import {checkSoundboardIpLimit} from './SoundboardIpLimits';
 import {soundLockKey} from './SoundboardKeys';
 import {getSoundboardPolicyRepository} from './SoundboardPolicyRepository';
 import {
-	defaultsQuotaScope,
 	guildQuotaScope,
 	memberSuggestionQuotaScope,
 	reserveQuotaSlot,
@@ -231,8 +229,6 @@ export class SoundboardSuggestionService {
 		await checkSoundboardIpLimit('mutate', input.ipKey);
 		const {permissions} = await resolveGuildManageAccess(input);
 		assertSoundboardPermission(permissions, 'CREATE_EXPRESSIONS', [Permissions.CREATE_EXPRESSIONS]);
-		if (input.isDefault)
-			assertSoundboardPermission(permissions, 'MANAGE_EXPRESSIONS', [Permissions.MANAGE_EXPRESSIONS]);
 		return withSoundLock(input.soundId, async (row) => {
 			if (!pending(row, input.guildId)) throw unknown();
 			if (!(await isSuggesterMember(row))) {
@@ -252,7 +248,7 @@ export class SoundboardSuggestionService {
 				updated_at: now,
 				name: input.name ?? row.name,
 				emoji: input.emoji === undefined ? row.emoji : input.emoji,
-				is_default: input.isDefault ?? false,
+				is_default: false,
 			};
 			try {
 				const quotas = [
@@ -261,15 +257,6 @@ export class SoundboardSuggestionService {
 						limit: SOUNDBOARD_MAX_GUILD_SOUNDS,
 						code: SoundboardErrorCodes.MAX_SOUNDS,
 					},
-					...(next.is_default
-						? [
-								{
-									scope: defaultsQuotaScope(input.guildId),
-									limit: SOUNDBOARD_MAX_DEFAULT_SOUNDS,
-									code: SoundboardErrorCodes.MAX_DEFAULTS,
-								},
-							]
-						: []),
 				];
 				for (const quota of quotas) {
 					const id = randomUUID();

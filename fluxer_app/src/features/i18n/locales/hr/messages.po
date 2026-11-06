@@ -1534,11 +1534,6 @@ msgstr "{count, plural, one {Dosegli ste najveći broj zajednica kojima se može
 msgid "{count} × {price}, including tax, paid once."
 msgstr "{count} × {price}, s porezom, plaća se jednokratno."
 
-#. Counter in the community soundboard settings. {count} is how many sounds are marked as default and {max} is the most that can be.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "{count} of {max} default sounds"
-msgstr "{count} of {max} default sounds"
-
 #. Counter in the community soundboard settings. {count} is how many sounds the community has and {max} is the most it can have.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "{count} of {max} sounds"
@@ -4314,10 +4309,10 @@ msgstr "Sve <0/> uključene su u vašu pretplatu."
 msgid "All <0/>, forever. No billing, no renewals."
 msgstr "Sve <0/>, zauvijek. Bez naplate, bez obnova."
 
-#. Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pinned means kept in a fixed slot.
+#. Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pins are kept per community and per direct message call, so "here" means the community or call the picker is open in. Pinned means kept in a fixed slot.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "All 10 pins are in use. Unpin a sound first."
-msgstr "All 10 pins are in use. Unpin a sound first."
+msgid "All 10 pins here are in use. Unpin a sound first."
+msgstr "All 10 pins here are in use. Unpin a sound first."
 
 #. Default option in the activity log "Filter by action" dropdown. Means no action-type filter is applied. Short standalone label.
 #: src/features/guild/components/modals/guild_tabs/GuildAuditLogTab.tsx
@@ -8988,8 +8983,10 @@ msgstr "Obriši dopuštenja"
 msgid "Clear quick CSS?"
 msgstr "Očistiti brzi CSS?"
 
+#. Accessible label of the button in the soundboard picker search field that empties the search text.
 #. Generic short button / icon label that clears the active search query.
 #: src/features/i18n/utils/CommonMessageDescriptors.ts
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Clear search"
 msgstr "Očisti pretragu"
 
@@ -9745,6 +9742,7 @@ msgid "Community settings"
 msgstr "Postavke zajednice"
 
 #. Heading in the community soundboard settings for the list of sounds that belong to the community, not to one member.
+#. Soundboard picker section heading for every sound of the community whose voice channel the picker is open in.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Community sounds"
 msgstr "Community sounds"
@@ -12774,11 +12772,9 @@ msgstr "Ukrasni razdjelnik"
 #. Option label representing the default value.
 #. Pill rendered next to the default value of a filter (e.g. sort:timestamp). Title Case.
 #. Short label in the markdown tab. Keep it concise.
-#. Small badge next to a community sound that is marked as a default sound.
 #. Unread badges option in the community notification settings modal. Means inherit from the community notification level. Short standalone label.
 #: src/features/channel/components/message_search_bar/ValuesSection.tsx
 #: src/features/guild/components/modals/GuildNotificationSettingsModal.tsx
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
 #: src/features/ui/action_menu/items/SearchMenuData.tsx
 #: src/features/ui/action_menu/items/SearchProviderMenuItems.tsx
 #: src/features/user/components/modals/tabs/component_gallery_tab/MarkdownTab.tsx
@@ -12880,16 +12876,6 @@ msgstr "Zadana nijansa kože"
 #: src/features/forum/utils/ForumMessageDescriptors.ts
 msgid "Default sort order"
 msgstr "Zadana narudžba sortiranja"
-
-#. Soundboard picker section heading for the sounds the community marked as default.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "Default sounds"
-msgstr "Default sounds"
-
-#. Help text in the community soundboard settings that explains what a default sound is.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "Default sounds show up for every member in this community's voice channels."
-msgstr "Default sounds show up for every member in this community's voice channels."
 
 #. Label of the slowmode copied onto new threads in a text channel.
 #: src/features/threads/utils/ThreadMessageDescriptors.ts
@@ -22117,22 +22103,12 @@ msgstr "Održavanje je zakazano za {localizedTime}. Očekivano trajanje: {durati
 msgid "Make {userName} the group owner? You'll lose owner privileges."
 msgstr "Želite li da {userName} postane vlasnik grupe? Izgubit ćete vlasničke privilegije."
 
-#. Button or menu item in the community soundboard settings that marks a sound as a default sound.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "Make default"
-msgstr "Make default"
-
 #. Group DM action that transfers ownership of the group to the selected member.
 #. Group DM action that transfers ownership of the group to the selected member.
 #: src/features/ui/action_menu/GroupDMContextMenu.tsx
 #: src/features/ui/action_menu/UserContextMenu.tsx
 msgid "Make group owner"
 msgstr "Postavi za vlasnika grupe"
-
-#. Label of the switch in the approve dialog that makes the sound a default sound, which shows up for every member in the community's voice channels.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "Make it a default sound"
-msgstr "Make it a default sound"
 
 #. Setup wizard title for the theme color and images.
 #: src/features/app/components/setup/SetupBrandingFields.tsx
@@ -25218,6 +25194,11 @@ msgstr "Nema prečaca koji odgovaraju pretraživanju."
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "No sounds heard yet."
 msgstr "No sounds heard yet."
+
+#. Empty state in the soundboard picker when no sound matches the search text.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "No sounds match"
+msgstr "No sounds match"
 
 #: src/features/auth/components/pages/oauth_authorize_page/OAuthScopesStep.tsx
 msgid "No specific scopes requested."
@@ -29367,6 +29348,11 @@ msgstr "Primljeno {date}"
 msgid "Received from {name}, {date}"
 msgstr "Primljeno od {name}, {date}"
 
+#. Sort option in the soundboard picker. Sounds the user played most recently come first. Shown next to the Trending option.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Recent"
+msgstr "Recent"
+
 #: src/features/channel/components/guild_members_page/MembersTableToolbar.tsx
 msgid "Recent members"
 msgstr "Nedavni članovi"
@@ -29906,11 +29892,6 @@ msgstr "Ukloni filtar"
 #: src/features/relationship/utils/RelationshipMessageDescriptors.ts
 msgid "Remove friend"
 msgstr "Ukloni prijatelja"
-
-#. Button or menu item in the community soundboard settings that stops a sound from being a default sound. The sound stays in the community.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "Remove from defaults"
-msgstr "Remove from defaults"
 
 #. Textarea right-click context menu item that removes the selected misspelled word from the personal dictionary.
 #: src/features/channel/components/textarea/TextareaContextMenu.tsx
@@ -32142,6 +32123,12 @@ msgstr "Pretražite prečace"
 #: src/features/user/components/modals/tabs/KeybindsTab.tsx
 msgid "Search shortcuts…"
 msgstr "Pretražite prečace…"
+
+#. Accessible label of the search field at the top of the soundboard picker, read out by screen readers.
+#. Placeholder of the search field at the top of the soundboard picker. It filters sounds by name or emoji.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Search sounds"
+msgstr "Search sounds"
 
 #. Button or menu action label in the guild stickers tab. Keep it concise.
 #: src/features/guild/components/modals/guild_tabs/GuildStickersTab.tsx
@@ -34992,6 +34979,11 @@ msgstr "Način sortiranja: {label}"
 #: src/features/search/components/search/SortModeSheet.tsx
 msgid "Sort results by"
 msgstr "Sortiraj rezultate po"
+
+#. Accessible label of the control in the soundboard picker that switches how sounds are ordered.
+#: src/features/tetatet/soundboard/SoundboardMessages.ts
+msgid "Sort sounds"
+msgstr "Sort sounds"
 
 #. Option in the activity log "Filter by action" dropdown. It shows only entries where a soundboard sound was added to the community. Word it as a short label like "Emoji created".
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
@@ -38037,11 +38029,6 @@ msgstr "This community has 100 sounds. Delete one before approving this suggesti
 msgid "This community has 100 sounds. Delete one to add another."
 msgstr "This community has 100 sounds. Delete one to add another."
 
-#. Error toast when marking a sound as default fails because the community already has the maximum of 16 default sounds.
-#: src/features/tetatet/soundboard/SoundboardMessages.ts
-msgid "This community has 16 default sounds. Remove one from the defaults first."
-msgstr "This community has 16 default sounds. Remove one from the defaults first."
-
 #. Error toast when suggesting a sound fails because the community already has the maximum of 20 suggestions waiting for review.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "This community has 20 suggestions waiting. Try again after some are reviewed."
@@ -39499,7 +39486,7 @@ msgstr "Ikona u paleti sustava"
 msgid "Tray icon changes only apply after a restart on Linux because the system tray protocol doesn't reliably let apps add or remove icons at runtime. Restart now to apply your change."
 msgstr "Promjene ikone u paleti sustava primjenjuju se tek nakon ponovnog pokretanja na Linuxu jer protokol palete sustava ne dopušta aplikacijama pouzdano dodavanje ili uklanjanje ikona tijekom izvođenja. Ponovno pokrenite aplikaciju sada kako biste primijenili promjenu."
 
-#. Soundboard picker section heading for the sounds played most in this community over the last week.
+#. Sort option in the soundboard picker. Sounds played most over the last week come first. Shown next to the Recent option.
 #: src/features/tetatet/soundboard/SoundboardMessages.ts
 msgid "Trending"
 msgstr "Trending"

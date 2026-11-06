@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
+	attachSearchEscapeClear,
 	createCoalescedTrigger,
 	createLatestRequestGate,
 	fetchLatest,
@@ -30,6 +31,7 @@ const base = {
 	isFavorite: false,
 	pinIndex: null as number | null,
 	pinCount: 0,
+	pinsKnown: true,
 	isMuted: false,
 	currentUserId: '200',
 };
@@ -45,7 +47,7 @@ describe('soundMenuItems', () => {
 	});
 
 	it("puts report last for another user's community or personal tile in every section", () => {
-		const sections = ['pinned', 'trending', 'defaults', 'favorites', 'personal'] as const;
+		const sections = ['pinned', 'community', 'favorites', 'personal'] as const;
 		const others = [entry(), entry({owner_kind: 'user', owner_id: '201', creator_id: '201'})];
 		for (const other of others) {
 			for (const section of sections) {
@@ -84,6 +86,16 @@ describe('soundMenuItems', () => {
 		expect(pinned).not.toContain('pin');
 	});
 
+	it('offers no pin, unpin or move until the scope pins are known', () => {
+		const pinActions = ['pin', 'unpin', 'move_left', 'move_right'];
+		const unknown = soundMenuItems({...base, section: 'personal', pinsKnown: false});
+		const pinned = soundMenuItems({...base, section: 'pinned', pinIndex: 1, pinCount: 3, pinsKnown: false});
+		for (const items of [unknown, pinned]) {
+			for (const action of pinActions) expect(items).not.toContain(action);
+			expect(items).toContain('preview');
+		}
+	});
+
 	it('gives move items only in pinned and not at the ends', () => {
 		const at = (section: 'pinned' | 'favorites', pinIndex: number) =>
 			soundMenuItems({...base, section, pinIndex, pinCount: 3});
@@ -107,8 +119,7 @@ describe('pinKindForSection', () => {
 	it('maps each section to its pin kind', () => {
 		expect(pinKindForSection('personal')).toBe('personal');
 		expect(pinKindForSection('favorites')).toBe('favorite');
-		expect(pinKindForSection('defaults')).toBe('default');
-		expect(pinKindForSection('trending')).toBe('trending');
+		expect(pinKindForSection('community')).toBe('community');
 		expect(pinKindForSection('pinned')).toBeNull();
 	});
 });
@@ -172,6 +183,83 @@ describe('fetchLatest', () => {
 			(v) => applied.push(v),
 		);
 		expect(applied).toEqual(['x']);
+	});
+});
+
+describe('initial load and refetch share one gate', () => {
+	it('drops an older initial response that lands after a newer refetch applied', () => {
+		const gate = createLatestRequestGate();
+		const initial = gate.begin();
+		const refetch = gate.begin();
+		expect(gate.accept(refetch)).toBe(true);
+		expect(gate.isSuperseded(initial)).toBe(true);
+		expect(gate.accept(initial)).toBe(false);
+	});
+
+	it('applies the initial response while a newer refetch is still in flight', () => {
+		const gate = createLatestRequestGate();
+		const initial = gate.begin();
+		gate.begin();
+		expect(gate.isSuperseded(initial)).toBe(false);
+		expect(gate.accept(initial)).toBe(true);
+	});
+
+	it('applies a newer refetch after an older initial response', () => {
+		const gate = createLatestRequestGate();
+		const initial = gate.begin();
+		const refetch = gate.begin();
+		expect(gate.accept(initial)).toBe(true);
+		expect(gate.accept(refetch)).toBe(true);
+	});
+});
+
+describe('attachSearchEscapeClear', () => {
+	// Mirrors the browser order: window capture runs before the document capture listener of the layer manager.
+	function setup(initialQuery: string, inside = true) {
+		const win = new EventTarget();
+		const doc = new EventTarget();
+		let query = initialQuery;
+		const popoutClosed = vi.fn();
+		doc.addEventListener('keydown', () => popoutClosed(), {capture: true});
+		attachSearchEscapeClear(win, {
+			getQuery: () => query,
+			contains: () => inside,
+			clear: () => {
+				query = '';
+			},
+		});
+		const press = (key: string) => {
+			const event = new Event('keydown', {cancelable: true}) as Event & {key: string};
+			event.key = key;
+			win.dispatchEvent(event);
+			if (!event.cancelBubble) doc.dispatchEvent(event);
+		};
+		return {press, popoutClosed, getQuery: () => query};
+	}
+
+	it('clears a non-empty search first and keeps the popout open', () => {
+		const {press, popoutClosed, getQuery} = setup('boom');
+		press('Escape');
+		expect(getQuery()).toBe('');
+		expect(popoutClosed).not.toHaveBeenCalled();
+		press('Escape');
+		expect(popoutClosed).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves Escape to the layer manager when the search is empty or focus is outside', () => {
+		const empty = setup('');
+		empty.press('Escape');
+		expect(empty.popoutClosed).toHaveBeenCalledTimes(1);
+		const outside = setup('boom', false);
+		outside.press('Escape');
+		expect(outside.getQuery()).toBe('boom');
+		expect(outside.popoutClosed).toHaveBeenCalledTimes(1);
+	});
+
+	it('ignores other keys', () => {
+		const {press, getQuery} = setup('boom');
+		press('a');
+		expect(getQuery()).toBe('boom');
 	});
 });
 

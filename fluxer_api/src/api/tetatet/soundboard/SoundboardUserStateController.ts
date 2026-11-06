@@ -7,6 +7,7 @@ import type {HonoApp} from '@app/api/types/HonoEnv';
 import {Validator} from '@app/api/Validator';
 import {
 	SoundboardPinsUpdateRequest,
+	SoundboardPinsUpdateResponse,
 	SoundboardSettingsUpdateRequest,
 	SoundboardSoundIdParam,
 	SoundboardUserState,
@@ -69,14 +70,21 @@ export function SoundboardUserStateController(app: HonoApp): void {
 		SoundboardEnabled,
 		RateLimitMiddleware(RateLimitConfigs.TETATET_SOUNDBOARD_MUTATE),
 		Validator('json', SoundboardPinsUpdateRequest),
-		OpenAPI({...meta('tetatet_soundboard_pins_update', 'Update pins'), requestSchema: SoundboardPinsUpdateRequest}),
+		OpenAPI({
+			...meta('tetatet_soundboard_pins_update', 'Update pins'),
+			requestSchema: SoundboardPinsUpdateRequest,
+			responseSchema: SoundboardPinsUpdateResponse,
+		}),
 		async (ctx) =>
 			ctx.json(
-				await setPins({
-					user: ctx.get('user'),
-					ipKey: soundboardIpKey(ctx.get('apiContext').request.clientIp),
-					slots: ctx.req.valid('json').slots,
-				}),
+				{
+					...(await setPins({
+						user: ctx.get('user'),
+						ipKey: soundboardIpKey(ctx.get('apiContext').request.clientIp),
+						scope: ctx.req.valid('json').scope,
+						slots: ctx.req.valid('json').slots,
+					})),
+				},
 				200,
 			),
 	);

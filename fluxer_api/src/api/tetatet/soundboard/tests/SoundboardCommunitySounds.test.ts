@@ -12,7 +12,7 @@ describe('community sounds', () => {
 		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
 		try {
 			const deps = await installSoundboardTestServices(harness);
-			const {guild, creator, manager, plain, outsider} = await setupSoundboardGuild(harness);
+			const {guild, owner, creator, manager, plain, outsider} = await setupSoundboardGuild(harness);
 			const root = `/tetatet/soundboard/guilds/${guild.id}/sounds`;
 			expect((await harness.requestJson({path: root, headers: {authorization: outsider.token}})).status).toBe(404);
 			expect((await uploadGuildSound(harness, plain.token, guild.id)).status).toBe(403);
@@ -31,10 +31,17 @@ describe('community sounds', () => {
 			const path = `${root}/${sound.id}`;
 			const patch = (token: string, body: object) =>
 				harness.requestJson({path, method: 'PATCH', headers: {authorization: token}, body});
-			expect((await patch(creator.token, {name: 'new', is_default: true})).status).toBe(403);
-			expect((await new SoundboardRepository().getSound(BigInt(sound.id)))?.name).toBe('sound');
+			for (const token of [creator.token, manager.token]) {
+				const result = await patch(token, {is_default: true});
+				expect(result.status).toBe(200);
+				expect(await result.json()).toMatchObject({is_default: false});
+			}
+			expect((await new SoundboardRepository().getSound(BigInt(sound.id)))?.is_default).toBe(false);
+			const {listAuditEntries} = await import('../testing/SoundboardGuildFixtures');
+			const audit = await listAuditEntries(harness, owner.token, guild.id, 231);
+			expect(((await audit.json()) as {audit_log_entries: Array<unknown>}).audit_log_entries).toHaveLength(0);
 			expect((await patch(manager.token, {name: 'new', is_default: true})).status).toBe(200);
-			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(1);
+			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
 			expect((await patch(manager.token, {is_default: true})).status).toBe(200);
 			expect(
 				(await harness.requestJson({path, method: 'DELETE', headers: {authorization: creator.token}})).status,
@@ -43,7 +50,7 @@ describe('community sounds', () => {
 				(await harness.requestJson({path, method: 'DELETE', headers: {authorization: creator.token}})).status,
 			).toBe(204);
 			expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(0);
-			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(0);
+			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
 			expect(deps.evictions).toHaveLength(1);
 		} finally {
 			await harness.shutdown();
@@ -111,7 +118,7 @@ it('purges every sound and retries a failed sound without repeating completed ev
 		expect(await getGuildRepository().findUnique(guildId)).toBeNull();
 		expect(deps.evictions).toHaveLength(3);
 		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(0);
-		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(0);
+		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
 	} finally {
 		vi.restoreAllMocks();
 		resetSoundboardTestServices();
@@ -135,6 +142,11 @@ it('reserves community and default slots atomically under parallel requests', as
 				.slice(0, 17)
 				.map((response) => response.json() as Promise<{id: string}>),
 		);
+		const repo = new SoundboardRepository();
+		for (const sound of sounds) {
+			const row = (await repo.getSound(BigInt(sound.id)))!;
+			await repo.updateSound({...row, is_default: true});
+		}
 		const patch = (id: string, is_default: boolean) =>
 			harness.requestJson({
 				path: `/tetatet/soundboard/guilds/${guild.id}/sounds/${id}`,
@@ -143,14 +155,23 @@ it('reserves community and default slots atomically under parallel requests', as
 				body: {is_default},
 			});
 		const updates = await Promise.all(sounds.map((sound) => patch(sound.id, true)));
-		expect(updates.filter((response) => response.status === 200)).toHaveLength(16);
-		expect(updates.filter((response) => response.status === 400)).toHaveLength(1);
+		expect(updates.filter((response) => response.status === 200)).toHaveLength(17);
+		for (const response of updates) expect(await response.json()).toMatchObject({is_default: false});
+		for (const sound of sounds) expect((await repo.getSound(BigInt(sound.id)))?.is_default).toBe(true);
 		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(100);
-		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(16);
-		const failed = updates.findIndex((response) => response.status === 400);
-		const succeeded = updates.findIndex((response) => response.status === 200);
-		expect((await patch(sounds[succeeded].id, false)).status).toBe(200);
-		expect((await patch(sounds[failed].id, true)).status).toBe(200);
+		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
+		const removed = sounds[16];
+		expect(
+			(
+				await harness.requestJson({
+					path: `/tetatet/soundboard/guilds/${guild.id}/sounds/${removed.id}`,
+					method: 'DELETE',
+					headers: {authorization: creator.token},
+				})
+			).status,
+		).toBe(204);
+		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(99);
+		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
 	} finally {
 		resetSoundboardTestServices();
 		await harness.shutdown();
@@ -197,12 +218,9 @@ it('records create, change and delete with their audit details', async () => {
 			).status,
 		).toBe(204);
 		for (const [action, keys] of [
-			[
-				AuditLogActionType.TETATET_SOUNDBOARD_SOUND_CREATE,
-				['name', 'emoji', 'is_default', 'creator_id', 'duration_ms'],
-			],
-			[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_UPDATE, ['name', 'is_default']],
-			[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_DELETE, ['name', 'emoji', 'is_default', 'creator_id']],
+			[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_CREATE, ['name', 'emoji', 'creator_id', 'duration_ms']],
+			[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_UPDATE, ['name']],
+			[AuditLogActionType.TETATET_SOUNDBOARD_SOUND_DELETE, ['name', 'emoji', 'creator_id']],
 		] as const) {
 			const response = await listAuditEntries(harness, owner.token, guild.id, action);
 			expect(response.status).toBe(200);
@@ -240,8 +258,10 @@ it('rejects locked edits and releases a default reservation on write failure', a
 			expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(409);
 		});
 		vi.spyOn(SoundboardRepository.prototype, 'updateSound').mockRejectedValueOnce(new Error('write failed'));
-		expect((await harness.requestJson({path, method: 'PATCH', headers, body: {is_default: true}})).status).toBe(500);
-		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(0);
+		expect(
+			(await harness.requestJson({path, method: 'PATCH', headers, body: {name: 'changed', is_default: true}})).status,
+		).toBe(500);
+		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
 		expect((await harness.requestJson({path, method: 'PATCH', headers, body: {is_default: true}})).status).toBe(200);
 	} finally {
 		vi.restoreAllMocks();
@@ -324,45 +344,45 @@ it('binds minted URLs to the caller and maps gateway failures to unavailable', a
 	}
 });
 
-it.each([
-	['guild', 'guild:'],
-	['default', 'def:'],
-])('replays a deletion that fails releasing the %s scope without releasing twice', async (_name, prefix) => {
-	const {vi} = await import('vitest');
-	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
-	try {
-		const deps = await installSoundboardTestServices(harness);
-		const {guild, owner} = await setupSoundboardGuild(harness);
-		const ids: Array<string> = [];
-		for (let i = 0; i < 2; i++) {
-			const response = await uploadGuildSound(harness, owner.token, guild.id);
-			ids.push(((await response.json()) as {id: string}).id);
+it.each([['guild', 'guild:']])(
+	'replays a deletion that fails releasing the %s scope without releasing twice',
+	async (_name, prefix) => {
+		const {vi} = await import('vitest');
+		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+		try {
+			const deps = await installSoundboardTestServices(harness);
+			const {guild, owner} = await setupSoundboardGuild(harness);
+			const ids: Array<string> = [];
+			for (let i = 0; i < 2; i++) {
+				const response = await uploadGuildSound(harness, owner.token, guild.id);
+				ids.push(((await response.json()) as {id: string}).id);
+			}
+			const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${ids[0]}`;
+			const headers = {authorization: owner.token};
+			expect((await harness.requestJson({path, method: 'PATCH', headers, body: {is_default: true}})).status).toBe(200);
+			expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(2);
+			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
+			const original = deps.kv.releaseQuotaOnce.bind(deps.kv);
+			const spy = vi.spyOn(deps.kv, 'releaseQuotaOnce').mockImplementation(async (scope, soundId) => {
+				if (scope.startsWith(prefix)) throw new Error('release failed');
+				return original(scope, soundId);
+			});
+			expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(500);
+			expect((await new SoundboardRepository().getSound(BigInt(ids[0])))?.state).toBe('deleting');
+			spy.mockRestore();
+			expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(204);
+			expect((await new SoundboardRepository().getSound(BigInt(ids[0])))?.state).toBe('deleted');
+			expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(1);
+			expect(await deps.kv.getQuota(`def:${guild.id}`)).toBeNull();
+			expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(204);
+			expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(1);
+		} finally {
+			vi.restoreAllMocks();
+			resetSoundboardTestServices();
+			await harness.shutdown();
 		}
-		const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${ids[0]}`;
-		const headers = {authorization: owner.token};
-		expect((await harness.requestJson({path, method: 'PATCH', headers, body: {is_default: true}})).status).toBe(200);
-		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(2);
-		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(1);
-		const original = deps.kv.releaseQuotaOnce.bind(deps.kv);
-		const spy = vi.spyOn(deps.kv, 'releaseQuotaOnce').mockImplementation(async (scope, soundId) => {
-			if (scope.startsWith(prefix)) throw new Error('release failed');
-			return original(scope, soundId);
-		});
-		expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(500);
-		expect((await new SoundboardRepository().getSound(BigInt(ids[0])))?.state).toBe('deleting');
-		spy.mockRestore();
-		expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(204);
-		expect((await new SoundboardRepository().getSound(BigInt(ids[0])))?.state).toBe('deleted');
-		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(1);
-		expect(await deps.kv.getQuota(`def:${guild.id}`)).toBe(0);
-		expect((await harness.requestJson({path, method: 'DELETE', headers})).status).toBe(204);
-		expect(await deps.kv.getQuota(`guild:${guild.id}`)).toBe(1);
-	} finally {
-		vi.restoreAllMocks();
-		resetSoundboardTestServices();
-		await harness.shutdown();
-	}
-});
+	},
+);
 
 describe('guild creation racing a purge', () => {
 	afterEach(() => resetSoundboardTestServices());

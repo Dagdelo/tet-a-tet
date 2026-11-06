@@ -86,7 +86,20 @@ describe('SoundboardApi', () => {
 
 	it('GET picker uses the channel path and feeds the clock', async () => {
 		http.get.mockResolvedValue({
-			body: {server_time: Date.now(), pinned: [], trending: [], defaults: [], favorites: [], personal: []},
+			body: {
+				server_time: Date.now(),
+				scope: '42',
+				pin_slots: [],
+				pin_version: 0,
+				pinned: [],
+				community: [],
+				favorites: [],
+				personal: [],
+				recent: [],
+				play_counts: [],
+				trending: [],
+				defaults: [],
+			},
 		});
 		await fetchSoundboardPicker('42');
 		expect(http.get).toHaveBeenCalledWith('/tetatet/soundboard/channels/42/picker');
@@ -226,11 +239,13 @@ describe('SoundboardApi user state and blocks', () => {
 		expect(http.delete).toHaveBeenCalledWith('/tetatet/soundboard/@me/favorites/9');
 	});
 
-	it('PUT pins sends the slots', async () => {
-		http.put.mockResolvedValue({body: {revision: 4}});
+	it('PUT pins sends the scope and the slots', async () => {
+		http.put.mockResolvedValue({body: {revision: 4, scope: '5', slots: [], pin_version: 7}});
 		const slots = [{kind: 'favorite', id: '9'}, null] as never;
-		await setSoundboardPins(slots);
-		expect(http.put).toHaveBeenCalledWith('/tetatet/soundboard/@me/pins', {body: {slots}});
+		await expect(setSoundboardPins('5', slots)).resolves.toMatchObject({scope: '5', pin_version: 7});
+		expect(http.put).toHaveBeenCalledWith('/tetatet/soundboard/@me/pins', {body: {scope: '5', slots}});
+		await setSoundboardPins('dm', slots);
+		expect(http.put).toHaveBeenLastCalledWith('/tetatet/soundboard/@me/pins', {body: {scope: 'dm', slots}});
 	});
 
 	it('PATCH settings sends the volume', async () => {

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import {randomUUID} from 'node:crypto';
 import type {GuildID} from '@app/api/BrandedTypes';
 import {Logger} from '@app/api/Logger';
 import {getGuildAuditLogService} from '@app/api/middleware/ServiceSingletons';
@@ -8,7 +7,6 @@ import {assertAccountNotLimited} from '@app/api/user/AccountLimit';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
-	SOUNDBOARD_MAX_DEFAULT_SOUNDS,
 	SOUNDBOARD_MAX_GUILD_SOUNDS,
 	SoundboardErrorCodes,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
@@ -16,7 +14,7 @@ import {recordSoundboardAudit, soundAuditSnapshot, soundUpdateChanges} from './S
 import {SoundboardError} from './SoundboardErrors';
 import {assertSoundboardPermission, resolveGuildManageAccess} from './SoundboardGuildManageAccess';
 import {checkSoundboardIpLimit} from './SoundboardIpLimits';
-import {defaultsQuotaScope, guildQuotaScope, reserveQuotaSlot} from './SoundboardQuotaScopes';
+import {guildQuotaScope} from './SoundboardQuotaScopes';
 import {SoundboardRepository} from './SoundboardRepository';
 import {getSoundboardDeps} from './SoundboardServices';
 import {
@@ -48,7 +46,8 @@ function assertModify(permissions: bigint, row: TetatetSoundRow, user: User) {
 }
 async function live(guildId: GuildID): Promise<Array<TetatetSoundRow>> {
 	const entries = await repo.listByOwner('guild', guildId);
-	const rows = await Promise.all(entries.filter((e) => e.state === 'live').map((e) => repo.getSound(e.sound_id)));
+	const sounds = await repo.getSounds(entries.filter((e) => e.state === 'live').map((e) => e.sound_id));
+	const rows = entries.map((e) => sounds.get(e.sound_id) ?? null);
 	return rows
 		.filter((r): r is TetatetSoundRow => r !== null && r.state === 'live')
 		.sort(
@@ -71,8 +70,8 @@ export class SoundboardGuildSoundService {
 			}),
 		}));
 	}
-	async listLiveDefaults(guildId: GuildID) {
-		return (await live(guildId)).filter((row) => row.is_default);
+	async listLive(guildId: GuildID) {
+		return live(guildId);
 	}
 	async create(input: {
 		user: User;
@@ -124,48 +123,15 @@ export class SoundboardGuildSoundService {
 		return withSoundLock(input.soundId, async (row) => {
 			if (!owned(row, input.guildId) || row.state !== 'live') throw unknown();
 			if (input.name !== undefined || input.emoji !== undefined) assertModify(permissions, row, input.user);
-			if (input.isDefault !== undefined)
-				assertSoundboardPermission(permissions, 'MANAGE_EXPRESSIONS', [Permissions.MANAGE_EXPRESSIONS]);
 			const next = {
 				...row,
 				name: input.name ?? row.name,
 				emoji: input.emoji === undefined ? row.emoji : input.emoji,
-				is_default: input.isDefault ?? row.is_default,
+				is_default: row.is_default,
 			};
 			if (next.name === row.name && next.emoji === row.emoji && next.is_default === row.is_default) return row;
-			const deps = getSoundboardDeps();
-			const scope = defaultsQuotaScope(input.guildId);
-			let reservation: string | null = null;
-			let written = false;
-			if (!row.is_default && next.is_default) {
-				reservation = randomUUID();
-				if (
-					(await reserveQuotaSlot({
-						scope,
-						limit: SOUNDBOARD_MAX_DEFAULT_SOUNDS,
-						reservationId: reservation,
-						nowMs: deps.now(),
-					})) === 'full'
-				)
-					throw new SoundboardError(SoundboardErrorCodes.MAX_DEFAULTS, 400, {max: SOUNDBOARD_MAX_DEFAULT_SOUNDS});
-			}
-			next.updated_at = new Date(deps.now());
-			try {
-				await repo.updateSound(next);
-				written = true;
-			} finally {
-				if (reservation) {
-					if (written)
-						await deps.kv
-							.commitQuota(scope, reservation)
-							.catch((error) => Logger.error({error}, 'Soundboard quota commit failed'));
-					else await deps.kv.releaseQuota(scope, reservation);
-				}
-			}
-			if (row.is_default && !next.is_default)
-				await deps.kv
-					.releaseQuota(scope, null)
-					.catch((error) => Logger.error({error}, 'Soundboard quota release failed'));
+			next.updated_at = new Date(getSoundboardDeps().now());
+			await repo.updateSound(next);
 			await recordSoundboardAudit({
 				guildId: input.guildId,
 				actorId: input.user.id,

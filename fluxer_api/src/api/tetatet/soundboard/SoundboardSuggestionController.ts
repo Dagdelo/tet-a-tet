@@ -147,7 +147,6 @@ export function SoundboardSuggestionController(app: HonoApp): void {
 				ipKey: soundboardIpKey(ctx.get('apiContext').request.clientIp),
 				name: body.name,
 				emoji: body.emoji,
-				isDefault: body.is_default,
 				reason: ctx.get('auditLogReason') ?? null,
 			});
 			return ctx.json(

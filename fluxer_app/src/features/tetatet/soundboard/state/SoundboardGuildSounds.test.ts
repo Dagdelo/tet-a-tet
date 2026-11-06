@@ -75,15 +75,6 @@ describe('SoundboardGuildSounds', () => {
 		expect(SoundboardGuildSounds.get('10').sounds.map((s) => s.id)).toEqual(['2']);
 	});
 
-	it('defaultsCount counts flagged sounds of that guild', () => {
-		SoundboardGuildSounds.upsert('10', entry('1', {is_default: true}));
-		SoundboardGuildSounds.upsert('10', entry('2'));
-		SoundboardGuildSounds.upsert('10', entry('3', {is_default: true}));
-		SoundboardGuildSounds.upsert('11', entry('4', {is_default: true}));
-		expect(SoundboardGuildSounds.defaultsCount('10')).toBe(2);
-		expect(SoundboardGuildSounds.defaultsCount('12')).toBe(0);
-	});
-
 	it('urlFor returns a fresh url without a request and reloads within 30 s of expiry', async () => {
 		SoundboardGuildSounds.upsert('10', entry('1'));
 		await expect(SoundboardGuildSounds.urlFor('10', '1')).resolves.toBe('https://cdn.test/1');

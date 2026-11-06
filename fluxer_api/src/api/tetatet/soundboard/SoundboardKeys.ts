@@ -42,3 +42,5 @@ export const trendingWindowKeys = (scope: string, hour: number) => [
 ];
 export const externalRecentKey = (guildId: string) => `{sb:x:${guildId}}:recent`;
 export const externalByKey = (guildId: string) => `{sb:x:${guildId}}:by`;
+
+export const recentPlaysKey = (userId: string) => `{sb:u:${userId}}:recent`;

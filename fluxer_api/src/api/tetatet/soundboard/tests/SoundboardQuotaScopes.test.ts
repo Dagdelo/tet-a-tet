@@ -70,7 +70,7 @@ it('selects release scopes by approval and retains approval markers', async () =
 	} as import('../SoundboardTables').TetatetSoundRow;
 	expect(quotaScopesForSound({...row, owner_kind: 'user'})).toEqual(['user:1']);
 	expect(quotaScopesForSound(row)).toEqual(['guild:1']);
-	expect(quotaScopesForSound({...row, is_default: true})).toEqual(['guild:1', 'def:1']);
+	expect(quotaScopesForSound({...row, is_default: true})).toEqual(['guild:1']);
 	for (const approval of ['pending', 'rejected', 'withdrawn'] as const)
 		expect(quotaScopesForSound({...row, approval})).toEqual(['sug:1', 'sugm:1:2']);
 	expect(releaseMarkerScopesForSound({...row, approval: 'approved', is_default: true})).toEqual([

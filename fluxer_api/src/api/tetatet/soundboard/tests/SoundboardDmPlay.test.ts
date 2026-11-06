@@ -53,6 +53,7 @@ describe('DM play', () => {
 					body: {sound_id: soundId, connection_id: connection, play_id: id},
 				});
 			const log = vi.spyOn(sharedTestLogger, 'info') as unknown as {mock: {calls: Array<Array<unknown>>}};
+			vi.spyOn(deps.kv, 'recordRecentPlay').mockRejectedValueOnce(new Error('injected'));
 			const first = await request('play-00000000000001');
 			expect(first.status).toBe(200);
 			const response = (await first.json()) as {url: string};

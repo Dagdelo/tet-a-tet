@@ -20,6 +20,7 @@ import {SOUNDBOARD_PICKER_POPOUT_KEY} from '@app/features/tetatet/soundboard/pic
 import {
 	buildPickerSections,
 	type ChannelPickerResponse,
+	mergeRecentPlays,
 	type PickerSectionKey,
 	pickerEntryUrl,
 	pickerFooterActions,
@@ -29,6 +30,7 @@ import {
 import {playSoundboardSound} from '@app/features/tetatet/soundboard/picker/SoundboardPlayFlow';
 import {openSoundboardRecentlyHeardModal} from '@app/features/tetatet/soundboard/picker/SoundboardRecentlyHeardModal';
 import {
+	attachSearchEscapeClear,
 	createCoalescedTrigger,
 	createLatestRequestGate,
 	fetchLatest,
@@ -45,7 +47,6 @@ import {openSoundboardSoundReport} from '@app/features/tetatet/soundboard/report
 import {
 	SOUNDBOARD_ADD_SOUND_DESCRIPTOR,
 	SOUNDBOARD_ADD_TO_FAVORITES_DESCRIPTOR,
-	SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR,
 	SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR,
 	SOUNDBOARD_DELETE_DESCRIPTOR,
 	SOUNDBOARD_EMPTY_DESCRIPTOR,
@@ -54,7 +55,9 @@ import {
 	SOUNDBOARD_MOVE_LEFT_DESCRIPTOR,
 	SOUNDBOARD_MOVE_RIGHT_DESCRIPTOR,
 	SOUNDBOARD_MUTE_SOUND_FOR_ME_DESCRIPTOR,
+	SOUNDBOARD_NO_MATCHES_DESCRIPTOR,
 	SOUNDBOARD_PERSONAL_DISABLED_DESCRIPTOR,
+	SOUNDBOARD_PICKER_COMMUNITY_SECTION_DESCRIPTOR,
 	SOUNDBOARD_PIN_DESCRIPTOR,
 	SOUNDBOARD_PINNED_DESCRIPTOR,
 	SOUNDBOARD_PREVIEW_DESCRIPTOR,
@@ -63,8 +66,13 @@ import {
 	SOUNDBOARD_REPORT_HEARD_SOUND_TITLE_DESCRIPTOR,
 	SOUNDBOARD_REPORT_SOUND_ACTION_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
+	SOUNDBOARD_SEARCH_ARIA_LABEL_DESCRIPTOR,
+	SOUNDBOARD_SEARCH_CLEAR_DESCRIPTOR,
+	SOUNDBOARD_SEARCH_PLACEHOLDER_DESCRIPTOR,
+	SOUNDBOARD_SORT_LABEL_DESCRIPTOR,
+	SOUNDBOARD_SORT_RECENT_DESCRIPTOR,
+	SOUNDBOARD_SORT_TRENDING_DESCRIPTOR,
 	SOUNDBOARD_SUGGEST_SOUND_DESCRIPTOR,
-	SOUNDBOARD_TRENDING_DESCRIPTOR,
 	SOUNDBOARD_UNMUTE_SOUND_DESCRIPTOR,
 	SOUNDBOARD_UNPIN_DESCRIPTOR,
 	SOUNDBOARD_USER_VOLUME_DESCRIPTOR,
@@ -88,9 +96,12 @@ import Users from '@app/features/user/state/Users';
 import MediaEngine from '@app/features/voice/engine/MediaEngineFacade';
 import {
 	SOUNDBOARD_DEFAULT_VOLUME,
+	SOUNDBOARD_DM_PIN_SCOPE,
 	SOUNDBOARD_MAX_VOLUME,
 	SOUNDBOARD_MIN_VOLUME,
 	SOUNDBOARD_NAME_MAX_LENGTH,
+	type SoundboardPickerSort,
+	SoundboardPickerSorts,
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {
 	SoundboardPickerResponse,
@@ -98,7 +109,7 @@ import type {
 } from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 import type {MessageDescriptor} from '@lingui/core';
 import {useLingui} from '@lingui/react/macro';
-import {DotsThreeIcon, PlusIcon} from '@phosphor-icons/react';
+import {DotsThreeIcon, PlusIcon, XIcon} from '@phosphor-icons/react';
 import {clsx} from 'clsx';
 import {reaction} from 'mobx';
 import {observer} from 'mobx-react-lite';
@@ -110,8 +121,7 @@ const LONG_PRESS_MS = 500;
 
 const SECTION_LABELS = {
 	pinned: SOUNDBOARD_PINNED_DESCRIPTOR,
-	trending: SOUNDBOARD_TRENDING_DESCRIPTOR,
-	defaults: SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR,
+	community: SOUNDBOARD_PICKER_COMMUNITY_SECTION_DESCRIPTOR,
 	favorites: SOUNDBOARD_FAVORITES_DESCRIPTOR,
 	personal: SOUNDBOARD_YOUR_SOUNDS_DESCRIPTOR,
 } as const satisfies Record<PickerSectionKey, MessageDescriptor>;
@@ -148,7 +158,7 @@ function confirmDelete(sound: SoundboardSoundEntry, title: string, deleteLabel: 
 const resolvePersonalUrl = (sound: SoundboardSoundEntry): Promise<string | null> => SoundboardLibrary.urlFor(sound.id);
 
 function findInPicker(picker: SoundboardPickerResponse, id: string): SoundboardSoundEntry | undefined {
-	for (const list of [picker.pinned, picker.trending, picker.defaults, picker.favorites, picker.personal]) {
+	for (const list of [picker.pinned, picker.community, picker.favorites, picker.personal]) {
 		const found = list.find((candidate) => candidate.id === id);
 		if (found) return found;
 	}
@@ -164,11 +174,12 @@ interface SoundTileProps {
 	sound: SoundboardSoundEntry;
 	section: PickerSectionKey;
 	channelId: string | null;
+	pinScope: string;
 	onRefetchPicker?: () => Promise<SoundboardPickerResponse | null>;
 	onStateChanged?: () => void;
 }
 
-const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onStateChanged}: SoundTileProps) => {
+const SoundTile = observer(({sound, section, channelId, pinScope, onRefetchPicker, onStateChanged}: SoundTileProps) => {
 	const usesPickerUrl = section !== 'personal';
 	const {i18n} = useLingui();
 	const [menuOpen, setMenuOpen] = useState(false);
@@ -210,6 +221,7 @@ const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onState
 		}
 		void (async () => {
 			const outcome = await playSoundboardSound(sound);
+			if (outcome === 'played') SoundboardPickerState.noteLocalPlay(sound.id, SoundboardServerClock.serverNow());
 			if (outcome === 'not_playable') await onRefetchPicker?.();
 		})();
 	};
@@ -225,8 +237,9 @@ const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onState
 		[onRefetchPicker],
 	);
 
-	const pinSlot = SoundboardUserState.pins.findIndex((slot) => slot?.id === sound.id);
-	const occupiedSlots = occupiedPinSlots(SoundboardUserState.pins);
+	const scopePins = SoundboardUserState.pinsFor(pinScope);
+	const pinSlot = scopePins.findIndex((slot) => slot?.id === sound.id);
+	const occupiedSlots = occupiedPinSlots(scopePins);
 	const pinPosition = pinSlot >= 0 ? occupiedSlots.indexOf(pinSlot) : -1;
 	const menuItems = soundMenuItems({
 		entry: sound,
@@ -234,6 +247,7 @@ const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onState
 		isFavorite: SoundboardUserState.isFavorite(sound.id),
 		pinIndex: pinPosition >= 0 ? pinPosition : null,
 		pinCount: occupiedSlots.length,
+		pinsKnown: SoundboardUserState.pinsKnown(pinScope),
 		isMuted: SoundboardListenerPrefs.isSoundMuted(sound.id),
 		currentUserId: Users.currentUserId ?? '',
 	});
@@ -254,16 +268,16 @@ const SoundTile = observer(({sound, section, channelId, onRefetchPicker, onState
 				break;
 			case 'pin': {
 				const kind = pinKindForSection(section);
-				if (kind !== null) void changed(SoundboardUserState.pin({kind, id: sound.id}));
+				if (kind !== null) void changed(SoundboardUserState.pin(pinScope, {kind, id: sound.id}));
 				break;
 			}
 			case 'unpin':
-				void changed(SoundboardUserState.unpin(pinSlot));
+				void changed(SoundboardUserState.unpin(pinScope, pinSlot));
 				break;
 			case 'move_left':
 			case 'move_right': {
-				const delta = pinMoveDelta(SoundboardUserState.pins, pinSlot, item === 'move_left' ? -1 : 1);
-				if (delta !== null) void changed(SoundboardUserState.movePin(pinSlot, delta));
+				const delta = pinMoveDelta(scopePins, pinSlot, item === 'move_left' ? -1 : 1);
+				if (delta !== null) void changed(SoundboardUserState.movePin(pinScope, pinSlot, delta));
 				break;
 			}
 			case 'mute':
@@ -435,7 +449,9 @@ export const SoundboardPicker = observer(() => {
 				refetchGate.current,
 				() => fetchSoundboardPicker(channelId),
 				(response) => {
-					if (channelRef.current === channelId) setStoredPicker({channelId, response});
+					if (channelRef.current !== channelId) return;
+					SoundboardUserState.applyScopePins(response.scope, response.pin_slots, response.pin_version);
+					setStoredPicker({channelId, response});
 				},
 			);
 			return channelRef.current === channelId ? refreshed : null;
@@ -450,10 +466,17 @@ export const SoundboardPicker = observer(() => {
 			setPickerFailedFor(null);
 			SoundboardPlaybackEngine.ensureContext();
 			const library = SoundboardLibrary.load(force);
-			refetchGate.current.begin();
-			const result = await loadSoundboardPickerPolicy(channelId, {isGuild});
+			const token = refetchGate.current.begin();
+			const result = await loadSoundboardPickerPolicy(channelId, {isGuild, sort: SoundboardListenerPrefs.pickerSort});
 			if (result.stale) return;
-			setStoredPicker(result.picker && channelId ? {channelId, response: result.picker} : null);
+			// A refetch that started after this load may have applied already; an older response must not overwrite it.
+			const superseded = result.picker ? !refetchGate.current.accept(token) : refetchGate.current.isSuperseded(token);
+			if (!superseded) {
+				if (result.picker) {
+					SoundboardUserState.applyScopePins(result.picker.scope, result.picker.pin_slots, result.picker.pin_version);
+				}
+				setStoredPicker(result.picker && channelId ? {channelId, response: result.picker} : null);
+			}
 			if (result.failed) {
 				logger.warn('Soundboard picker load failed', {
 					error_name: result.error instanceof Error ? result.error.name : undefined,
@@ -478,13 +501,21 @@ export const SoundboardPicker = observer(() => {
 		refetchCoalesced.current = coalesced;
 		let previousEpoch = SoundboardUserState.epoch;
 		let previousRevision = SoundboardUserState.revision;
+		let previousResync = SoundboardUserState.pinsResync;
 		const dispose = reaction(
-			() => ({epoch: SoundboardUserState.epoch, revision: SoundboardUserState.revision}),
+			() => ({
+				epoch: SoundboardUserState.epoch,
+				revision: SoundboardUserState.revision,
+				resync: SoundboardUserState.pinsResync,
+			}),
 			(current) => {
 				const changed =
-					current.epoch !== previousEpoch || shouldRefetchOnRevision(previousRevision, current.revision, true);
+					current.epoch !== previousEpoch ||
+					current.resync !== previousResync ||
+					shouldRefetchOnRevision(previousRevision, current.revision, true);
 				previousEpoch = current.epoch;
 				previousRevision = current.revision;
+				previousResync = current.resync;
 				if (changed) coalesced.trigger();
 			},
 		);
@@ -497,18 +528,43 @@ export const SoundboardPicker = observer(() => {
 	const onStateChanged = useCallback(() => refetchCoalesced.current?.trigger(), []);
 
 	const sounds = SoundboardLibrary.sounds;
-	const sections = buildPickerSections(
+	const pinScope = pickerResponse?.scope ?? MediaEngine.guildId ?? SOUNDBOARD_DM_PIN_SCOPE;
+	const sort = SoundboardListenerPrefs.pickerSort;
+	const [query, setQuery] = useState('');
+	const queryRef = useRef(query);
+	queryRef.current = query;
+	const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
+	useEffect(() => {
+		const win = rootEl?.ownerDocument.defaultView;
+		if (!rootEl || !win) return;
+		return attachSearchEscapeClear(win, {
+			getQuery: () => queryRef.current,
+			contains: (target) => target instanceof Node && rootEl.contains(target),
+			clear: () => setQuery(''),
+		});
+	}, [rootEl]);
+	const {sections, noMatches} = buildPickerSections(
 		{
 			pinned: pickerResponse?.pinned,
-			trending: pickerResponse?.trending,
-			defaults: pickerResponse?.defaults,
+			community: pickerResponse?.community,
 			favorites: pickerResponse?.favorites,
 			personal: sounds,
 		},
-		{isGuild, personalAllowed: SoundboardPickerState.personalAllowed},
+		{
+			isGuild,
+			personalAllowed: SoundboardPickerState.personalAllowed,
+			query,
+			sort,
+			recent: mergeRecentPlays(pickerResponse?.recent, SoundboardPickerState.localRecent),
+			playCounts: pickerResponse?.play_counts,
+		},
 	);
+	const hasServerSounds =
+		(pickerResponse?.pinned.length ?? 0) > 0 ||
+		(pickerResponse?.community?.length ?? 0) > 0 ||
+		(pickerResponse?.favorites.length ?? 0) > 0;
 	const {view, personal: personalStatus} = pickerView({
-		hasDefaults: sections.some((section) => section.key !== 'personal'),
+		hasServerSounds,
 		pickerFailed,
 		personalAllowed: SoundboardPickerState.personalAllowed,
 		libraryLoaded: SoundboardLibrary.loaded,
@@ -607,7 +663,63 @@ export const SoundboardPicker = observer(() => {
 	}
 
 	return (
-		<div className={styles.picker} data-flx="tetatet.soundboard.picker.root">
+		<div ref={setRootEl} className={styles.picker} data-flx="tetatet.soundboard.picker.root">
+			<div className={styles.header} data-flx="tetatet.soundboard.picker.header">
+				<div className={styles.searchRow} data-flx="tetatet.soundboard.picker.search-row">
+					<input
+						type="search"
+						className={styles.searchInput}
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key !== 'Escape') return;
+							if (query !== '') {
+								event.preventDefault();
+								event.stopPropagation();
+								event.nativeEvent.stopImmediatePropagation();
+								setQuery('');
+							} else {
+								closeSoundboardPicker();
+							}
+						}}
+						// biome-ignore lint/a11y/noAutofocus: opening the picker is a request to find a sound; the mobile sheet skips it so the keyboard stays closed
+						autoFocus={!MobileLayout.platformMobileDetected}
+						placeholder={i18n._(SOUNDBOARD_SEARCH_PLACEHOLDER_DESCRIPTOR)}
+						aria-label={i18n._(SOUNDBOARD_SEARCH_ARIA_LABEL_DESCRIPTOR)}
+						data-flx="tetatet.soundboard.picker.search-input"
+					/>
+					{query !== '' ? (
+						<button
+							type="button"
+							className={styles.searchClear}
+							onClick={() => setQuery('')}
+							aria-label={i18n._(SOUNDBOARD_SEARCH_CLEAR_DESCRIPTOR)}
+							data-flx="tetatet.soundboard.picker.search-clear"
+						>
+							<XIcon weight="bold" data-flx="tetatet.soundboard.picker.search-clear.icon" />
+						</button>
+					) : null}
+				</div>
+				<div
+					className={styles.sortControl}
+					role="group"
+					aria-label={i18n._(SOUNDBOARD_SORT_LABEL_DESCRIPTOR)}
+					data-flx="tetatet.soundboard.picker.sort-control"
+				>
+					{SoundboardPickerSorts.map((option: SoundboardPickerSort) => (
+						<button
+							key={option}
+							type="button"
+							className={clsx(styles.sortOption, option === sort && styles.sortOptionActive)}
+							aria-pressed={option === sort}
+							onClick={() => SoundboardListenerPrefs.setPickerSort(option)}
+							data-flx={`tetatet.soundboard.picker.sort-${option}`}
+						>
+							{i18n._(option === 'recent' ? SOUNDBOARD_SORT_RECENT_DESCRIPTOR : SOUNDBOARD_SORT_TRENDING_DESCRIPTOR)}
+						</button>
+					))}
+				</div>
+			</div>
 			<div className={styles.volumeRow} data-flx="tetatet.soundboard.picker.volume-row">
 				<div className={styles.volumeHeader} data-flx="tetatet.soundboard.picker.volume-header">
 					<span data-flx="tetatet.soundboard.picker.volume-label">{i18n._(SOUNDBOARD_USER_VOLUME_DESCRIPTOR)}</span>
@@ -628,6 +740,11 @@ export const SoundboardPicker = observer(() => {
 					data-flx="tetatet.soundboard.picker.volume-slider"
 				/>
 			</div>
+			{noMatches ? (
+				<p className={styles.stateText} data-flx="tetatet.soundboard.picker.no-matches">
+					{i18n._(SOUNDBOARD_NO_MATCHES_DESCRIPTOR)}
+				</p>
+			) : null}
 			{sections.map((section) => (
 				<section key={section.key} className={styles.section} data-flx="tetatet.soundboard.picker.section">
 					<div className={styles.sectionHeader} data-flx="tetatet.soundboard.picker.soundboard-picker.section-header">
@@ -674,6 +791,7 @@ export const SoundboardPicker = observer(() => {
 									sound={sound}
 									section={section.key}
 									channelId={channelId}
+									pinScope={pinScope}
 									onRefetchPicker={refetchPicker}
 									onStateChanged={onStateChanged}
 									data-flx="tetatet.soundboard.picker.sound-tile"

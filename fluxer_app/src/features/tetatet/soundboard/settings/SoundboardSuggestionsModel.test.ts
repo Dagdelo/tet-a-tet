@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import {
-	SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
 	SOUNDBOARD_SOUND_BUSY_DESCRIPTOR,
@@ -17,7 +16,6 @@ import {
 	getSuggestionRowButtons,
 	isApproveDraftValid,
 	shouldPollSuggestions,
-	showMakeDefaultSwitch,
 	sortSuggestions,
 } from '@app/features/tetatet/soundboard/settings/SoundboardSuggestionsModel';
 import {SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
@@ -26,7 +24,6 @@ import type {SoundboardSuggestionEntry} from '@fluxer/schema/src/domains/tetatet
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@app/features/tetatet/soundboard/SoundboardMessages', () => ({
-	SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR: {id: 'max-defaults', message: 'max defaults'},
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR: {id: 'no-permission', message: 'no permission'},
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR: {id: 'save-failed', message: 'save failed'},
 	SOUNDBOARD_SOUND_BUSY_DESCRIPTOR: {id: 'busy', message: 'busy'},
@@ -100,37 +97,30 @@ describe('getSuggestionRowButtons', () => {
 	});
 });
 
-describe('showMakeDefaultSwitch', () => {
-	it('needs MANAGE_EXPRESSIONS', () => {
-		expect(showMakeDefaultSwitch({canManage: true})).toBe(true);
-		expect(showMakeDefaultSwitch({canManage: false})).toBe(false);
-	});
-});
-
 describe('approve draft', () => {
-	it('prefills name and emoji and leaves default off', () => {
-		expect(approveDraftFromSound(sound())).toEqual({name: 'airhorn', emoji: '📯', isDefault: false});
-		expect(approveDraftFromSound(sound({emoji: null}))).toEqual({name: 'airhorn', emoji: '', isDefault: false});
+	it('prefills name and emoji', () => {
+		expect(approveDraftFromSound(sound())).toEqual({name: 'airhorn', emoji: '📯'});
+		expect(approveDraftFromSound(sound({emoji: null}))).toEqual({name: 'airhorn', emoji: ''});
 	});
 
 	it('is invalid with a blank name', () => {
-		expect(isApproveDraftValid({name: '   ', emoji: '', isDefault: false})).toBe(false);
-		expect(isApproveDraftValid({name: 'x', emoji: '', isDefault: false})).toBe(true);
+		expect(isApproveDraftValid({name: '   ', emoji: ''})).toBe(false);
+		expect(isApproveDraftValid({name: 'x', emoji: ''})).toBe(true);
 	});
 });
 
 describe('buildApproveBody', () => {
 	it('is empty when nothing changed', () => {
-		expect(buildApproveBody(sound(), approveDraftFromSound(sound()), true)).toEqual({});
+		expect(buildApproveBody(sound(), approveDraftFromSound(sound()))).toEqual({});
 	});
 
 	it('omits unchanged fields', () => {
-		expect(buildApproveBody(sound(), {name: 'horn', emoji: '📯', isDefault: false}, true)).toEqual({name: 'horn'});
-		expect(buildApproveBody(sound(), {name: 'airhorn', emoji: '🎺', isDefault: false}, true)).toEqual({emoji: '🎺'});
+		expect(buildApproveBody(sound(), {name: 'horn', emoji: '📯'})).toEqual({name: 'horn'});
+		expect(buildApproveBody(sound(), {name: 'airhorn', emoji: '🎺'})).toEqual({emoji: '🎺'});
 	});
 
 	it('trims the name and sends null when the emoji is cleared', () => {
-		expect(buildApproveBody(sound(), {name: '  horn  ', emoji: ' ', isDefault: false}, false)).toEqual({
+		expect(buildApproveBody(sound(), {name: '  horn  ', emoji: ' '})).toEqual({
 			name: 'horn',
 			emoji: null,
 		});
@@ -138,13 +128,14 @@ describe('buildApproveBody', () => {
 
 	it('does not send an emoji when there was none and none was set', () => {
 		const bare = sound({emoji: null});
-		expect(buildApproveBody(bare, approveDraftFromSound(bare), false)).toEqual({});
+		expect(buildApproveBody(bare, approveDraftFromSound(bare))).toEqual({});
 	});
 
-	it('sends is_default only with MANAGE_EXPRESSIONS', () => {
-		const draft = {name: 'airhorn', emoji: '📯', isDefault: true};
-		expect(buildApproveBody(sound(), draft, true)).toEqual({is_default: true});
-		expect(buildApproveBody(sound(), draft, false)).toEqual({});
+	it('never sends is_default', () => {
+		const changed = buildApproveBody(sound(), {name: 'horn', emoji: '🎺'});
+		expect(changed).toEqual({name: 'horn', emoji: '🎺'});
+		expect(Object.keys(changed)).not.toContain('is_default');
+		expect(Object.keys(buildApproveBody(sound(), approveDraftFromSound(sound())))).not.toContain('is_default');
 	});
 });
 
@@ -169,10 +160,6 @@ describe('getSuggestionErrorOutcome', () => {
 			message: SOUNDBOARD_SUGGESTION_APPROVE_FULL_ERROR_DESCRIPTOR,
 			reload: false,
 		});
-		expect(getSuggestionErrorOutcome(SoundboardErrorCodes.MAX_DEFAULTS)).toEqual({
-			message: SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR,
-			reload: false,
-		});
 		expect(getSuggestionErrorOutcome(SoundboardErrorCodes.MISSING_PERMISSION)).toEqual({
 			message: SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
 			reload: false,
@@ -184,7 +171,13 @@ describe('getSuggestionErrorOutcome', () => {
 	});
 
 	it('falls back to the generic failure for the unavailable and unknown-guild codes', () => {
-		for (const code of [SoundboardErrorCodes.UNAVAILABLE, SoundboardErrorCodes.UNKNOWN_GUILD, 'SOMETHING_ELSE', null]) {
+		for (const code of [
+			SoundboardErrorCodes.MAX_DEFAULTS,
+			SoundboardErrorCodes.UNAVAILABLE,
+			SoundboardErrorCodes.UNKNOWN_GUILD,
+			'SOMETHING_ELSE',
+			null,
+		]) {
 			expect(getSuggestionErrorOutcome(code)).toEqual({message: SOUNDBOARD_SAVE_FAILED_DESCRIPTOR, reload: false});
 		}
 	});

@@ -26,16 +26,12 @@ export function soundAuditSnapshot(row: TetatetSoundRow) {
 	return {
 		name: row.name,
 		emoji: row.emoji,
-		is_default: row.is_default,
 		creator_id: String(row.creator_id),
 		duration_ms: row.duration_ms,
 	};
 }
 export function soundUpdateChanges(before: TetatetSoundRow, after: TetatetSoundRow): GuildAuditLogChange {
-	const changes = getGuildAuditLogService().computeChanges(
-		{emoji: before.emoji, is_default: before.is_default},
-		{emoji: after.emoji, is_default: after.is_default},
-	);
+	const changes = getGuildAuditLogService().computeChanges({emoji: before.emoji}, {emoji: after.emoji});
 	changes.unshift({key: 'name', old_value: before.name, new_value: after.name});
 	return changes;
 }

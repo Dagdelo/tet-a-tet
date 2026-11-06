@@ -3,7 +3,6 @@
 export interface SoundboardSettingsAccess {
 	showSounds: boolean;
 	canUpload: boolean;
-	canToggleDefaults: boolean;
 	showPolicy: boolean;
 	canBlock: boolean;
 	canReviewSuggestions: boolean;
@@ -17,7 +16,6 @@ export function getSoundboardSettingsAccess(p: {
 	return {
 		showSounds: p.canCreate || p.canManage || p.canManageGuild,
 		canUpload: p.canCreate,
-		canToggleDefaults: p.canManage,
 		showPolicy: p.canManageGuild,
 		canBlock: p.canManage,
 		canReviewSuggestions: p.canCreate,

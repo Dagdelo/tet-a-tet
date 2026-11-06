@@ -17,20 +17,14 @@ import {
 	SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_EMPTY_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_LOAD_FAILED_DESCRIPTOR,
-	SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_SOUNDS_COUNT_DESCRIPTOR,
 	SOUNDBOARD_COMMUNITY_SOUNDS_DESCRIPTOR,
-	SOUNDBOARD_DEFAULT_BADGE_DESCRIPTOR,
-	SOUNDBOARD_DEFAULT_SOUNDS_COUNT_DESCRIPTOR,
-	SOUNDBOARD_DEFAULTS_EXPLANATION_DESCRIPTOR,
 	SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR,
 	SOUNDBOARD_DELETE_DESCRIPTOR,
 	SOUNDBOARD_EMOJI_DESCRIPTOR,
-	SOUNDBOARD_MAKE_DEFAULT_DESCRIPTOR,
 	SOUNDBOARD_NAME_DESCRIPTOR,
 	SOUNDBOARD_PREVIEW_DESCRIPTOR,
-	SOUNDBOARD_REMOVE_FROM_DEFAULTS_DESCRIPTOR,
 	SOUNDBOARD_RENAME_DESCRIPTOR,
 	SOUNDBOARD_SAVE_DESCRIPTOR,
 	SOUNDBOARD_SAVE_FAILED_DESCRIPTOR,
@@ -62,7 +56,6 @@ import {getNickname} from '@app/features/user/utils/NicknameUtils';
 import {Permissions} from '@fluxer/constants/src/ChannelConstants';
 import {
 	SOUNDBOARD_EMOJI_MAX_LENGTH,
-	SOUNDBOARD_MAX_DEFAULT_SOUNDS,
 	SOUNDBOARD_MAX_GUILD_SOUNDS,
 	SOUNDBOARD_NAME_MAX_LENGTH,
 	SoundboardErrorCodes,
@@ -79,244 +72,221 @@ interface SoundRowProps {
 	guildId: string;
 	sound: SoundboardSoundEntry;
 	canEdit: boolean;
-	canToggleDefault: boolean;
-	defaultsFull: boolean;
 	blocks: SoundboardBlocksController | null;
 	onError: (error: unknown) => void;
 }
 
-const SoundRow: React.FC<SoundRowProps> = observer(
-	({guildId, sound, canEdit, canToggleDefault, defaultsFull, blocks, onError}) => {
-		const {i18n} = useLingui();
-		const [editing, setEditing] = useState(false);
-		const [nameDraft, setNameDraft] = useState(sound.name);
-		const [emojiDraft, setEmojiDraft] = useState(sound.emoji ?? '');
-		const [busy, setBusy] = useState(false);
+const SoundRow: React.FC<SoundRowProps> = observer(({guildId, sound, canEdit, blocks, onError}) => {
+	const {i18n} = useLingui();
+	const [editing, setEditing] = useState(false);
+	const [nameDraft, setNameDraft] = useState(sound.name);
+	const [emojiDraft, setEmojiDraft] = useState(sound.emoji ?? '');
+	const [busy, setBusy] = useState(false);
 
-		const uploader = Users.getUser(sound.creator_id);
-		const durationLabel = getCachedNumberFormat(i18n.locale, {
-			style: 'unit',
-			unit: 'second',
-			unitDisplay: 'narrow',
-			minimumFractionDigits: 1,
-			maximumFractionDigits: 1,
-		}).format(sound.duration_ms / 1000);
+	const uploader = Users.getUser(sound.creator_id);
+	const durationLabel = getCachedNumberFormat(i18n.locale, {
+		style: 'unit',
+		unit: 'second',
+		unitDisplay: 'narrow',
+		minimumFractionDigits: 1,
+		maximumFractionDigits: 1,
+	}).format(sound.duration_ms / 1000);
 
-		const startEditing = () => {
-			setNameDraft(sound.name);
-			setEmojiDraft(sound.emoji ?? '');
-			setEditing(true);
-		};
+	const startEditing = () => {
+		setNameDraft(sound.name);
+		setEmojiDraft(sound.emoji ?? '');
+		setEditing(true);
+	};
 
-		const patch = async (body: {name?: string; emoji?: string | null; is_default?: boolean}) => {
-			setBusy(true);
-			try {
-				SoundboardGuildSounds.upsert(guildId, await updateGuildSound(guildId, sound.id, body));
-			} catch (error) {
-				onError(error);
-			} finally {
-				setBusy(false);
-			}
-		};
+	const patch = async (body: {name?: string; emoji?: string | null}) => {
+		setBusy(true);
+		try {
+			SoundboardGuildSounds.upsert(guildId, await updateGuildSound(guildId, sound.id, body));
+		} catch (error) {
+			onError(error);
+		} finally {
+			setBusy(false);
+		}
+	};
 
-		const commitEdit = async () => {
-			const name = nameDraft.trim();
-			const emoji = emojiDraft.trim();
-			const body: {name?: string; emoji?: string | null} = {};
-			if (name.length > 0 && name !== sound.name) body.name = name;
-			if (emoji !== (sound.emoji ?? '')) body.emoji = emoji.length > 0 ? emoji : null;
-			setEditing(false);
-			if (Object.keys(body).length === 0) return;
-			await patch(body);
-		};
+	const commitEdit = async () => {
+		const name = nameDraft.trim();
+		const emoji = emojiDraft.trim();
+		const body: {name?: string; emoji?: string | null} = {};
+		if (name.length > 0 && name !== sound.name) body.name = name;
+		if (emoji !== (sound.emoji ?? '')) body.emoji = emoji.length > 0 ? emoji : null;
+		setEditing(false);
+		if (Object.keys(body).length === 0) return;
+		await patch(body);
+	};
 
-		const preview = async () => {
-			SoundboardPlaybackEngine.ensureContext();
-			try {
-				const url = await SoundboardGuildSounds.urlFor(guildId, sound.id);
-				if (!url) return;
-				await SoundboardPlaybackEngine.play({hash: sound.hash, url, issuedAt: SoundboardServerClock.serverNow()});
-			} catch (error) {
-				logger.warn('Soundboard preview failed', {error_name: error instanceof Error ? error.name : undefined});
-			}
-		};
+	const preview = async () => {
+		SoundboardPlaybackEngine.ensureContext();
+		try {
+			const url = await SoundboardGuildSounds.urlFor(guildId, sound.id);
+			if (!url) return;
+			await SoundboardPlaybackEngine.play({hash: sound.hash, url, issuedAt: SoundboardServerClock.serverNow()});
+		} catch (error) {
+			logger.warn('Soundboard preview failed', {error_name: error instanceof Error ? error.name : undefined});
+		}
+	};
 
-		const confirmDelete = () => {
-			ModalCommands.push(
-				ModalCommands.modal(() => (
-					<ConfirmModal
-						title={i18n._(SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR, {name: sound.name})}
-						description={sound.name}
-						primaryText={i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
-						primaryVariant="danger"
-						secondaryText={i18n._(CANCEL_DESCRIPTOR)}
-						onPrimary={async () => {
-							try {
-								await deleteGuildSound(guildId, sound.id);
-								SoundboardGuildSounds.remove(guildId, sound.id);
-							} catch (error) {
-								onError(error);
-							}
-						}}
-						data-flx="tetatet.soundboard.settings.delete-confirm"
-					/>
-				)),
-			);
-		};
-
-		const makeDefaultDisabled = busy || (!sound.is_default && defaultsFull);
-		const blocked = blocks?.blockedIds.has(sound.id) ?? false;
-
-		return (
-			<div className={styles.row} data-flx="tetatet.soundboard.settings.row">
-				<span className={styles.emoji} aria-hidden="true" data-flx="tetatet.soundboard.settings.row-emoji">
-					{sound.emoji ?? ''}
-				</span>
-				{editing ? (
-					<div className={styles.editFields} data-flx="tetatet.soundboard.settings.row-edit-fields">
-						<Input
-							className={styles.editName}
-							aria-label={i18n._(SOUNDBOARD_NAME_DESCRIPTOR)}
-							value={nameDraft}
-							maxLength={SOUNDBOARD_NAME_MAX_LENGTH}
-							autoComplete="off"
-							autoFocus
-							onChange={(event) => setNameDraft(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter') void commitEdit();
-								else if (event.key === 'Escape') setEditing(false);
-							}}
-							data-flx="tetatet.soundboard.settings.row-name-input"
-						/>
-						<Input
-							className={styles.editEmoji}
-							aria-label={i18n._(SOUNDBOARD_EMOJI_DESCRIPTOR)}
-							value={emojiDraft}
-							maxLength={SOUNDBOARD_EMOJI_MAX_LENGTH}
-							autoComplete="off"
-							onChange={(event) => setEmojiDraft(event.target.value)}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter') void commitEdit();
-								else if (event.key === 'Escape') setEditing(false);
-							}}
-							data-flx="tetatet.soundboard.settings.row-emoji-input"
-						/>
-					</div>
-				) : (
-					<div className={styles.info} data-flx="tetatet.soundboard.settings.row-info">
-						<div className={styles.nameLine} data-flx="tetatet.soundboard.settings.row-name-line">
-							<span className={styles.name} data-flx="tetatet.soundboard.settings.row-name">
-								{sound.name}
-							</span>
-							{sound.is_default ? (
-								<span className={styles.badge} data-flx="tetatet.soundboard.settings.row-default-badge">
-									{i18n._(SOUNDBOARD_DEFAULT_BADGE_DESCRIPTOR)}
-								</span>
-							) : null}
-							{blocked ? (
-								<span className={styles.badge} data-flx="tetatet.soundboard.settings.row-blocked-badge">
-									{i18n._(SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR)}
-								</span>
-							) : null}
-						</div>
-						<div className={styles.meta} data-flx="tetatet.soundboard.settings.row-meta">
-							<span data-flx="tetatet.soundboard.settings.row-duration">{durationLabel}</span>
-							{uploader ? (
-								<span data-flx="tetatet.soundboard.settings.row-uploader">
-									{i18n._(SOUNDBOARD_UPLOADED_BY_DESCRIPTOR, {name: getNickname(uploader, guildId)})}
-								</span>
-							) : null}
-						</div>
-					</div>
-				)}
-				<div className={styles.actions} data-flx="tetatet.soundboard.settings.row-actions">
-					{editing ? (
-						<>
-							<Button
-								variant="primary"
-								small
-								disabled={nameDraft.trim().length === 0}
-								onClick={() => void commitEdit()}
-								data-flx="tetatet.soundboard.settings.row-save"
-							>
-								{i18n._(SOUNDBOARD_SAVE_DESCRIPTOR)}
-							</Button>
-							<Button
-								variant="secondary"
-								small
-								onClick={() => setEditing(false)}
-								data-flx="tetatet.soundboard.settings.row-cancel"
-							>
-								{i18n._(CANCEL_DESCRIPTOR)}
-							</Button>
-						</>
-					) : (
-						<>
-							<Button
-								variant="secondary"
-								small
-								onClick={() => void preview()}
-								data-flx="tetatet.soundboard.settings.row-preview"
-							>
-								{i18n._(SOUNDBOARD_PREVIEW_DESCRIPTOR)}
-							</Button>
-							{canToggleDefault ? (
-								<Button
-									variant="secondary"
-									small
-									disabled={makeDefaultDisabled}
-									onClick={() => void patch({is_default: !sound.is_default})}
-									data-flx="tetatet.soundboard.settings.row-toggle-default"
-								>
-									{sound.is_default
-										? i18n._(SOUNDBOARD_REMOVE_FROM_DEFAULTS_DESCRIPTOR)
-										: i18n._(SOUNDBOARD_MAKE_DEFAULT_DESCRIPTOR)}
-								</Button>
-							) : null}
-							{blocks !== null && blocks.data !== null ? (
-								<Button
-									variant="secondary"
-									small
-									disabled={blocks.busyIds.has(sound.id)}
-									onClick={() =>
-										void (blocked
-											? blocks.unblock(sound.id)
-											: blocks.block({sound_id: sound.id, name: sound.name, owner_id: guildId}))
-									}
-									data-flx="tetatet.soundboard.settings.row-toggle-block"
-								>
-									{blocked ? i18n._(SOUNDBOARD_UNBLOCK_ACTION_DESCRIPTOR) : i18n._(SOUNDBOARD_BLOCK_ACTION_DESCRIPTOR)}
-								</Button>
-							) : null}
-							{canEdit ? (
-								<>
-									<Button
-										variant="secondary"
-										small
-										disabled={busy}
-										onClick={startEditing}
-										data-flx="tetatet.soundboard.settings.row-rename"
-									>
-										{i18n._(SOUNDBOARD_RENAME_DESCRIPTOR)}
-									</Button>
-									<Button
-										variant="danger"
-										small
-										disabled={busy}
-										onClick={confirmDelete}
-										data-flx="tetatet.soundboard.settings.row-delete"
-									>
-										{i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
-									</Button>
-								</>
-							) : null}
-						</>
-					)}
-				</div>
-			</div>
+	const confirmDelete = () => {
+		ModalCommands.push(
+			ModalCommands.modal(() => (
+				<ConfirmModal
+					title={i18n._(SOUNDBOARD_DELETE_CONFIRM_DESCRIPTOR, {name: sound.name})}
+					description={sound.name}
+					primaryText={i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
+					primaryVariant="danger"
+					secondaryText={i18n._(CANCEL_DESCRIPTOR)}
+					onPrimary={async () => {
+						try {
+							await deleteGuildSound(guildId, sound.id);
+							SoundboardGuildSounds.remove(guildId, sound.id);
+						} catch (error) {
+							onError(error);
+						}
+					}}
+					data-flx="tetatet.soundboard.settings.delete-confirm"
+				/>
+			)),
 		);
-	},
-);
+	};
+
+	const blocked = blocks?.blockedIds.has(sound.id) ?? false;
+
+	return (
+		<div className={styles.row} data-flx="tetatet.soundboard.settings.row">
+			<span className={styles.emoji} aria-hidden="true" data-flx="tetatet.soundboard.settings.row-emoji">
+				{sound.emoji ?? ''}
+			</span>
+			{editing ? (
+				<div className={styles.editFields} data-flx="tetatet.soundboard.settings.row-edit-fields">
+					<Input
+						className={styles.editName}
+						aria-label={i18n._(SOUNDBOARD_NAME_DESCRIPTOR)}
+						value={nameDraft}
+						maxLength={SOUNDBOARD_NAME_MAX_LENGTH}
+						autoComplete="off"
+						autoFocus
+						onChange={(event) => setNameDraft(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter') void commitEdit();
+							else if (event.key === 'Escape') setEditing(false);
+						}}
+						data-flx="tetatet.soundboard.settings.row-name-input"
+					/>
+					<Input
+						className={styles.editEmoji}
+						aria-label={i18n._(SOUNDBOARD_EMOJI_DESCRIPTOR)}
+						value={emojiDraft}
+						maxLength={SOUNDBOARD_EMOJI_MAX_LENGTH}
+						autoComplete="off"
+						onChange={(event) => setEmojiDraft(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === 'Enter') void commitEdit();
+							else if (event.key === 'Escape') setEditing(false);
+						}}
+						data-flx="tetatet.soundboard.settings.row-emoji-input"
+					/>
+				</div>
+			) : (
+				<div className={styles.info} data-flx="tetatet.soundboard.settings.row-info">
+					<div className={styles.nameLine} data-flx="tetatet.soundboard.settings.row-name-line">
+						<span className={styles.name} data-flx="tetatet.soundboard.settings.row-name">
+							{sound.name}
+						</span>
+						{blocked ? (
+							<span className={styles.badge} data-flx="tetatet.soundboard.settings.row-blocked-badge">
+								{i18n._(SOUNDBOARD_BLOCKED_BADGE_DESCRIPTOR)}
+							</span>
+						) : null}
+					</div>
+					<div className={styles.meta} data-flx="tetatet.soundboard.settings.row-meta">
+						<span data-flx="tetatet.soundboard.settings.row-duration">{durationLabel}</span>
+						{uploader ? (
+							<span data-flx="tetatet.soundboard.settings.row-uploader">
+								{i18n._(SOUNDBOARD_UPLOADED_BY_DESCRIPTOR, {name: getNickname(uploader, guildId)})}
+							</span>
+						) : null}
+					</div>
+				</div>
+			)}
+			<div className={styles.actions} data-flx="tetatet.soundboard.settings.row-actions">
+				{editing ? (
+					<>
+						<Button
+							variant="primary"
+							small
+							disabled={nameDraft.trim().length === 0}
+							onClick={() => void commitEdit()}
+							data-flx="tetatet.soundboard.settings.row-save"
+						>
+							{i18n._(SOUNDBOARD_SAVE_DESCRIPTOR)}
+						</Button>
+						<Button
+							variant="secondary"
+							small
+							onClick={() => setEditing(false)}
+							data-flx="tetatet.soundboard.settings.row-cancel"
+						>
+							{i18n._(CANCEL_DESCRIPTOR)}
+						</Button>
+					</>
+				) : (
+					<>
+						<Button
+							variant="secondary"
+							small
+							onClick={() => void preview()}
+							data-flx="tetatet.soundboard.settings.row-preview"
+						>
+							{i18n._(SOUNDBOARD_PREVIEW_DESCRIPTOR)}
+						</Button>
+						{blocks !== null && blocks.data !== null ? (
+							<Button
+								variant="secondary"
+								small
+								disabled={blocks.busyIds.has(sound.id)}
+								onClick={() =>
+									void (blocked
+										? blocks.unblock(sound.id)
+										: blocks.block({sound_id: sound.id, name: sound.name, owner_id: guildId}))
+								}
+								data-flx="tetatet.soundboard.settings.row-toggle-block"
+							>
+								{blocked ? i18n._(SOUNDBOARD_UNBLOCK_ACTION_DESCRIPTOR) : i18n._(SOUNDBOARD_BLOCK_ACTION_DESCRIPTOR)}
+							</Button>
+						) : null}
+						{canEdit ? (
+							<>
+								<Button
+									variant="secondary"
+									small
+									disabled={busy}
+									onClick={startEditing}
+									data-flx="tetatet.soundboard.settings.row-rename"
+								>
+									{i18n._(SOUNDBOARD_RENAME_DESCRIPTOR)}
+								</Button>
+								<Button
+									variant="danger"
+									small
+									disabled={busy}
+									onClick={confirmDelete}
+									data-flx="tetatet.soundboard.settings.row-delete"
+								>
+									{i18n._(SOUNDBOARD_DELETE_DESCRIPTOR)}
+								</Button>
+							</>
+						) : null}
+					</>
+				)}
+			</div>
+		</div>
+	);
+});
 
 SoundRow.displayName = 'SoundRow';
 
@@ -335,7 +305,6 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 
 	const state = SoundboardGuildSounds.get(guildId);
 	const count = state.sounds.length;
-	const defaultsCount = SoundboardGuildSounds.defaultsCount(guildId);
 
 	const handleSoundError = (error: unknown) => {
 		const {code, status} = toSoundboardError(error);
@@ -345,8 +314,7 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 			return;
 		}
 		let message = SOUNDBOARD_SAVE_FAILED_DESCRIPTOR;
-		if (code === SoundboardErrorCodes.MAX_DEFAULTS) message = SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR;
-		else if (code === SoundboardErrorCodes.MISSING_PERMISSION) {
+		if (code === SoundboardErrorCodes.MISSING_PERMISSION) {
 			message = SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR;
 		} else if (code === SoundboardErrorCodes.SOUND_BUSY) message = SOUNDBOARD_SOUND_BUSY_DESCRIPTOR;
 		ToastCommands.error(i18n._(message));
@@ -390,8 +358,6 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 						guildId={guildId}
 						sound={sound}
 						canEdit={canEditGuildSound({canCreate, canManage, currentUserId, creatorId: sound.creator_id})}
-						canToggleDefault={access.canToggleDefaults}
-						defaultsFull={defaultsCount >= SOUNDBOARD_MAX_DEFAULT_SOUNDS}
 						blocks={access.canBlock ? blocks : null}
 						onError={handleSoundError}
 						data-flx="tetatet.soundboard.settings.sound-row"
@@ -406,7 +372,6 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 			{access.canReviewSuggestions ? (
 				<SoundboardSuggestionsSection
 					guildId={guildId}
-					canManage={canManage}
 					data-flx="tetatet.soundboard.settings.soundboard-settings-tab.soundboard-suggestions-section"
 				/>
 			) : null}
@@ -432,16 +397,7 @@ const SoundboardSettingsTab: React.FC<{guildId: string}> = observer(({guildId}) 
 						<span data-flx="tetatet.soundboard.settings.sound-count">
 							{i18n._(SOUNDBOARD_COMMUNITY_SOUNDS_COUNT_DESCRIPTOR, {count, max: SOUNDBOARD_MAX_GUILD_SOUNDS})}
 						</span>
-						<span data-flx="tetatet.soundboard.settings.default-count">
-							{i18n._(SOUNDBOARD_DEFAULT_SOUNDS_COUNT_DESCRIPTOR, {
-								count: defaultsCount,
-								max: SOUNDBOARD_MAX_DEFAULT_SOUNDS,
-							})}
-						</span>
 					</div>
-					<p className={styles.helpText} data-flx="tetatet.soundboard.settings.defaults-explanation">
-						{i18n._(SOUNDBOARD_DEFAULTS_EXPLANATION_DESCRIPTOR)}
-					</p>
 					{list}
 				</div>
 			) : null}

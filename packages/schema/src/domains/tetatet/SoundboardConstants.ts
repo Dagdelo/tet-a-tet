@@ -45,6 +45,7 @@ export const SoundboardErrorCodes = {
 	TIMED_OUT: 'SOUNDBOARD_TIMED_OUT',
 	PERSONAL_DISABLED: 'SOUNDBOARD_PERSONAL_DISABLED',
 	UNKNOWN_GUILD: 'SOUNDBOARD_UNKNOWN_GUILD',
+	// Deprecated in v1.4.3: never enforced or sent.
 	MAX_DEFAULTS: 'MAX_SOUNDBOARD_DEFAULTS',
 	POLICY_BUSY: 'SOUNDBOARD_POLICY_BUSY',
 	MAX_FAVORITES: 'MAX_SOUNDBOARD_FAVORITES',
@@ -77,12 +78,13 @@ export const SOUNDBOARD_MAX_CHANNEL_PLAYS_PER_MINUTE = 30;
 export const SOUNDBOARD_PERMISSION_BACKFILL_NAME = 'soundboard_perm';
 
 export const SOUNDBOARD_MAX_GUILD_SOUNDS = 100;
+// Deprecated in v1.4.3: never enforced or sent.
 export const SOUNDBOARD_MAX_DEFAULT_SOUNDS = 16;
 export const SOUNDBOARD_POLICY_LOCK_TTL_SECONDS = 10;
 export type SoundboardManagePermission = 'CREATE_EXPRESSIONS' | 'MANAGE_EXPRESSIONS' | 'MANAGE_GUILD';
 
 export const SOUNDBOARD_MAX_FAVORITES = 100;
-export const SOUNDBOARD_MAX_PINS = 10;
+export const SOUNDBOARD_MAX_PINS = 10; // per scope
 export const SOUNDBOARD_MIN_VOLUME = 0;
 export const SOUNDBOARD_MAX_VOLUME = 200;
 export const SOUNDBOARD_MAX_BLOCKS_PER_GUILD = 1_000;
@@ -91,6 +93,7 @@ export const SOUNDBOARD_TRENDING_BUCKET_MS = 3_600_000;
 export const SOUNDBOARD_TRENDING_WINDOW_BUCKETS = 168;
 export const SOUNDBOARD_TRENDING_TTL_SECONDS = 691_200;
 export const SOUNDBOARD_TRENDING_CACHE_MS = 60_000;
+// Deprecated in v1.4.3: never enforced or sent.
 export const SOUNDBOARD_TRENDING_LIMIT = 10;
 export const SOUNDBOARD_REFERENCE_LOCK_TTL_SECONDS = 10;
 export const SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS = 691_200_000;
@@ -112,3 +115,10 @@ export const SOUNDBOARD_SUGGESTION_HISTORY_DAYS = 30;
 export const SoundboardSuggestionStatuses = ['pending', 'approved', 'rejected', 'withdrawn'] as const;
 export type SoundboardSuggestionStatus = (typeof SoundboardSuggestionStatuses)[number];
 export type SoundboardSuggestionLimitScope = 'member' | 'community';
+
+export const SOUNDBOARD_DM_PIN_SCOPE = 'dm' as const;
+export const SOUNDBOARD_RECENT_PLAYS_LIMIT = 100;
+export const SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS = 2_592_000_000;
+export const SOUNDBOARD_RECENT_PLAYS_TTL_SECONDS = 2_592_000;
+export const SoundboardPickerSorts = ['recent', 'trending'] as const;
+export type SoundboardPickerSort = (typeof SoundboardPickerSorts)[number];

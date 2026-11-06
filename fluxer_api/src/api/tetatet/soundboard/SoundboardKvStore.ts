@@ -4,6 +4,9 @@ import {randomUUID} from 'node:crypto';
 import {
 	SOUNDBOARD_RECENT_EXTERNAL_LIMIT,
 	SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+	SOUNDBOARD_RECENT_PLAYS_LIMIT,
+	SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS,
+	SOUNDBOARD_RECENT_PLAYS_TTL_SECONDS,
 	SOUNDBOARD_TRENDING_BUCKET_MS,
 	SOUNDBOARD_TRENDING_CACHE_MS,
 	SOUNDBOARD_TRENDING_TTL_SECONDS,
@@ -19,6 +22,9 @@ type GuildWindowResult =
 	| {allowed: true}
 	| {allowed: false; retryAfterMs: number; limit: number; reasons: Array<'cooldown' | 'channel'>};
 export interface SoundboardKvStore {
+	recordRecentPlay(userId: string, soundId: string, nowMs: number): Promise<void>;
+	readRecentPlays(userId: string, nowMs: number): Promise<Array<{soundId: string; lastMs: number}>>;
+	dropRecentPlays(userId: string): Promise<void>;
 	recordTrendingPlay(scope: string, soundId: string, nowMs: number): Promise<void>;
 	readTrending(scope: string, nowMs: number): Promise<Array<{soundId: string; count: number; lastMs: number}>>;
 	recordExternalPlay(guildId: string, soundId: string, senderId: string, nowMs: number): Promise<void>;
@@ -28,6 +34,7 @@ export interface SoundboardKvStore {
 	): Promise<Array<{soundId: string; lastMs: number; senderId: string | null}>>;
 	dropUserRevision(userId: string): Promise<void>;
 	dropQuotaScope(scope: string): Promise<void>;
+	retireQuotaScope(scope: string): Promise<void>;
 	bumpUserRevision(userId: string, epochCandidate: string): Promise<{epoch: string; revision: number}>;
 	getUserRevision(userId: string): Promise<{epoch: string; revision: number}>;
 	checkGuildChannelWindows(
@@ -88,6 +95,11 @@ export interface SoundboardKvStore {
 type ScriptProvider = IKVProvider & {
 	evalScript(command: string, script: string, keyCount: number, ...args: Array<string | number>): Promise<unknown>;
 };
+const RECENT_PLAY = `local old=redis.call('ZSCORE',KEYS[1],ARGV[1]); if not old or tonumber(old) < tonumber(ARGV[2]) then redis.call('ZADD',KEYS[1],ARGV[2],ARGV[1]) end
+redis.call('ZREMRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[3])
+redis.call('ZREMRANGEBYRANK',KEYS[1],0,-(tonumber(ARGV[4])+1))
+redis.call('EXPIRE',KEYS[1],ARGV[5]); return 1`;
+const RECENT_READ = `return redis.call('ZREVRANGEBYSCORE',KEYS[1],'+inf','(' .. ARGV[1],'WITHSCORES','LIMIT',0,ARGV[2])`;
 const GUILD_PURGING_TTL_SECONDS = 7 * 86400;
 const RESERVE = `if redis.call('EXISTS',KEYS[1]) == 0 then return -1 end
 if tonumber(redis.call('GET',KEYS[1])) >= tonumber(ARGV[1]) then return -2 end
@@ -132,6 +144,38 @@ local expired=redis.call('ZRANGEBYSCORE',KEYS[1],'-inf','(' .. ARGV[6]); for _,i
 const EXTERNAL_READ = `local rows=redis.call('ZRANGEBYSCORE',KEYS[1],ARGV[1],'+inf','WITHSCORES'); local ids={}; for i=1,#rows,2 do table.insert(ids,rows[i]) end; if #ids == 0 then return {} end; local senders=redis.call('HMGET',KEYS[2],unpack(ids)); local result={}; for i=1,#ids do table.insert(result,ids[i]); table.insert(result,rows[i*2]); table.insert(result,senders[i]) end; return result`;
 const REVISION_BUMP = `local e=redis.call('HGET',KEYS[1],'e'); if not e then e=ARGV[1]; redis.call('HSET',KEYS[1],'e',e) end; local v=redis.call('HINCRBY',KEYS[1],'v',1); return {e,v}`;
 export class RedisSoundboardKvStore implements SoundboardKvStore {
+	async recordRecentPlay(userId: string, soundId: string, nowMs: number) {
+		await this.guard(() =>
+			this.script(
+				'soundboardRecentPlay',
+				RECENT_PLAY,
+				[keys.recentPlaysKey(userId)],
+				soundId,
+				nowMs,
+				nowMs - SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS,
+				SOUNDBOARD_RECENT_PLAYS_LIMIT,
+				SOUNDBOARD_RECENT_PLAYS_TTL_SECONDS,
+			),
+		);
+	}
+	async readRecentPlays(userId: string, nowMs: number) {
+		return this.guard(async () => {
+			const values = (await this.script(
+				'soundboardRecentRead',
+				RECENT_READ,
+				[keys.recentPlaysKey(userId)],
+				nowMs - SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS,
+				SOUNDBOARD_RECENT_PLAYS_LIMIT,
+			)) as Array<string>;
+			const result: Array<{soundId: string; lastMs: number}> = [];
+			for (let i = 0; i < values.length; i += 2) result.push({soundId: values[i]!, lastMs: Number(values[i + 1])});
+			return result;
+		});
+	}
+	async dropRecentPlays(userId: string) {
+		await this.guard(() => this.kv.del(keys.recentPlaysKey(userId)));
+	}
+
 	constructor(private readonly kv: IKVProvider) {}
 	private async guard<T>(fn: () => Promise<T>): Promise<T> {
 		try {
@@ -273,6 +317,13 @@ export class RedisSoundboardKvStore implements SoundboardKvStore {
 		await this.guard(async () => {
 			await this.kv.srem(keys.quotaScopesKey(), scope);
 			await this.kv.del(...this.quotaKeys(scope));
+		});
+	}
+	// Registry removal comes last so a failed key delete is retried by the next reconcile run.
+	async retireQuotaScope(scope: string) {
+		await this.guard(async () => {
+			await this.kv.del(...this.quotaKeys(scope));
+			await this.kv.srem(keys.quotaScopesKey(), scope);
 		});
 	}
 	async dropUserRevision(userId: string) {

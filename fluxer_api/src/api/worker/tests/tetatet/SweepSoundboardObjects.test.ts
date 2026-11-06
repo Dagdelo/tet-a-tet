@@ -146,6 +146,39 @@ it('repairs a stale pending reference to a live sound during retention and orpha
 	expect(storage.deleteObjectSpy).not.toHaveBeenCalledWith(Config.s3.buckets.cdn, key);
 });
 
+it('clears the def release marker of a formerly default sound at retention purge', async () => {
+	const now = new Date('2026-12-20T12:00:00Z');
+	const kv = new InMemorySoundboardKvStore(() => now.getTime());
+	const storage = new MockStorageService();
+	setSoundboardDepsForTesting({kv});
+	setWorkerDependenciesForTest({storageService: storage});
+	const hash = 'd'.repeat(64);
+	const retention = {day: '2026-12-19', sound_id: 7n, hash, retain_until: new Date('2026-12-19T00:00:00Z')};
+	vi.spyOn(SoundboardRepository.prototype, 'listRetention').mockImplementation(async (day) =>
+		day === retention.day ? [retention] : [],
+	);
+	vi.spyOn(SoundboardRepository.prototype, 'getSound').mockImplementation(async (id) =>
+		id === 7n
+			? ({
+					sound_id: 7n,
+					state: 'deleted',
+					owner_kind: 'guild',
+					owner_id: 3n,
+					is_default: true,
+					approval: null,
+				} as Awaited<ReturnType<SoundboardRepository['getSound']>>)
+			: null,
+	);
+	vi.spyOn(SoundboardRepository.prototype, 'deleteObjectRef').mockResolvedValue();
+	vi.spyOn(SoundboardRepository.prototype, 'deleteSoundRows').mockResolvedValue();
+	vi.spyOn(SoundboardRepository.prototype, 'deleteRetention').mockResolvedValue();
+	vi.spyOn(SoundboardRepository.prototype, 'listObjectRefs').mockResolvedValue([]);
+	const clear = vi.spyOn(kv, 'clearQuotaRelease');
+	await runSweepSoundboardObjects(now, retention.day);
+	expect(clear).toHaveBeenCalledWith('guild:3', '7');
+	expect(clear).toHaveBeenCalledWith('def:3', '7');
+});
+
 it('revisits a retention day already passed when repairing a deleted sound', async () => {
 	const now = new Date('2027-01-15T12:00:00Z');
 	const retain = new Date('2026-12-01T12:00:00Z');

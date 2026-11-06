@@ -35,6 +35,7 @@ export async function runPruneSoundboardReferences(now = new Date()): Promise<vo
 		users: 0,
 		favoritesRemoved: 0,
 		pinsCleared: 0,
+		pinScopesRemoved: 0,
 		guilds: 0,
 		blocksRemoved: 0,
 		suggestionIndexRemoved: 0,
@@ -56,6 +57,7 @@ export async function runPruneSoundboardReferences(now = new Date()): Promise<vo
 			const result = await pruneUserReferences(userId);
 			counts.favoritesRemoved += result.favoritesRemoved;
 			counts.pinsCleared += result.pinsCleared;
+			counts.pinScopesRemoved += result.pinScopesRemoved;
 			if (result.skipped) counts.skipped++;
 		} catch (err) {
 			counts.errors++;

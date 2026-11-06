@@ -23,6 +23,8 @@ import {
 } from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {
 	SoundboardMeResponse,
+	SoundboardPinScope,
+	SoundboardPinsUpdateResponse,
 	SoundboardSoundEntry,
 	SoundboardSoundRef,
 	SoundboardUserState as SoundboardUserStateSnapshot,
@@ -34,6 +36,8 @@ import {makeAutoObservable, runInAction} from 'mobx';
 const VOLUME_DEBOUNCE_MS = 400;
 
 type PinSlots = Array<SoundboardSoundRef | null>;
+
+const NO_PINS: PinSlots = [];
 
 function toastError(descriptor: MessageDescriptor): void {
 	ToastCommands.createToast({type: 'error', children: i18n._(descriptor)});
@@ -54,7 +58,9 @@ function descriptorForError(error: unknown): MessageDescriptor {
 
 class SoundboardUserState {
 	favorites: Array<SoundboardSoundEntry> = [];
-	pins: PinSlots = [];
+	pins = new Map<string, PinSlots>();
+	pinVersion = new Map<string, number>();
+	pinsResync = 0;
 	volume: number = SOUNDBOARD_DEFAULT_VOLUME;
 	epoch: string | null = null;
 	revision = -1;
@@ -67,9 +73,10 @@ class SoundboardUserState {
 	private volumeTimer: ReturnType<typeof setTimeout> | null = null;
 	private refetch: (() => Promise<unknown>) | null = null;
 	private refetchInFlight = false;
-	private serverPins: PinSlots = [];
-	private pinsDesired: PinSlots | null = null;
-	private pinsDrain: Promise<void> | null = null;
+	private serverPins = new Map<string, PinSlots>();
+	private pinsDesired = new Map<string, PinSlots>();
+	private pinsDrain = new Map<string, Promise<void>>();
+	private pinsResyncMarks = new Set<string>();
 	private session = 0;
 
 	constructor() {
@@ -85,6 +92,7 @@ class SoundboardUserState {
 			| 'serverPins'
 			| 'pinsDesired'
 			| 'pinsDrain'
+			| 'pinsResyncMarks'
 			| 'session'
 		>(
 			this,
@@ -99,6 +107,7 @@ class SoundboardUserState {
 				serverPins: false,
 				pinsDesired: false,
 				pinsDrain: false,
+				pinsResyncMarks: false,
 				session: false,
 			},
 			{autoBind: true},
@@ -121,10 +130,27 @@ class SoundboardUserState {
 		return this.volumeTimer !== null || this.volumeInFlight || this.queuedVolume !== null;
 	}
 
-	private apply(fields: {favorites: Array<SoundboardSoundEntry>; pins: PinSlots; volume: number}): void {
+	pinsFor(scope: string): PinSlots {
+		return this.pins.get(scope) ?? NO_PINS;
+	}
+
+	pinsKnown(scope: string): boolean {
+		return this.pinVersion.has(scope);
+	}
+
+	applyScopePins(scope: SoundboardPinScope, slots: PinSlots, version: number): void {
+		if (version < (this.pinVersion.get(scope) ?? 0)) return;
+		if (this.pinsDesired.has(scope) || this.pinsDrain.has(scope)) {
+			this.pinsResyncMarks.add(scope);
+			return;
+		}
+		this.pins.set(scope, slots);
+		this.serverPins.set(scope, slots);
+		this.pinVersion.set(scope, version);
+	}
+
+	private apply(fields: {favorites: Array<SoundboardSoundEntry>; volume: number}): void {
 		this.favorites = fields.favorites;
-		this.serverPins = fields.pins;
-		if (this.pinsDesired === null) this.pins = fields.pins;
 		this.serverVolume = fields.volume;
 		if (!this.isVolumePending()) this.volume = fields.volume;
 		this.loaded = true;
@@ -192,48 +218,56 @@ class SoundboardUserState {
 		await this.write(() => (remove ? removeSoundboardFavorite(entry.id) : addSoundboardFavorite(entry.id)));
 	}
 
-	private setDesiredPins(slots: PinSlots): Promise<void> {
-		this.pins = slots;
-		this.pinsDesired = slots;
-		if (this.pinsDrain === null) {
-			const drain: Promise<void> = this.drainPins().finally(() => {
-				if (this.pinsDrain === drain) this.pinsDrain = null;
+	private setDesiredPins(scope: SoundboardPinScope, slots: PinSlots): Promise<void> {
+		this.pins.set(scope, slots);
+		this.pinsDesired.set(scope, slots);
+		let drain = this.pinsDrain.get(scope);
+		if (drain === undefined) {
+			const started: Promise<void> = this.drainPins(scope).finally(() => {
+				if (this.pinsDrain.get(scope) === started) this.pinsDrain.delete(scope);
 			});
-			this.pinsDrain = drain;
+			this.pinsDrain.set(scope, started);
+			drain = started;
 		}
-		return this.pinsDrain;
+		return drain;
 	}
 
-	private async drainPins(): Promise<void> {
+	private async drainPins(scope: SoundboardPinScope): Promise<void> {
 		const session = this.session;
-		while (this.pinsDesired !== null) {
-			const sending = this.pinsDesired;
-			let state: SoundboardUserStateSnapshot | null = null;
+		while (this.pinsDesired.has(scope)) {
+			const sending = this.pinsDesired.get(scope) as PinSlots;
+			let response: SoundboardPinsUpdateResponse | null = null;
 			let failure: unknown = null;
 			try {
-				state = await setSoundboardPins(sending);
+				response = await setSoundboardPins(scope, sending);
 			} catch (error) {
 				failure = error;
 			}
 			if (this.session !== session) return;
 			const newer = runInAction(() => {
-				const hasNewer = this.pinsDesired !== sending;
-				if (!hasNewer) this.pinsDesired = null;
-				if (state !== null) {
-					this.applyState(state);
+				const hasNewer = this.pinsDesired.get(scope) !== sending;
+				if (!hasNewer) this.pinsDesired.delete(scope);
+				if (response !== null) {
+					this.applyState(response);
+					this.serverPins.set(scope, response.slots);
+					this.pinVersion.set(scope, Math.max(this.pinVersion.get(scope) ?? 0, response.pin_version));
+					if (!hasNewer) this.pins.set(scope, response.slots);
 				} else if (!hasNewer) {
-					this.pins = this.serverPins;
+					this.pins.set(scope, this.serverPins.get(scope) ?? NO_PINS);
 					toastError(descriptorForError(failure));
 				}
+				if (!hasNewer && this.pinsResyncMarks.delete(scope)) this.pinsResync += 1;
 				return hasNewer;
 			});
 			if (!newer) return;
 		}
 	}
 
-	async pin(ref: SoundboardSoundRef): Promise<void> {
-		if (this.pins.some((slot) => slot?.id === ref.id)) return;
-		const slots = [...this.pins];
+	async pin(scope: SoundboardPinScope, ref: SoundboardSoundRef): Promise<void> {
+		if (!this.pinsKnown(scope)) return;
+		const current = this.pinsFor(scope);
+		if (current.some((slot) => slot?.id === ref.id)) return;
+		const slots = [...current];
 		const free = slots.indexOf(null);
 		if (free >= 0) {
 			slots[free] = ref;
@@ -243,24 +277,28 @@ class SoundboardUserState {
 			toastError(SOUNDBOARD_PINS_FULL_ERROR_DESCRIPTOR);
 			return;
 		}
-		await this.setDesiredPins(slots);
+		await this.setDesiredPins(scope, slots);
 	}
 
-	async unpin(index: number): Promise<void> {
-		if (index < 0 || index >= this.pins.length) return;
-		const slots = [...this.pins];
+	async unpin(scope: SoundboardPinScope, index: number): Promise<void> {
+		if (!this.pinsKnown(scope)) return;
+		const current = this.pinsFor(scope);
+		if (index < 0 || index >= current.length) return;
+		const slots = [...current];
 		slots[index] = null;
-		await this.setDesiredPins(slots);
+		await this.setDesiredPins(scope, slots);
 	}
 
-	async movePin(index: number, delta: number): Promise<void> {
+	async movePin(scope: SoundboardPinScope, index: number, delta: number): Promise<void> {
+		if (!this.pinsKnown(scope)) return;
+		const current = this.pinsFor(scope);
 		const target = index + delta;
-		if (index < 0 || index >= this.pins.length || target < 0 || target >= this.pins.length) return;
-		const slots = [...this.pins];
+		if (index < 0 || index >= current.length || target < 0 || target >= current.length) return;
+		const slots = [...current];
 		const moved = slots[index] ?? null;
 		slots[index] = slots[target] ?? null;
 		slots[target] = moved;
-		await this.setDesiredPins(slots);
+		await this.setDesiredPins(scope, slots);
 	}
 
 	setVolume(value: number): void {
@@ -318,10 +356,13 @@ class SoundboardUserState {
 		if (this.volumeTimer !== null) clearTimeout(this.volumeTimer);
 		this.volumeTimer = null;
 		this.favorites = [];
-		this.pins = [];
-		this.serverPins = [];
-		this.pinsDesired = null;
-		this.pinsDrain = null;
+		this.pins.clear();
+		this.pinVersion.clear();
+		this.pinsResync = 0;
+		this.serverPins.clear();
+		this.pinsDesired.clear();
+		this.pinsDrain.clear();
+		this.pinsResyncMarks.clear();
 		this.volume = SOUNDBOARD_DEFAULT_VOLUME;
 		this.serverVolume = SOUNDBOARD_DEFAULT_VOLUME;
 		this.latestVolume = null;

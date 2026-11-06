@@ -50,18 +50,45 @@ describe('soundboard reference repository', () => {
 		expect(await repo.getFavorite(1n, 2n)).toEqual(row(1n, 2n));
 		expect((await repo.listFavoritersOfSound(2n, 50)).userIds).toEqual([1n]);
 	});
-	it('patches settings independently and handles invalid pins', async () => {
+	it('keeps legacy pins, migration markers, and versioned scope rows independently', async () => {
 		const pins = [{kind: 'personal' as const, id: '123'}, null];
-		expect(await repo.getUserSettings(1n)).toEqual({pins: [], volume: 100});
-		await repo.patchPins(1n, pins, now);
+		await upsertOne(
+			TetatetSoundboardUser.upsertAll({
+				user_id: 1n,
+				pins: JSON.stringify(pins),
+				pins_migrated_at: null,
+				pins_migrated_hash: null,
+				volume: null,
+				updated_at: now,
+			}),
+		);
+		const original = await repo.getUserSettings(1n);
+		expect(original.legacyPins).toEqual(pins);
+		await repo.markPinsMigrated(1n, original.legacyPinsHash, now);
 		await repo.patchVolume(1n, 20, now);
-		expect(await repo.getUserSettings(1n)).toEqual({pins, volume: 20});
-		await repo.patchVolume(2n, 30, now);
-		await repo.patchPins(2n, pins, now);
-		expect(await repo.getUserSettings(2n)).toEqual({pins, volume: 30});
-		await upsertOne(TetatetSoundboardUser.upsertAll({user_id: 3n, pins: 'not json', volume: null, updated_at: now}));
+		expect(await repo.getUserSettings(1n)).toMatchObject({
+			legacyPins: pins,
+			pinsMigratedHash: original.legacyPinsHash,
+			volume: 20,
+		});
+		const first = await repo.putScopePins(1n, 'dm', pins, 0, now);
+		const second = await repo.putScopePins(1n, 'dm', [], first, now);
+		expect(second).toBe(first + 1);
+		expect(await repo.getScopePins(1n, 'dm')).toMatchObject({slots: [], version: second});
+		await repo.deleteScopePins(1n, 'dm');
+		expect(await repo.getScopePins(1n, 'dm')).toBeNull();
+		await upsertOne(
+			TetatetSoundboardUser.upsertAll({
+				user_id: 3n,
+				pins: 'not json',
+				pins_migrated_at: null,
+				pins_migrated_hash: null,
+				volume: null,
+				updated_at: now,
+			}),
+		);
 		const warn = vi.spyOn(sharedTestLogger, 'warn');
-		expect(await repo.getUserSettings(3n)).toEqual({pins: [], volume: 100});
+		expect((await repo.getUserSettings(3n)).legacyPins).toEqual([]);
 		expect(warn).toHaveBeenCalledTimes(1);
 	});
 	it('scans all pages and deduplicates user and guild IDs', async () => {
@@ -91,7 +118,7 @@ describe('soundboard reference repository', () => {
 		expect(await repo.deleteUserReferences(1n)).toBe(2);
 		expect(await repo.listFavorites(1n)).toEqual([]);
 		expect((await repo.listFavoritersOfSound(2n, 50)).userIds).toEqual([]);
-		expect(await repo.getUserSettings(1n)).toEqual({pins: [], volume: 100});
+		expect(await repo.getUserSettings(1n)).toMatchObject({legacyPins: [], volume: 100});
 		expect(await repo.countFavorites(2n)).toBe(1);
 		expect((await repo.getUserSettings(2n)).volume).toBe(40);
 	});

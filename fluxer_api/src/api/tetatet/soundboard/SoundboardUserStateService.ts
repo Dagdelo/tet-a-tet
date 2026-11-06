@@ -33,7 +33,7 @@ const members = async (id: bigint) =>
 	new Set((await getUserRepository().getUserGuildIds(createUserID(id))).map(String));
 const favKey = (user: bigint, sound: bigint) => favoriteLockKey(String(user), String(sound));
 const pinKey = (user: bigint) => pinLockKey(String(user));
-async function lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+export async function lockSoundboardReference<T>(key: string, fn: () => Promise<T>): Promise<T> {
 	for (let i = 0; i < 50; i++) {
 		const result = await getSoundboardDeps().kv.withLock(key, ttl, fn);
 		if (result.locked) return result.value;
@@ -55,22 +55,14 @@ export async function loadUserState(userId: bigint): Promise<SoundboardUserState
 		members(userId),
 		refs.getUserSettings(userId),
 	]);
-	const ids = new Set([
-		...rows.map((r) => String(r.sound_id)),
-		...settings.pins.filter((r) => r !== null).map((r) => r.id),
-	]);
-	const entries = await Promise.all([...ids].map(async (id) => [id, await sounds.getSound(BigInt(id))] as const));
+	const entries = await Promise.all(
+		rows.map(async (row) => [String(row.sound_id), await sounds.getSound(row.sound_id)] as const),
+	);
 	const byId = new Map(entries);
 	const favorites = rows
 		.map((r) => byId.get(String(r.sound_id)) ?? null)
 		.filter((s): s is TetatetSoundRow => !isFavoriteStale({sound: s, memberGuildIds: guilds}));
-	const favoriteIds = new Set(favorites.map((s) => String(s.sound_id)));
-	const pins = settings.pins.map((ref) =>
-		ref &&
-		!isPinStale({ref, sound: byId.get(ref.id) ?? null, userId: String(userId), memberGuildIds: guilds, favoriteIds})
-			? ref
-			: null,
-	);
+	const pins: Array<SoundboardSoundRef | null> = [];
 	return {...revision, favorites, pins, volume: settings.volume};
 }
 export function toUserState(
@@ -176,7 +168,7 @@ export async function addFavorite({
 	const scope = favoritesQuotaScope(user.id),
 		kv = getSoundboardDeps().kv;
 	const attempt = () =>
-		lock(favKey(user.id, soundId), async () => {
+		lockSoundboardReference(favKey(user.id, soundId), async () => {
 			if (await refs.getFavorite(user.id, soundId)) return 'exists' as const;
 			const reservation = randomUUID();
 			if (
@@ -228,7 +220,9 @@ export async function removeFavorite({
 	await check(user, ipKey);
 	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
 	const fence = await openAccountWriteFence(user.id);
-	const removed = await lock(favKey(user.id, soundId), async () => {
+	const {ensurePinsMigrated} = await import('./SoundboardPinMigration');
+	await ensurePinsMigrated(user.id);
+	const removed = await lockSoundboardReference(favKey(user.id, soundId), async () => {
 		if (!(await refs.getFavorite(user.id, soundId))) return false;
 		fence.assertFresh();
 		await refs.deleteFavorite(user.id, soundId);
@@ -238,12 +232,16 @@ export async function removeFavorite({
 	});
 	if (!removed) return current(user.id);
 	try {
-		await lock(pinKey(user.id), async () => {
-			const {pins} = await refs.getUserSettings(user.id);
-			const next = pins.map((p) => (p?.kind === 'favorite' && p.id === String(soundId) ? null : p));
-			if (next.some((p, i) => p !== pins[i])) {
-				fence.assertFresh();
-				await refs.patchPins(user.id, next, new Date(getSoundboardDeps().now()));
+		await lockSoundboardReference(pinKey(user.id), async () => {
+			const sound = await sounds.getSound(soundId);
+			for (const row of await refs.listScopePins(user.id)) {
+				const next = row.slots.map((p) =>
+					p?.id === String(soundId) && (p.kind === 'favorite' || row.scope !== String(sound?.owner_id)) ? null : p,
+				);
+				if (next.some((p, i) => p !== row.slots[i])) {
+					fence.assertFresh();
+					await refs.putScopePins(user.id, row.scope, next, row.version, new Date(getSoundboardDeps().now()));
+				}
 			}
 		});
 	} catch (error) {
@@ -254,44 +252,65 @@ export async function removeFavorite({
 export async function setPins({
 	user,
 	ipKey,
+	scope,
 	slots,
 }: {
 	user: User;
 	ipKey: string | null;
+	scope: string;
 	slots: Array<SoundboardSoundRef | null>;
-}): Promise<SoundboardUserState> {
+}): Promise<SoundboardUserState & {scope: string; slots: Array<SoundboardSoundRef | null>; pin_version: number}> {
 	await check(user, ipKey);
 	const {openAccountWriteFence} = await import('./SoundboardAccountDeletion');
 	const fence = await openAccountWriteFence(user.id);
-	await lock(pinKey(user.id), async () => {
-		const [favorites, guilds, settings] = await Promise.all([
+	const {ensurePinsMigrated} = await import('./SoundboardPinMigration');
+	await ensurePinsMigrated(user.id);
+	if (scope !== 'dm' && !(await getGuildRepository().getMember(createGuildID(BigInt(scope)), user.id)))
+		throw new SoundboardError(SoundboardErrorCodes.UNKNOWN_GUILD, 404);
+	const stored = await lockSoundboardReference(pinKey(user.id), async () => {
+		const [favorites, guilds, row] = await Promise.all([
 			refs.listFavorites(user.id),
 			members(user.id),
-			refs.getUserSettings(user.id),
+			refs.getScopePins(user.id, scope),
 		]);
 		const favoriteIds = new Set(favorites.map((r) => String(r.sound_id)));
-		const stored = new Set(settings.pins.filter((p) => p !== null).map((p) => `${p.kind}:${p.id}`));
-		for (const [index, ref] of slots.entries()) {
-			if (!ref) continue;
-			const sound = await sounds.getSound(BigInt(ref.id));
-			if (
-				stored.has(`${ref.kind}:${ref.id}`) &&
-				!isPinStale({ref, sound, userId: String(user.id), memberGuildIds: guilds, favoriteIds})
-			)
+		const previous = new Set((row?.slots ?? []).filter((p) => p !== null).map((p) => `${p.kind}:${p.id}`));
+		const normalized: Array<SoundboardSoundRef | null> = [];
+		for (const [index, input] of slots.entries()) {
+			if (!input) {
+				normalized.push(null);
 				continue;
+			}
+			const sound = await sounds.getSound(BigInt(input.id));
+			const kind =
+				input.kind === 'default' ||
+				input.kind === 'trending' ||
+				(input.kind === 'favorite' && sound?.owner_kind === 'guild' && String(sound.owner_id) === scope)
+					? 'community'
+					: input.kind;
+			const ref = {...input, kind};
+			const stale = isPinStale({ref, scope, sound, userId: String(user.id), memberGuildIds: guilds, favoriteIds});
 			const own = sound?.state === 'live' && sound.owner_kind === 'user' && sound.owner_id === user.id;
 			const guild = sound?.state === 'live' && sound.owner_kind === 'guild' && guilds.has(String(sound.owner_id));
 			let valid: boolean | undefined;
-			if (ref.kind === 'personal') valid = own;
-			else if (ref.kind === 'favorite') valid = guild && favoriteIds.has(ref.id);
-			else if (ref.kind === 'default') valid = guild && sound?.is_default;
-			else valid = own || guild;
-			if (!valid) throw new SoundboardError(SoundboardErrorCodes.INVALID_PIN, 400, {index});
+			if (kind === 'personal') valid = own;
+			else if (kind === 'community') valid = guild && String(sound?.owner_id) === scope;
+			else valid = guild && favoriteIds.has(ref.id);
+			if (!(previous.has(`${ref.kind}:${ref.id}`) && !stale) && !valid)
+				throw new SoundboardError(SoundboardErrorCodes.INVALID_PIN, 400, {index});
+			normalized.push(ref);
 		}
 		fence.assertFresh();
-		await refs.patchPins(user.id, slots, new Date(getSoundboardDeps().now()));
+		const version = await refs.putScopePins(
+			user.id,
+			scope,
+			normalized,
+			row?.version ?? 0,
+			new Date(getSoundboardDeps().now()),
+		);
+		return {slots: normalized, version};
 	});
-	return result(user.id);
+	return {...(await result(user.id)), scope, slots: stored.slots, pin_version: stored.version};
 }
 export async function updateSettings({
 	user,
@@ -330,37 +349,47 @@ async function pruneStaleFavorites(userId: bigint, guilds: ReadonlySet<string>):
 }
 export async function pruneUserReferences(
 	userId: bigint,
-): Promise<{favoritesRemoved: number; pinsCleared: number; skipped: boolean}> {
+): Promise<{favoritesRemoved: number; pinsCleared: number; pinScopesRemoved: number; skipped: boolean}> {
 	const guilds = await members(userId);
 	const favoritesRemoved = await pruneStaleFavorites(userId, guilds);
 	const attempt = await getSoundboardDeps().kv.withLock(pinKey(userId), ttl, async () => {
-		const [settings, favorites] = await Promise.all([refs.getUserSettings(userId), refs.listFavorites(userId)]);
+		const [rows, favorites] = await Promise.all([refs.listScopePins(userId), refs.listFavorites(userId)]);
 		const favoriteIds = new Set(favorites.map((r) => String(r.sound_id)));
-		let cleared = 0;
-		const pins = await Promise.all(
-			settings.pins.map(async (ref) => {
-				if (
-					ref &&
-					isPinStale({
-						ref,
-						sound: await sounds.getSound(BigInt(ref.id)),
-						userId: String(userId),
-						memberGuildIds: guilds,
-						favoriteIds,
-					})
-				) {
-					cleared++;
-					return null;
-				}
-				return ref;
-			}),
-		);
-		if (cleared) await refs.patchPins(userId, pins, new Date(getSoundboardDeps().now()));
-		return cleared;
+		let pinsCleared = 0,
+			pinScopesRemoved = 0;
+		for (const row of rows) {
+			if (row.scope !== 'dm' && !guilds.has(row.scope)) {
+				await refs.deleteScopePins(userId, row.scope);
+				pinScopesRemoved++;
+				continue;
+			}
+			const slots = await Promise.all(
+				row.slots.map(async (ref) => {
+					if (
+						ref &&
+						isPinStale({
+							ref,
+							scope: row.scope,
+							sound: await sounds.getSound(BigInt(ref.id)),
+							userId: String(userId),
+							memberGuildIds: guilds,
+							favoriteIds,
+						})
+					) {
+						pinsCleared++;
+						return null;
+					}
+					return ref;
+				}),
+			);
+			if (slots.some((p, i) => p !== row.slots[i]))
+				await refs.putScopePins(userId, row.scope, slots, row.version, new Date(getSoundboardDeps().now()));
+		}
+		return {pinsCleared, pinScopesRemoved};
 	});
-	const pinsCleared = attempt.locked ? attempt.value : 0;
-	if (favoritesRemoved || pinsCleared) await publishUserState(userId);
-	return {favoritesRemoved, pinsCleared, skipped: !attempt.locked};
+	const {pinsCleared, pinScopesRemoved} = attempt.locked ? attempt.value : {pinsCleared: 0, pinScopesRemoved: 0};
+	if (favoritesRemoved || pinsCleared || pinScopesRemoved) await publishUserState(userId);
+	return {favoritesRemoved, pinsCleared, pinScopesRemoved, skipped: !attempt.locked};
 }
 export async function removeFavoritesForSound(
 	soundId: bigint,

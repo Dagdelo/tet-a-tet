@@ -62,10 +62,11 @@ it('plays favorites in calls, applies policy and blocks, and hides them after me
 			});
 		};
 		expect((await play(dm.id, 'dm0')).status).toBe(200);
-		expect(await deps.kv.readTrending(`dm:${b.sender.userId}`, now)).toEqual([]);
+		expect(await deps.kv.readTrending(`dm:${b.sender.userId}`, now)).toMatchObject([{soundId: sound.id, count: 1}]);
 		expect(b.gateway.events).toHaveLength(2);
 		b.gateway.events.length = 0;
 		expect((await play(group.id, 'group0')).status).toBe(200);
+		expect(await deps.kv.readTrending(`dm:${b.sender.userId}`, now)).toMatchObject([{soundId: sound.id, count: 2}]);
 		expect(b.gateway.events).toHaveLength(3);
 		b.gateway.events.length = 0;
 		const id = 'favorite-dedupe-00001';
@@ -84,7 +85,7 @@ it('plays favorites in calls, applies policy and blocks, and hides them after me
 		now -= 61000;
 		expect(await (await play(b.channel.id, 'c0', b.sender.token, id)).json()).toMatchObject({duplicate: true});
 		expect(await deps.kv.listExternalPlays(b.guild.id, now)).toMatchObject([{soundId: sound.id, lastMs: now}]);
-		expect(await deps.kv.readTrending(`g:${b.guild.id}`, now)).toEqual([]);
+		expect(await deps.kv.readTrending(`g:${b.guild.id}`, now)).toMatchObject([{soundId: sound.id, count: 1}]);
 		expect(await deps.kv.readTrending(`g:${a.guild.id}`, now)).toEqual([]);
 		const denied = async (code: string) => {
 			const count = b.gateway.events.length;

@@ -4,7 +4,7 @@ import {fetchSoundboardPicker, toSoundboardError} from '@app/features/tetatet/so
 import {pickerPrefetchOrder} from '@app/features/tetatet/soundboard/picker/SoundboardPickerSections';
 import SoundboardPlaybackEngine from '@app/features/tetatet/soundboard/playback/SoundboardPlaybackEngine';
 import SoundboardPickerState from '@app/features/tetatet/soundboard/state/SoundboardPickerState';
-import {SoundboardErrorCodes} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
+import {SoundboardErrorCodes, type SoundboardPickerSort} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import type {SoundboardPickerResponse} from '@fluxer/schema/src/domains/tetatet/SoundboardSchemas';
 
 export interface SoundboardPickerLoadResult {
@@ -16,7 +16,7 @@ export interface SoundboardPickerLoadResult {
 
 export async function loadSoundboardPickerPolicy(
 	channelId: string | null,
-	options: {isGuild?: boolean} = {},
+	options: {isGuild?: boolean; sort?: SoundboardPickerSort} = {},
 ): Promise<SoundboardPickerLoadResult> {
 	const token = SoundboardPickerState.begin();
 	if (!channelId) return {stale: false, failed: false};
@@ -24,7 +24,16 @@ export async function loadSoundboardPickerPolicy(
 		const picker = await fetchSoundboardPicker(channelId);
 		if (!SoundboardPickerState.isCurrent(token)) return {stale: true, failed: false};
 		SoundboardPickerState.setPersonalAllowed(token, picker.personal_allowed !== false);
-		for (const entry of pickerPrefetchOrder(picker, {isGuild: options.isGuild === true})) {
+		const order = pickerPrefetchOrder(
+			{pinned: picker.pinned, community: picker.community, favorites: picker.favorites, personal: picker.personal},
+			{
+				isGuild: options.isGuild === true,
+				...(options.sort ? {sort: options.sort} : {}),
+				recent: picker.recent,
+				playCounts: picker.play_counts,
+			},
+		);
+		for (const entry of order) {
 			if (entry.url) SoundboardPlaybackEngine.prefetch({hash: entry.hash, url: entry.url});
 		}
 		return {stale: false, failed: false, picker};

@@ -55,9 +55,10 @@ async function assertEnabledForUserId(userId: bigint): Promise<void> {
 export async function listPersonal(userId: bigint): Promise<Array<TetatetSoundRow>> {
 	await assertEnabledForUserId(userId);
 	const entries = await repository.listByOwner('user', userId);
-	const rows = await Promise.all(
-		entries.filter((entry) => entry.state === 'live').map((entry) => repository.getSound(entry.sound_id)),
+	const sounds = await repository.getSounds(
+		entries.filter((entry) => entry.state === 'live').map((entry) => entry.sound_id),
 	);
+	const rows = entries.map((entry) => sounds.get(entry.sound_id) ?? null);
 	return rows
 		.filter((row): row is TetatetSoundRow => row !== null && row.state === 'live')
 		.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
@@ -254,12 +255,13 @@ export function quotaScopesForSound(row: TetatetSoundRow): Array<string> {
 	if (row.owner_kind === 'user') return [personalQuotaScope(row.owner_id)];
 	if (row.approval === 'pending' || row.approval === 'rejected' || row.approval === 'withdrawn')
 		return suggestionQuotaScopesForSound(row);
-	return [guildQuotaScope(row.owner_id), ...(row.is_default ? [defaultsQuotaScope(row.owner_id)] : [])];
+	return [guildQuotaScope(row.owner_id)];
 }
-export const releaseMarkerScopesForSound = (row: TetatetSoundRow): Array<string> =>
-	row.approval === 'approved'
-		? [...quotaScopesForSound(row), ...suggestionQuotaScopesForSound(row)]
-		: quotaScopesForSound(row);
+export const releaseMarkerScopesForSound = (row: TetatetSoundRow): Array<string> => [
+	...quotaScopesForSound(row),
+	...(row.owner_kind === 'guild' && row.is_default ? [defaultsQuotaScope(row.owner_id)] : []),
+	...(row.approval === 'approved' ? suggestionQuotaScopesForSound(row) : []),
+];
 // Each release carries a per-sound marker, so replaying a half-finished deletion never decrements a scope twice.
 export async function releaseSoundQuotas(row: TetatetSoundRow): Promise<void> {
 	const deps = getSoundboardDeps();

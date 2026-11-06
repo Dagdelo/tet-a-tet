@@ -7,6 +7,7 @@ import {
 	externalByKey,
 	heardKey,
 	quotaReleaseKey,
+	recentPlaysKey,
 	trendingAggregateKey,
 	trendingBucketKey,
 	trendingLastKey,
@@ -33,6 +34,14 @@ const url = process.env.SOUNDBOARD_TEST_VALKEY_URL;
 	runSoundboardKvStoreContract(async () => new RedisSoundboardKvStore(client!), {injectedExpiry: false});
 	it('sets TTLs, caches empty windows, removes old senders and resets epochs', async () => {
 		const s = new RedisSoundboardKvStore(client!);
+		await s.recordRecentPlay('u', 's', 1000);
+		expect(await cleanup!.ttl(recentPlaysKey('u'))).toBeGreaterThan(2591990);
+		expect(await cleanup!.ttl(recentPlaysKey('u'))).toBeLessThanOrEqual(2592000);
+		await s.recordRecentPlay('age', 'old', 1);
+		await s.recordRecentPlay('age', 'new', 2_592_000_002);
+		expect(await cleanup!.zscore(recentPlaysKey('age'), 'old')).toBeNull();
+		await s.dropRecentPlays('u');
+		expect(await cleanup!.exists(recentPlaysKey('u'))).toBe(0);
 		await s.writeReceipts(['u'], 's');
 		expect(await cleanup!.ttl(heardKey('u', 's'))).toBeGreaterThan(2591990);
 		expect(await cleanup!.ttl(heardKey('u', 's'))).toBeLessThanOrEqual(2592000);

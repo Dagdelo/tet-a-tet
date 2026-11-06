@@ -22,6 +22,14 @@ import {
 } from './SoundboardTables';
 
 const soundQuery = TetatetSound.select({where: TetatetSound.where.eq('sound_id'), limit: 1});
+const soundsQuery = TetatetSound.select({where: TetatetSound.where.in('sound_id', 'sound_ids')});
+const normalizeSound = (row: TetatetSoundRow): TetatetSoundRow => ({
+	...row,
+	approval: row.approval ?? null,
+	reviewed_by: row.reviewed_by ?? null,
+	reviewed_at: row.reviewed_at ?? null,
+	review_reason: row.review_reason ?? null,
+});
 const ownerQuery = TetatetSoundByOwner.select({
 	where: [TetatetSoundByOwner.where.eq('owner_kind'), TetatetSoundByOwner.where.eq('owner_id')],
 });
@@ -65,15 +73,16 @@ export class SoundboardRepository {
 	}
 	async getSound(soundId: bigint): Promise<TetatetSoundRow | null> {
 		const row = await fetchOne<TetatetSoundRow>(soundQuery.bind({sound_id: soundId}));
-		return row
-			? {
-					...row,
-					approval: row.approval ?? null,
-					reviewed_by: row.reviewed_by ?? null,
-					reviewed_at: row.reviewed_at ?? null,
-					review_reason: row.review_reason ?? null,
-				}
-			: null;
+		return row ? normalizeSound(row) : null;
+	}
+	async getSounds(ids: Array<bigint>): Promise<Map<bigint, TetatetSoundRow>> {
+		const unique = [...new Set(ids)];
+		const result = new Map<bigint, TetatetSoundRow>();
+		for (let i = 0; i < unique.length; i += 100) {
+			const rows = await fetchMany<TetatetSoundRow>(soundsQuery.bind({sound_ids: unique.slice(i, i + 100)}));
+			for (const row of rows) result.set(row.sound_id, normalizeSound(row));
+		}
+		return result;
 	}
 	async listByOwner(ownerKind: 'user' | 'guild', ownerId: bigint): Promise<Array<TetatetSoundByOwnerRow>> {
 		const rows = await fetchMany<TetatetSoundByOwnerRow>(ownerQuery.bind({owner_kind: ownerKind, owner_id: ownerId}));

@@ -106,6 +106,7 @@ export async function cleanSoundboardAccount(userId: bigint): Promise<{soundsDel
 	await kv.dropQuotaScope(favoritesQuotaScope(userId));
 	await deleteSoundboardUserData(userId);
 	await kv.dropUserRevision(String(userId));
+	await kv.dropRecentPlays(String(userId));
 	if (unfinished.length) {
 		Logger.error({userId: String(userId), soundIds: unfinished}, 'Soundboard account deletion left unfinished sounds');
 		throw new Error('Soundboard account deletion left unfinished sounds');

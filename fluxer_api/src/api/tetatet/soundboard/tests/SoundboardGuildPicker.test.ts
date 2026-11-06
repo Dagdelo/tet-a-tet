@@ -92,7 +92,7 @@ it('checks visibility before channel type and soundboard permission', async () =
 	}
 });
 
-it('returns only live defaults in creation and ID order', async () => {
+it('returns all live community sounds in creation and ID order', async () => {
 	const {uploadGuildSound} = await import('../testing/SoundboardGuildFixtures');
 	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
 	try {
@@ -119,7 +119,8 @@ it('returns only live defaults in creation and ID order', async () => {
 		expect((await mutate(sounds[2].id, 'DELETE')).status).toBe(204);
 		const picker = await (await ctx.picker()).json();
 		expect(picker).toMatchObject({
-			defaults: [{id: sounds[0].id}, {id: sounds[1].id}, {id: sounds[3].id}],
+			community: [{id: sounds[0].id}, {id: sounds[1].id}, {id: sounds[3].id}, {id: sounds[4].id}],
+			defaults: [],
 			pinned: [],
 			trending: [],
 			favorites: [],
@@ -155,6 +156,54 @@ it('does not offer suggestions in DMs or expose pending sounds in a call', async
 			})
 		).json()) as Record<string, unknown>;
 		expect(dmPicker).not.toHaveProperty('suggestions_allowed');
+	} finally {
+		await harness.shutdown();
+	}
+});
+
+it('shows approved suggestions on the next picker load and never shows rejected or withdrawn ones', async () => {
+	const {setSuggestionsAllowed, suggestGuildSound} = await import('../testing/SoundboardGuildFixtures');
+	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
+	try {
+		const deps = await installSoundboardTestServices(harness);
+		const ctx = await setupGuildCall(harness);
+		deps.setNow(Date.now() + 1000);
+		await setSuggestionsAllowed(harness, ctx.owner.token, ctx.guild.id, true);
+		const path = `/tetatet/soundboard/guilds/${ctx.guild.id}/suggestions`;
+		const create = async () =>
+			(
+				(await (await suggestGuildSound(harness, ctx.sender.token, ctx.guild.id, ctx.channel.id)).json()) as {
+					sound: {id: string};
+				}
+			).sound.id;
+		const ids = [await create(), await create(), await create()];
+		const community = async () =>
+			((await (await ctx.picker()).json()) as {community: Array<{id: string; is_default: boolean}>}).community;
+		expect((await community()).filter((sound) => ids.includes(sound.id))).toEqual([]);
+		for (const [id, action] of [
+			[ids[0], 'approve'],
+			[ids[1], 'reject'],
+		]) {
+			const response = await harness.requestJson({
+				path: `${path}/${id}/${action}`,
+				method: 'POST',
+				headers: {authorization: ctx.owner.token},
+				body: {},
+			});
+			expect(response.status).toBe(action === 'approve' ? 200 : 204);
+		}
+		expect(
+			(
+				await harness.requestJson({
+					path: `${path}/${ids[2]}`,
+					method: 'DELETE',
+					headers: {authorization: ctx.sender.token},
+				})
+			).status,
+		).toBe(200);
+		expect((await community()).filter((sound) => ids.includes(sound.id))).toMatchObject([
+			{id: ids[0], is_default: false},
+		]);
 	} finally {
 		await harness.shutdown();
 	}

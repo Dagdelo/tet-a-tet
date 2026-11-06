@@ -44,7 +44,13 @@ it('uses hourly boundaries, filters cached results per viewer and removes delete
 		deps.setNow(hour + 1000);
 		expect((await ctx.play(ctx.sender, 'c0', 'trending-play-000003', z.id)).status).toBe(200);
 		deps.setNow(hour + 30000);
-		expect(await (await ctx.picker()).json()).toMatchObject({trending: [{id: z.id}, {id: y.id}]});
+		expect(await (await ctx.picker()).json()).toMatchObject({
+			play_counts: [
+				{id: z.id, count: 2},
+				{id: y.id, count: 1},
+			],
+			trending: [],
+		});
 		expect(
 			(
 				await harness.requestJson({
@@ -54,7 +60,10 @@ it('uses hourly boundaries, filters cached results per viewer and removes delete
 				})
 			).status,
 		).toBe(204);
-		expect(await (await ctx.picker(ctx.members[1])).json()).toMatchObject({trending: [{id: z.id}]});
+		expect(await (await ctx.picker(ctx.members[1])).json()).toMatchObject({
+			play_counts: [{id: z.id, count: 2}],
+			trending: [],
+		});
 		expect((await deps.kv.readTrending(`g:${ctx.guild.id}`, hour + 30000)).some((x) => x.soundId === y.id)).toBe(true);
 		expect(
 			(
@@ -65,7 +74,7 @@ it('uses hourly boundaries, filters cached results per viewer and removes delete
 				})
 			).status,
 		).toBe(204);
-		expect(await (await ctx.picker()).json()).toMatchObject({trending: []});
+		expect(await (await ctx.picker()).json()).toMatchObject({play_counts: [], trending: []});
 		deps.setNow(hour + 166 * 3600000);
 		expect(
 			(await deps.kv.readTrending(`g:${ctx.guild.id}`, hour + 166 * 3600000)).some((x) => x.soundId === y.id),
@@ -108,13 +117,13 @@ it('records only eligible scopes, deduplicates and starts stats before dispatch 
 		});
 		expect((await ctx.play(ctx.sender, 'c0', 'trending-concurrent-01', sound.id)).status).toBe(200);
 		expect(startedBeforeSettled).toBe(true);
-		expect(await (await ctx.picker()).json()).toMatchObject({trending: [{id: sound.id}]});
+		expect(await (await ctx.picker()).json()).toMatchObject({play_counts: [{id: sound.id}], trending: []});
 		expect(await (await ctx.play(ctx.sender, 'c0', 'trending-concurrent-01', sound.id)).json()).toMatchObject({
 			duplicate: true,
 		});
 		expect(stats).toHaveBeenCalledTimes(1);
 		expect((await ctx.play(ctx.sender, 'c0', 'personal-in-guild-001')).status).toBe(200);
-		expect(stats).toHaveBeenCalledTimes(1);
+		expect(stats).toHaveBeenCalledTimes(2);
 		await createFriendship(harness, ctx.sender, ctx.members[1]);
 		const dm = await createGroupDmChannel(harness, ctx.sender.token, [ctx.members[1].userId]);
 		ctx.gateway.rosters.set(dm.id, [{userId: ctx.sender.userId, connectionId: 'dm', channelId: dm.id}]);
@@ -152,7 +161,7 @@ it('records only eligible scopes, deduplicates and starts stats before dispatch 
 					headers: {authorization: ctx.sender.token},
 				})
 			).json(),
-		).toMatchObject({trending: [{id: ctx.sound.id}]});
+		).toMatchObject({play_counts: [{id: ctx.sound.id}], trending: []});
 		expect(
 			await (
 				await harness.requestJson({
@@ -160,13 +169,13 @@ it('records only eligible scopes, deduplicates and starts stats before dispatch 
 					headers: {authorization: ctx.members[1].token},
 				})
 			).json(),
-		).toMatchObject({trending: []});
+		).toMatchObject({play_counts: [], trending: []});
 	} finally {
 		await harness.shutdown();
 	}
 });
 
-it('limits trending to ten playable sounds after filtering', async () => {
+it('returns counts for all playable sounds', async () => {
 	const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
 	try {
 		const deps = await installSoundboardTestServices(harness);
@@ -188,14 +197,9 @@ it('limits trending to ten playable sounds after filtering', async () => {
 				200,
 			);
 		}
-		const picker = (await (await ctx.picker()).json()) as {trending: Array<{id: string}>};
-		expect(picker.trending).toHaveLength(10);
-		expect(picker.trending.map((row) => row.id)).toEqual(
-			sounds
-				.slice(2)
-				.reverse()
-				.map((row) => row.id),
-		);
+		const picker = (await (await ctx.picker()).json()) as {play_counts: Array<{id: string}>};
+		expect(picker.play_counts).toHaveLength(12);
+		expect(picker.play_counts.map((row) => row.id)).toEqual(sounds.reverse().map((row) => row.id));
 	} finally {
 		await harness.shutdown();
 	}

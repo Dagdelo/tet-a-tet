@@ -3,6 +3,9 @@
 import {
 	SOUNDBOARD_RECENT_EXTERNAL_LIMIT,
 	SOUNDBOARD_RECENT_EXTERNAL_MAX_AGE_MS,
+	SOUNDBOARD_RECENT_PLAYS_LIMIT,
+	SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS,
+	SOUNDBOARD_RECENT_PLAYS_TTL_SECONDS,
 	SOUNDBOARD_TRENDING_BUCKET_MS,
 	SOUNDBOARD_TRENDING_CACHE_MS,
 	SOUNDBOARD_TRENDING_TTL_SECONDS,
@@ -12,6 +15,31 @@ import type {SoundboardKvStore} from '../SoundboardKvStore';
 
 type Quota = {count: number | null; version: number; pending: Map<string, number>};
 export class InMemorySoundboardKvStore implements SoundboardKvStore {
+	private recents = new Map<string, {values: Map<string, number>; expires: number}>();
+	async recordRecentPlay(userId: string, soundId: string, nowMs: number) {
+		let data = this.recents.get(userId);
+		if (!data || data.expires <= this.now()) data = {values: new Map(), expires: 0};
+		data.values.set(soundId, Math.max(data.values.get(soundId) ?? -Infinity, nowMs));
+		for (const [id, time] of data.values) if (time < nowMs - SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS) data.values.delete(id);
+		const sorted = [...data.values].sort(([a, at], [b, bt]) => at - bt || a.localeCompare(b));
+		for (const [id] of sorted.slice(0, Math.max(0, sorted.length - SOUNDBOARD_RECENT_PLAYS_LIMIT)))
+			data.values.delete(id);
+		data.expires = this.now() + SOUNDBOARD_RECENT_PLAYS_TTL_SECONDS * 1000;
+		this.recents.set(userId, data);
+	}
+	async readRecentPlays(userId: string, nowMs: number) {
+		const data = this.recents.get(userId);
+		if (!data || data.expires <= this.now()) return [];
+		return [...data.values]
+			.filter(([, time]) => time > nowMs - SOUNDBOARD_RECENT_PLAYS_MAX_AGE_MS)
+			.sort(([a, at], [b, bt]) => bt - at || b.localeCompare(a))
+			.slice(0, SOUNDBOARD_RECENT_PLAYS_LIMIT)
+			.map(([soundId, lastMs]) => ({soundId, lastMs}));
+	}
+	async dropRecentPlays(userId: string) {
+		this.recents.delete(userId);
+	}
+
 	private plays = new Map<string, {value: string; expires: number}>();
 	private quotas = new Map<string, Quota>();
 	private scopes = new Set<string>();
@@ -119,6 +147,12 @@ export class InMemorySoundboardKvStore implements SoundboardKvStore {
 		this.scopes.delete(scope);
 		await this.dropQuotaScopeGap?.();
 		this.quotas.delete(scope);
+	}
+	retireQuotaScopeGap: (() => Promise<void>) | null = null;
+	async retireQuotaScope(scope: string) {
+		this.quotas.delete(scope);
+		await this.retireQuotaScopeGap?.();
+		this.scopes.delete(scope);
 	}
 	async dropUserRevision(userId: string) {
 		this.revisions.delete(userId);

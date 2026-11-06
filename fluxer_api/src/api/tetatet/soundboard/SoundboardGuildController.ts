@@ -123,7 +123,6 @@ export function SoundboardGuildController(app: HonoApp): void {
 				soundId: params.sound_id,
 				name: body.name,
 				emoji: body.emoji,
-				isDefault: body.is_default,
 				reason: ctx.get('auditLogReason') ?? null,
 			});
 			return ctx.json(entry(row, user.id), 200);

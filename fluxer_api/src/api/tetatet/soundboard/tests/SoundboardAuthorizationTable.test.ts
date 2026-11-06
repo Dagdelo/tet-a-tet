@@ -337,10 +337,11 @@ describe('community and operation authorization', () => {
 			const path = `/tetatet/soundboard/guilds/${guild.id}/sounds/${sound.id}`;
 			for (const body of [{is_default: true}, {name: 'other'}]) {
 				const token = 'is_default' in body ? creator.token : owner.token;
-				if ('is_default' in body)
-					expect(
-						await (await harness.requestJson({path, method: 'PATCH', headers: {authorization: token}, body})).json(),
-					).toMatchObject({permission: 'MANAGE_EXPRESSIONS'});
+				if ('is_default' in body) {
+					const response = await harness.requestJson({path, method: 'PATCH', headers: {authorization: token}, body});
+					expect(response.status).toBe(200);
+					expect(await response.json()).toMatchObject({is_default: false});
+				}
 				expect(
 					(await harness.requestJson({path, method: 'PATCH', headers: {authorization: manager.token}, body})).status,
 				).toBe(200);

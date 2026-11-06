@@ -13,12 +13,14 @@ export function isFavoriteStale({
 }
 export function isPinStale({
 	ref,
+	scope,
 	sound,
 	userId,
 	memberGuildIds,
 	favoriteIds,
 }: {
 	ref: SoundboardSoundRef;
+	scope: string;
 	sound: TetatetSoundRow | null;
 	userId: string;
 	memberGuildIds: ReadonlySet<string>;
@@ -27,6 +29,7 @@ export function isPinStale({
 	return (
 		sound?.state !== 'live' ||
 		(sound.owner_kind === 'user' ? String(sound.owner_id) !== userId : !memberGuildIds.has(String(sound.owner_id))) ||
+		(sound.owner_kind === 'guild' && scope !== String(sound.owner_id) && !favoriteIds.has(ref.id)) ||
 		(ref.kind === 'favorite' && !favoriteIds.has(ref.id))
 	);
 }

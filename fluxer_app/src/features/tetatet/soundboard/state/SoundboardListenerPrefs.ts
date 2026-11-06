@@ -2,14 +2,20 @@
 
 import {makePersistent} from '@app/features/platform/utils/MobXPersistence';
 import {initializeStore} from '@app/features/platform/utils/StoreInitialization';
+import type {SoundboardPickerSort} from '@fluxer/schema/src/domains/tetatet/SoundboardConstants';
 import {makeAutoObservable} from 'mobx';
 
 class SoundboardListenerPrefs {
 	mutedSoundIds: Array<string> = [];
+	pickerSort: SoundboardPickerSort = 'recent';
 
 	constructor() {
 		makeAutoObservable(this, {}, {autoBind: true});
-		initializeStore(this, () => makePersistent(this, 'TetatetSoundboardListener', ['mutedSoundIds']));
+		initializeStore(this, () => makePersistent(this, 'TetatetSoundboardListener', ['mutedSoundIds', 'pickerSort']));
+	}
+
+	setPickerSort(sort: SoundboardPickerSort): void {
+		this.pickerSort = sort;
 	}
 
 	isSoundMuted(id: string): boolean {

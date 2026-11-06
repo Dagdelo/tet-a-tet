@@ -18,7 +18,6 @@ describe('getSoundboardSettingsAccess', () => {
 			expect(getSoundboardSettingsAccess({canCreate, canManage, canManageGuild})).toEqual({
 				showSounds: canCreate || canManage || canManageGuild,
 				canUpload: canCreate,
-				canToggleDefaults: canManage,
 				showPolicy: canManageGuild,
 				canBlock: canManage,
 				canReviewSuggestions: canCreate,
@@ -26,22 +25,20 @@ describe('getSoundboardSettingsAccess', () => {
 		});
 	}
 
-	it('gives only MANAGE_EXPRESSIONS sounds and defaults, no upload and no policy', () => {
+	it('gives only MANAGE_EXPRESSIONS sounds and blocks, no upload and no policy', () => {
 		expect(getSoundboardSettingsAccess({canCreate: false, canManage: true, canManageGuild: false})).toEqual({
 			showSounds: true,
 			canUpload: false,
-			canToggleDefaults: true,
 			showPolicy: false,
 			canBlock: true,
 			canReviewSuggestions: false,
 		});
 	});
 
-	it('gives only MANAGE_GUILD sounds and policy, no upload and no defaults', () => {
+	it('gives only MANAGE_GUILD sounds and policy, no upload and no blocks', () => {
 		expect(getSoundboardSettingsAccess({canCreate: false, canManage: false, canManageGuild: true})).toEqual({
 			showSounds: true,
 			canUpload: false,
-			canToggleDefaults: false,
 			showPolicy: true,
 			canBlock: false,
 			canReviewSuggestions: false,
@@ -52,7 +49,6 @@ describe('getSoundboardSettingsAccess', () => {
 		expect(getSoundboardSettingsAccess({canCreate: true, canManage: false, canManageGuild: false})).toEqual({
 			showSounds: true,
 			canUpload: true,
-			canToggleDefaults: false,
 			showPolicy: false,
 			canBlock: false,
 			canReviewSuggestions: true,

@@ -57,13 +57,13 @@ it('plays community sounds, isolates defaults and applies policy changes', async
 			).toBe(userId);
 		expect((await changeSound('PATCH', {is_default: true})).status).toBe(200);
 		const picker = (await (await ctx.picker()).json()) as {
-			defaults: Array<{id: string; url: string}>;
+			community: Array<{id: string; url: string}>;
 			personal: Array<{id: string}>;
 			favorites: Array<unknown>;
 		};
-		expect(picker.defaults.map((x) => x.id)).toEqual([s2.id]);
-		validFor(picker.defaults[0].url, ctx.sender.userId);
-		const forged = new URL(picker.defaults[0].url.replace(Config.endpoints.media, 'https://example.com'));
+		expect(picker.community.map((x) => x.id)).toEqual([s1.id, s2.id]);
+		validFor(picker.community[1].url, ctx.sender.userId);
+		const forged = new URL(picker.community[1].url.replace(Config.endpoints.media, 'https://example.com'));
 		forged.searchParams.set('u', ctx.members[1].userId);
 		expect(
 			verifySoundboardUrl(forged.toString(), {

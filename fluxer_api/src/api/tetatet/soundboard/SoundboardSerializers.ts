@@ -11,7 +11,7 @@ export function toSoundEntry(row: TetatetSoundRow, url?: {url: string; expiresAt
 		hash: row.hash,
 		duration_ms: row.duration_ms,
 		size_bytes: row.size_bytes,
-		is_default: row.is_default,
+		is_default: false,
 		created_at: row.created_at.toISOString(),
 		...(url ? {url: url.url, url_expires_at: url.expiresAtMs} : {}),
 	};

@@ -428,6 +428,10 @@ Prod waits until every step of 5.1 to 5.10 passed [S2 6.6, S3 6.5, S4 6.6, S5 6.
 
 Run all 15 manual checks in section 5.3 of `plan-slice6.md` before the prod deploy. Include the next-morning prune and account deletion checks.
 
+### 5.16 Slice 7
+
+Run all 14 manual checks in section 5.3 of `plan-slice7.md` before the prod deploy. Record the picker build time for 100 community sounds, and include the next-morning and account deletion checks.
+
 ---
 
 ## 6. Backfills, jobs and config per slice
@@ -483,6 +487,14 @@ Run all 15 manual checks in section 5.3 of `plan-slice6.md` before the prod depl
 - The release is a feature release. Members can suggest community sounds when allowed, and members with create-expression permission can approve them.
 - After a rollback to v1.4.0, pending suggestions remain unplayable and old community deletion can't finish them correctly. Use a one-off script to list pending owner rows and move them through `markDeleting` and `finishDelete`, or redeploy Slice 6 and let members withdraw them. Approved sounds need no cleanup. Old reconciliation reports the remaining `sug:` and `sugm:` scopes as unknown; remove them from `sb:q:scopes` if the rollback is permanent.
 - Deploy to prod only after all Slice 6 UAT checks in 5.15 pass.
+
+### 6.7 Slice 7
+
+- The release is v1.4.3, a patch release. Rebuild the API image, including the worker, and the web app from the tag. Deploy the API first in the same window. Gateway and media proxy have no Slice 7 changes.
+- No config, flag change or manual backfill is needed. Postgres KV creates the scope pins table and migration columns on first write. Pins migrate per user on first use, and nightly reconciliation drops `def:` counters.
+- Rollback to v1.4.2 reads the unchanged legacy pins and stored default flags. Pin changes made after the update are lost during rollback. On redeploy, an unchanged legacy list restores the scope pins; a changed legacy list rebuilds them. Scope rows and migration markers remain, and recent-play keys expire after 30 days. Old reconciliation reseeds default counters on the next default change. The old picker filters newer trending buckets to playable sounds.
+- Changelog: the soundboard lists every community sound, with search, Recent and Trending sorting, and pins per community; default sounds are gone.
+- Deploy to prod only after all Slice 7 UAT checks in 5.16 pass.
 
 ---
 

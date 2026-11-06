@@ -89,14 +89,16 @@ describe('soundboard favorites and settings', () => {
 			const forged = new URL(url);
 			forged.searchParams.set('u', outsider.userId);
 			expect(verifySoundboardUrl(forged.toString(), options)).toBeNull();
-			expect((await request(`${root}/pins`, 'PUT', {slots: [{kind: 'favorite', id: sound.id}, null]})).status).toBe(
-				200,
-			);
+			expect(
+				(await request(`${root}/pins`, 'PUT', {scope: 'dm', slots: [{kind: 'favorite', id: sound.id}, null]})).status,
+			).toBe(200);
 			expect((await request(`${root}/settings`, 'PATCH', {volume: 150})).status).toBe(200);
 			for (const volume of [0, 200, 150])
 				expect((await request(`${root}/settings`, 'PATCH', {volume})).status).toBe(200);
 			for (const volume of [201, 1.5]) expect((await request(`${root}/settings`, 'PATCH', {volume})).status).toBe(400);
-			expect((await request(`${root}/pins`, 'PUT', {slots: [{kind: 'default', id: sound.id}]})).status).toBe(400);
+			expect(
+				(await request(`${root}/pins`, 'PUT', {scope: 'dm', slots: [{kind: 'default', id: sound.id}]})).status,
+			).toBe(400);
 			const beforeDelete = dispatch.mock.calls.length;
 			expect((await request(`${root}/favorites/${sound.id}`, 'DELETE')).status).toBe(200);
 			expect(dispatch).toHaveBeenCalledTimes(beforeDelete + 1);
@@ -111,7 +113,11 @@ describe('soundboard favorites and settings', () => {
 			]);
 			expect(deletions.map((response) => response.status)).toEqual([200, 200]);
 			const settings = await new SoundboardReferenceRepository().getUserSettings(BigInt(plain.userId));
-			expect(settings).toEqual({pins: [null, null], volume: 150});
+			expect(settings).toMatchObject({legacyPins: [], volume: 150});
+			expect((await new SoundboardReferenceRepository().getScopePins(BigInt(plain.userId), 'dm'))?.slots).toEqual([
+				null,
+				null,
+			]);
 			expect(await deps.kv.getQuota(`fav:${plain.userId}`)).toBe(0);
 			deps.kv.deleteUserRevisionForTesting(plain.userId);
 			expect(await (await request(root, 'GET')).json()).toMatchObject({epoch: '', revision: 0});
@@ -292,10 +298,10 @@ describe('soundboard favorites and settings', () => {
 			const dispatch = vi.spyOn(getGatewayService(), 'dispatchPresence');
 			const headers = {authorization: plain.token};
 			for (const [path, method, body] of [
-				['pins', 'PUT', {slots: [null]}],
+				['pins', 'PUT', {scope: 'dm', slots: [null]}],
 				['settings', 'PATCH', {volume: 150}],
 				['settings', 'PATCH', {volume: 200}],
-				['pins', 'PUT', {slots: [null, null]}],
+				['pins', 'PUT', {scope: 'dm', slots: [null, null]}],
 				['settings', 'PATCH', {volume: 0}],
 			] as const) {
 				expect(
@@ -307,12 +313,12 @@ describe('soundboard favorites and settings', () => {
 			const epoch = states[0].epoch;
 			expect(epoch).toBeTruthy();
 			expect(states.every((state) => state.epoch === epoch)).toBe(true);
-			expect(states[1]).toMatchObject({pins: [null], volume: 150});
-			expect(states[3]).toMatchObject({pins: [null, null], volume: 200});
+			expect(states[1]).toMatchObject({pins: [], volume: 150});
+			expect(states[3]).toMatchObject({pins: [], volume: 200});
 			expect(await (await harness.requestJson({path: '/tetatet/soundboard/@me', headers})).json()).toMatchObject({
 				epoch,
 				revision: 5,
-				pins: [null, null],
+				pins: [],
 				volume: 0,
 			});
 			expect(worker.byTask('tetatetPublishSoundboardUserState')).toHaveLength(0);
@@ -392,7 +398,7 @@ describe('soundboard favorites and settings', () => {
 					path: '/tetatet/soundboard/@me/pins',
 					method: 'PUT',
 					headers: {authorization: plain.token},
-					body: {slots: []},
+					body: {scope: 'dm', slots: []},
 				});
 				expect(response.status).toBe(409);
 			});
@@ -412,14 +418,14 @@ describe('soundboard favorites and settings', () => {
 				path: '/tetatet/soundboard/@me/pins',
 				method: 'PUT',
 				headers,
-				body: {slots: [{kind: 'favorite', id}]},
+				body: {scope: 'dm', slots: [{kind: 'favorite', id}]},
 			});
 			await leaveGuild(harness, plain.token, guild.id);
 			const me = await harness.requestJson({path: '/tetatet/soundboard/@me', headers});
-			expect(await me.json()).toMatchObject({favorites: [], pins: [null]});
+			expect(await me.json()).toMatchObject({favorites: [], pins: []});
 			const refs = new SoundboardReferenceRepository();
 			expect(await refs.getFavorite(BigInt(plain.userId), BigInt(id))).not.toBeNull();
-			expect((await refs.getUserSettings(BigInt(plain.userId))).pins).toEqual([{kind: 'favorite', id}]);
+			expect((await refs.getScopePins(BigInt(plain.userId), 'dm'))?.slots).toEqual([{kind: 'favorite', id}]);
 		} finally {
 			await harness.shutdown();
 		}
@@ -477,7 +483,7 @@ describe('soundboard favorites and settings', () => {
 			await harness.requestJson({path: `/tetatet/soundboard/@me/favorites/${id}`, method: 'PUT', headers});
 			const path = '/tetatet/soundboard/@me/pins';
 			const put = (slots: Array<{kind: string; id: string} | null>) =>
-				harness.requestJson({path, method: 'PUT', headers, body: {slots}});
+				harness.requestJson({path, method: 'PUT', headers, body: {scope: guild.id, slots}});
 			const slots = [
 				{kind: 'personal', id: String(personalId)},
 				null,
@@ -490,9 +496,10 @@ describe('soundboard favorites and settings', () => {
 			expect((await put(slots)).status).toBe(200);
 			for (const ref of [
 				{kind: 'personal', id: String(otherId)},
-				{kind: 'favorite', id: String(trendingId)},
-				{kind: 'default', id: String(trendingId)},
 				{kind: 'default', id: String(foreignId)},
+				{kind: 'community', id: String(foreignId)},
+				{kind: 'favorite', id: String(foreignId)},
+				{kind: 'favorite', id: String(otherId)},
 			]) {
 				const response = await put([null, ref]);
 				expect(response.status).toBe(400);
@@ -500,12 +507,16 @@ describe('soundboard favorites and settings', () => {
 			}
 			expect((await put(Array.from({length: 11}, () => null))).status).toBe(400);
 			expect((await put([slots[0], slots[0]])).status).toBe(400);
-			expect((await new SoundboardReferenceRepository().getUserSettings(BigInt(plain.userId))).pins).toEqual(slots);
+			expect((await new SoundboardReferenceRepository().getScopePins(BigInt(plain.userId), guild.id))?.slots).toEqual(
+				slots.map((p) =>
+					p && (p.kind === 'default' || p.kind === 'trending' || p.kind === 'favorite') ? {...p, kind: 'community'} : p,
+				),
+			);
 		} finally {
 			await harness.shutdown();
 		}
 	});
-	it('keeps accepting a stored default pin after the sound is unflagged', async () => {
+	it('accepts legacy pin kinds as community', async () => {
 		const harness = await createApiTestHarness({registerRoutes: registerSoundboardRoutes});
 		try {
 			await installSoundboardTestServices(harness);
@@ -517,7 +528,12 @@ describe('soundboard favorites and settings', () => {
 			await repo.insertSound({...base, sound_id: defaultId, is_default: true});
 			const headers = {authorization: plain.token};
 			const put = (slots: Array<{kind: string; id: string} | null>) =>
-				harness.requestJson({path: '/tetatet/soundboard/@me/pins', method: 'PUT', headers, body: {slots}});
+				harness.requestJson({
+					path: '/tetatet/soundboard/@me/pins',
+					method: 'PUT',
+					headers,
+					body: {scope: guild.id, slots},
+				});
 			const pinned = {kind: 'default', id: String(defaultId)};
 			expect((await put([pinned])).status).toBe(200);
 			await repo.updateSound({...base, sound_id: defaultId, is_default: false});
@@ -525,11 +541,10 @@ describe('soundboard favorites and settings', () => {
 			expect((await put([pinned, other])).status).toBe(200);
 			expect((await put([other, pinned])).status).toBe(200);
 			const me = await harness.requestJson({path: '/tetatet/soundboard/@me', headers});
-			expect(await me.json()).toMatchObject({pins: [other, pinned]});
+			expect(await me.json()).toMatchObject({pins: []});
 			expect((await put([other])).status).toBe(200);
 			const response = await put([other, pinned]);
-			expect(response.status).toBe(400);
-			expect(await response.json()).toMatchObject({code: 'SOUNDBOARD_INVALID_PIN', index: 1});
+			expect(response.status).toBe(200);
 		} finally {
 			await harness.shutdown();
 		}
@@ -547,7 +562,7 @@ describe('soundboard favorites and settings', () => {
 					path: '/tetatet/soundboard/@me/pins',
 					method: 'PUT',
 					headers: {authorization: accounts[i % 3].token},
-					body: {slots: []},
+					body: {scope: 'dm', slots: []},
 				});
 				expect(response.status).toBe(i === 60 ? 429 : 200);
 			}
@@ -555,7 +570,7 @@ describe('soundboard favorites and settings', () => {
 			for (const [method, path, body] of [
 				['PUT', '/tetatet/soundboard/@me/favorites/123', undefined],
 				['DELETE', '/tetatet/soundboard/@me/favorites/123', undefined],
-				['PUT', '/tetatet/soundboard/@me/pins', {slots: []}],
+				['PUT', '/tetatet/soundboard/@me/pins', {scope: 'dm', slots: []}],
 				['PATCH', '/tetatet/soundboard/@me/settings', {volume: 100}],
 			] as const) {
 				const response = await harness.requestJson({method, path, body, headers: {authorization: plain.token}});

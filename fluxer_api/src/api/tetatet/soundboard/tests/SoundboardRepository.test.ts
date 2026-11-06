@@ -71,6 +71,27 @@ describe('soundboard repository', () => {
 		expect(await repo.getSound(1n)).toBeNull();
 		expect(await repo.listByOwner('guild', 2n)).toEqual([]);
 	});
+	it('reads unique sounds in chunks and normalizes legacy rows', async () => {
+		for (let id = 1n; id <= 250n; id++) await repo.insertSound({...row, sound_id: id});
+		const ids = Array.from({length: 250}, (_, i) => BigInt(i + 1));
+		const execute = executor.executeQuery.bind(executor);
+		const query = vi.spyOn(executor, 'executeQuery').mockImplementation(async (request) => {
+			const rows = await execute<TetatetSoundRow>(request);
+			return rows.map((value) =>
+				value.sound_id === 1n
+					? {...value, approval: undefined, reviewed_by: undefined, reviewed_at: undefined, review_reason: undefined}
+					: value,
+			) as never;
+		});
+		expect(await repo.getSounds([])).toEqual(new Map());
+		expect(query).not.toHaveBeenCalled();
+		const sounds = await repo.getSounds([...ids, 1n, 2n, 251n, 252n]);
+		expect(query).toHaveBeenCalledTimes(3);
+		expect(sounds.size).toBe(250);
+		expect(sounds.get(1n)).toEqual(await repo.getSound(1n));
+		expect(sounds.get(1n)).toMatchObject({approval: null, reviewed_by: null, reviewed_at: null, review_reason: null});
+		expect(sounds.has(251n)).toBe(false);
+	});
 	it('does not write either table when the batch fails', async () => {
 		vi.spyOn(executor, 'executeBatch').mockRejectedValue(new Error('batch failed'));
 		await expect(repo.insertSound(row)).rejects.toThrow('batch failed');

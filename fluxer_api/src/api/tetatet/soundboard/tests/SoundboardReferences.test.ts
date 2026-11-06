@@ -25,11 +25,14 @@ describe('soundboard references', () => {
 		[{...guild, owner_id: 3n}, 'trending', true],
 		[guild, 'favorite', true],
 	] as const)('checks pin staleness', (sound, kind, stale) => {
-		expect(isPinStale({sound, ref: {kind, id: '4'}, userId: '1', memberGuildIds, favoriteIds: new Set()})).toBe(stale);
+		expect(
+			isPinStale({scope: '2', sound, ref: {kind, id: '4'}, userId: '1', memberGuildIds, favoriteIds: new Set()}),
+		).toBe(stale);
 	});
 	it('keeps a favorite pin when the favorite exists', () => {
 		expect(
 			isPinStale({
+				scope: '2',
 				sound: guild,
 				ref: {kind: 'favorite', id: '4'},
 				userId: '1',
@@ -37,5 +40,11 @@ describe('soundboard references', () => {
 				favoriteIds: new Set(['4']),
 			}),
 		).toBe(false);
+	});
+	it('requires a favorite for a guild sound outside its own scope', () => {
+		const args = {sound: guild, ref: {kind: 'community' as const, id: '4'}, userId: '1', memberGuildIds};
+		expect(isPinStale({...args, scope: '2', favoriteIds: new Set()})).toBe(false);
+		expect(isPinStale({...args, scope: 'dm', favoriteIds: new Set()})).toBe(true);
+		expect(isPinStale({...args, scope: 'dm', favoriteIds: new Set(['4'])})).toBe(false);
 	});
 });

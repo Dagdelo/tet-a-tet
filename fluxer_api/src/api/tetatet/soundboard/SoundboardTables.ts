@@ -157,6 +157,8 @@ export interface TetatetSoundFavoriteBySoundRow {
 export interface TetatetSoundboardUserRow {
 	user_id: bigint;
 	pins: string | null;
+	pins_migrated_at: Date | null;
+	pins_migrated_hash: string | null;
 	volume: number | null;
 	updated_at: Date;
 }
@@ -174,9 +176,14 @@ const FAVORITE_COLUMNS = ['user_id', 'sound_id', 'guild_id', 'created_at'] as co
 const FAVORITE_BY_SOUND_COLUMNS = ['sound_id', 'user_id', 'created_at'] as const satisfies ReadonlyArray<
 	keyof TetatetSoundFavoriteBySoundRow
 >;
-const USER_COLUMNS = ['user_id', 'pins', 'volume', 'updated_at'] as const satisfies ReadonlyArray<
-	keyof TetatetSoundboardUserRow
->;
+const USER_COLUMNS = [
+	'user_id',
+	'pins',
+	'pins_migrated_at',
+	'pins_migrated_hash',
+	'volume',
+	'updated_at',
+] as const satisfies ReadonlyArray<keyof TetatetSoundboardUserRow>;
 const BLOCK_COLUMNS = [
 	'guild_id',
 	'sound_id',
@@ -205,6 +212,19 @@ export const TetatetSoundboardUser = defineTable<TetatetSoundboardUserRow, 'user
 	name: 'tetatet_soundboard_user',
 	columns: USER_COLUMNS,
 	primaryKey: ['user_id'],
+});
+export interface TetatetSoundboardScopePinsRow {
+	user_id: bigint;
+	scope: string;
+	slots: string;
+	version: bigint;
+	updated_at: Date;
+}
+export const TetatetSoundboardScopePins = defineTable<TetatetSoundboardScopePinsRow, 'user_id' | 'scope', 'user_id'>({
+	name: 'tetatet_soundboard_scope_pins',
+	columns: ['user_id', 'scope', 'slots', 'version', 'updated_at'],
+	primaryKey: ['user_id', 'scope'],
+	partitionKey: ['user_id'],
 });
 export const TetatetSoundBlock = defineTable<TetatetSoundBlockRow, 'guild_id' | 'sound_id', 'guild_id'>({
 	name: 'tetatet_sound_block',

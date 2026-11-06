@@ -323,6 +323,8 @@ describe('soundboard account deletion', () => {
 					})
 				).status,
 			).toBe(200);
+			await refs.putScopePins(BigInt(plain.userId), 'dm', [null], 0, new Date(c.now()));
+			await c.services.kv.recordRecentPlay(plain.userId, x, c.now());
 			c.services.evictions.length = 0;
 			const clockAtDelete = c.now();
 			expect((await deleteAccount(plain)).status).toBe(200);
@@ -340,7 +342,9 @@ describe('soundboard account deletion', () => {
 			await quotaGone(`user:${plain.userId}`);
 			await quotaGone(`fav:${plain.userId}`);
 			expect(await refs.listFavorites(BigInt(plain.userId))).toEqual([]);
-			expect(await refs.getUserSettings(BigInt(plain.userId))).toEqual({pins: [], volume: 100});
+			expect(await refs.listScopePins(BigInt(plain.userId))).toEqual([]);
+			expect(await c.services.kv.readRecentPlays(plain.userId, c.now())).toEqual([]);
+			expect(await refs.getUserSettings(BigInt(plain.userId))).toMatchObject({legacyPins: [], volume: 100});
 			expect(await c.services.kv.getUserRevision(plain.userId)).toEqual({epoch: '', revision: 0});
 			c.services.setNow(row.retain_until!.getTime() + 1);
 			await runSweepSoundboardObjects(new Date(row.retain_until!.getTime() + 1));

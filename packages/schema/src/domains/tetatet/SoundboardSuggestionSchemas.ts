@@ -30,7 +30,7 @@ export const SoundboardSuggestionParams = z.object({guild_id: SnowflakeType, sou
 export const SoundboardSuggestionApproveRequest = z.object({
 	name: createStringType(1, SOUNDBOARD_NAME_MAX_LENGTH).optional(),
 	emoji: z.string().min(1).max(SOUNDBOARD_EMOJI_MAX_LENGTH).nullable().optional(),
-	is_default: z.boolean().optional(),
+	is_default: z.boolean().optional(), // deprecated: accepted and ignored from v1.4.3
 });
 export const SoundboardSuggestionRejectRequest = z.object({
 	reason: createStringType(1, SOUNDBOARD_SUGGESTION_REASON_MAX_LENGTH).optional(),

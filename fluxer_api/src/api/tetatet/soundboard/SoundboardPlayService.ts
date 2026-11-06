@@ -44,12 +44,18 @@ async function recordPlayStats({
 	issuedAt: number;
 }): Promise<void> {
 	try {
-		const scope = trendingScopeForPlay({sound, senderId, guildId});
-		if (scope) await getSoundboardDeps().kv.recordTrendingPlay(scope, String(sound.sound_id), issuedAt);
-		else if (guildId !== null && sound.owner_kind === 'guild' && String(sound.owner_id) !== guildId)
-			await getSoundboardDeps().kv.recordExternalPlay(guildId, String(sound.sound_id), senderId, issuedAt);
+		const scope = trendingScopeForPlay({senderId, guildId});
+		await getSoundboardDeps().kv.recordTrendingPlay(scope, String(sound.sound_id), issuedAt);
+		await getSoundboardDeps().kv.recordRecentPlay(senderId, String(sound.sound_id), issuedAt);
 	} catch (error) {
 		Logger.error({error, sound_id: String(sound.sound_id)}, 'soundboard play stats failed');
+	}
+	if (guildId !== null && sound.owner_kind === 'guild' && String(sound.owner_id) !== guildId) {
+		try {
+			await getSoundboardDeps().kv.recordExternalPlay(guildId, String(sound.sound_id), senderId, issuedAt);
+		} catch (error) {
+			Logger.error({error, sound_id: String(sound.sound_id)}, 'soundboard external play recording failed');
+		}
 	}
 }
 function rateLimited(ms: number, limit: number, now: number): never {
@@ -190,7 +196,7 @@ export async function play({
 		const acceptedMs = now() - started,
 			dispatchStart = now();
 		const guildId = channel.guildId === null ? null : String(channel.guildId);
-		const scope = trendingScopeForPlay({sound, senderId, guildId});
+		const scope = trendingScopeForPlay({senderId, guildId});
 		const dispatch = fanOut(
 			roster.recipients,
 			32,

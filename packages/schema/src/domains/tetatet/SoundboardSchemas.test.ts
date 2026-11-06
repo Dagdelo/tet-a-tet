@@ -18,7 +18,9 @@ import {
 	SoundboardGuildSoundUpdateRequest,
 	SoundboardMeResponse,
 	SoundboardPickerResponse,
+	SoundboardPinScope,
 	SoundboardPinsUpdateRequest,
+	SoundboardPinsUpdateResponse,
 	SoundboardPlayRequest,
 	SoundboardPolicy,
 	SoundboardPolicyUpdateRequest,
@@ -28,6 +30,7 @@ import {
 	SoundboardSettingsUpdateRequest,
 	SoundboardSoundCreateRequest,
 	SoundboardSoundPlayEvent,
+	SoundboardSoundRef,
 	SoundboardSoundUpdateRequest,
 	SoundboardUserUpdateEvent,
 } from './SoundboardSchemas';
@@ -73,8 +76,10 @@ describe('soundboard contracts', () => {
 	});
 	it('validates pin slots and unique sound IDs', () => {
 		const ref = {kind: 'personal', id: '1300000000000000001'};
-		expect(SoundboardPinsUpdateRequest.safeParse({slots: []}).success).toBe(true);
-		expect(SoundboardPinsUpdateRequest.safeParse({slots: [ref, ...Array(9).fill(null)]}).success).toBe(true);
+		expect(SoundboardPinsUpdateRequest.safeParse({scope: 'dm', slots: []}).success).toBe(true);
+		expect(SoundboardPinsUpdateRequest.safeParse({scope: 'dm', slots: [ref, ...Array(9).fill(null)]}).success).toBe(
+			true,
+		);
 		for (const slots of [
 			Array(11).fill(null),
 			[ref, ref],
@@ -82,7 +87,30 @@ describe('soundboard contracts', () => {
 			[{...ref, kind: 'unknown'}],
 			[{...ref, id: 'invalid'}],
 		]) {
-			expect(SoundboardPinsUpdateRequest.safeParse({slots}).success).toBe(false);
+			expect(SoundboardPinsUpdateRequest.safeParse({scope: 'dm', slots}).success).toBe(false);
+		}
+	});
+
+	it('validates scopes, pin kinds, and pin write versions', () => {
+		for (const scope of ['dm', '1300000000000000001']) expect(SoundboardPinScope.safeParse(scope).success).toBe(true);
+		for (const scope of ['DM', '', 'g:1']) expect(SoundboardPinScope.safeParse(scope).success).toBe(false);
+		for (const kind of ['community', 'default', 'trending']) {
+			expect(SoundboardSoundRef.safeParse({kind, id: '1300000000000000001'}).success).toBe(true);
+		}
+		expect(SoundboardPinsUpdateRequest.safeParse({slots: []}).success).toBe(false);
+		const response = {
+			epoch: '',
+			revision: 0,
+			favorites: [],
+			pins: [],
+			volume: 100,
+			scope: 'dm',
+			slots: [],
+			pin_version: 1,
+		};
+		expect(SoundboardPinsUpdateResponse.parse(response)).toEqual(response);
+		for (const pin_version of [undefined, 0, -1]) {
+			expect(SoundboardPinsUpdateResponse.safeParse({...response, pin_version}).success).toBe(false);
 		}
 	});
 
@@ -164,8 +192,46 @@ describe('soundboard contracts', () => {
 	});
 
 	it('parses picker responses with or without personal_allowed', () => {
-		const picker = {server_time: 0, pinned: [], trending: [], defaults: [], favorites: [], personal: []};
+		const picker = {
+			server_time: 0,
+			scope: 'dm',
+			pin_slots: [],
+			pin_version: 0,
+			pinned: [],
+			community: [],
+			favorites: [],
+			personal: [],
+			recent: [],
+			play_counts: [],
+			trending: [],
+			defaults: [],
+		};
 		expect(SoundboardPickerResponse.parse(picker)).toEqual(picker);
+		const sound = {
+			id: '1300000000000000001',
+			name: 'Hello',
+			emoji: null,
+			owner_kind: 'guild',
+			owner_id: '1300000000000000002',
+			creator_id: '1300000000000000003',
+			hash: 'a'.repeat(64),
+			duration_ms: 1000,
+			size_bytes: 100,
+			is_default: false,
+			created_at: '2026-01-01T00:00:00Z',
+		};
+		for (const key of ['scope', 'pin_version', 'trending', 'defaults'] as const) {
+			const invalid = {...picker, [key]: undefined};
+			expect(SoundboardPickerResponse.safeParse(invalid).success).toBe(false);
+		}
+		for (const invalid of [
+			{...picker, pin_version: -1},
+			{...picker, trending: [sound]},
+			{...picker, defaults: [sound]},
+			{...picker, community: Array(101).fill(sound)},
+		])
+			expect(SoundboardPickerResponse.safeParse(invalid).success).toBe(false);
+
 		expect(SoundboardPickerResponse.parse({...picker, suggestions_allowed: false})).toEqual({
 			...picker,
 			suggestions_allowed: false,

@@ -60,8 +60,20 @@ describe('soundboard reference prune', () => {
 				{kind: 'favorite', id: live.id},
 				{kind: 'personal', id: String(personal)},
 			];
-			expect((await request('/tetatet/soundboard/@me/pins', 'PUT', {slots})).status).toBe(200);
+			expect((await request('/tetatet/soundboard/@me/pins', 'PUT', {scope: 'dm', slots})).status).toBe(200);
+			expect(
+				(
+					await request('/tetatet/soundboard/@me/pins', 'PUT', {
+						scope: guild.id,
+						slots: [{kind: 'community', id: sound.id}],
+					})
+				).status,
+			).toBe(200);
+			const refsBefore = new SoundboardReferenceRepository();
+			const dmVersion = (await refsBefore.getScopePins(BigInt(plain.userId), 'dm'))!.version;
+			const guildVersion = (await refsBefore.getScopePins(BigInt(plain.userId), guild.id))!.version;
 			await leaveGuild(harness, plain.token, guild.id);
+			const info = vi.spyOn(sharedTestLogger, 'info');
 			const dispatch = vi.spyOn(getGatewayService(), 'dispatchPresence');
 			const refs = new SoundboardReferenceRepository();
 			await runPruneSoundboardReferences();
@@ -69,16 +81,29 @@ describe('soundboard reference prune', () => {
 			expect((await refs.listFavoritersOfSound(BigInt(sound.id), 50)).userIds).toEqual([]);
 			expect(await refs.getFavorite(BigInt(plain.userId), BigInt(live.id))).not.toBeNull();
 			expect((await refs.listFavoritersOfSound(BigInt(live.id), 50)).userIds).toContain(BigInt(plain.userId));
-			expect((await refs.getUserSettings(BigInt(plain.userId))).pins).toEqual([null, slots[1], slots[2]]);
-			expect(await deps.kv.getQuota(`fav:${plain.userId}`)).toBe(1);
+			expect((await refs.getScopePins(BigInt(plain.userId), 'dm'))?.slots).toEqual([null, slots[1], slots[2]]);
+			expect((await refs.getScopePins(BigInt(plain.userId), 'dm'))!.version).toBeGreaterThan(dmVersion);
+			expect(await refs.getScopePins(BigInt(plain.userId), guild.id)).toBeNull();
+			expect(info).toHaveBeenCalledWith(
+				expect.objectContaining({pinsCleared: 1, pinScopesRemoved: 1}),
+				'Pruned soundboard references',
+			);
 			expect(dispatch).toHaveBeenCalledTimes(1);
 			expect(dispatch.mock.calls[0][0]).toMatchObject({
 				userId: BigInt(plain.userId),
 				event: 'SOUNDBOARD_USER_UPDATE',
-				data: {pins: [null, slots[1], slots[2]], favorites: [{id: live.id}]},
+				data: {pins: [], favorites: [{id: live.id}]},
 			});
+			const rejoinInvite = await createChannelInvite(harness, owner.token, guild.system_channel_id!);
+			await acceptInvite(harness, plain.token, rejoinInvite.code);
+			deps.setNow(guildVersion + 1);
+			const rejoined = await request('/tetatet/soundboard/@me/pins', 'PUT', {scope: guild.id, slots: []});
+			expect(rejoined.status).toBe(200);
+			expect(((await rejoined.json()) as {pin_version: number}).pin_version).toBeGreaterThan(guildVersion);
+			expect(await deps.kv.getQuota(`fav:${plain.userId}`)).toBe(1);
+			dispatch.mockClear();
 			await runPruneSoundboardReferences();
-			expect(dispatch).toHaveBeenCalledTimes(1);
+			expect(dispatch).not.toHaveBeenCalled();
 		} finally {
 			await harness.shutdown();
 		}
@@ -96,15 +121,15 @@ describe('soundboard reference prune', () => {
 				sound = generateSnowflake();
 			await refs.insertFavorite({user_id: id, sound_id: sound, guild_id: 1n, created_at: new Date()});
 			await deps.kv.seedQuota(`fav:${id}`, 1);
-			await refs.patchPins(id, [{kind: 'favorite', id: String(sound)}], new Date());
-			await refs.patchPins(other, [{kind: 'personal', id: String(sound)}], new Date());
+			await refs.putScopePins(id, 'dm', [{kind: 'favorite', id: String(sound)}], 0, new Date());
+			await refs.putScopePins(other, 'dm', [{kind: 'personal', id: String(sound)}], 0, new Date());
 			const info = vi.spyOn(sharedTestLogger, 'info');
 			await deps.kv.withLock(`sb:pin:${id}`, 10, async () => {
 				await runPruneSoundboardReferences();
 			});
 			expect(await refs.countFavorites(id)).toBe(0);
-			expect((await refs.getUserSettings(id)).pins).toHaveLength(1);
-			expect((await refs.getUserSettings(other)).pins).toEqual([null]);
+			expect((await refs.getScopePins(id, 'dm'))?.slots).toHaveLength(1);
+			expect((await refs.getScopePins(other, 'dm'))?.slots).toEqual([null]);
 			expect(info).toHaveBeenCalledWith(
 				expect.objectContaining({skipped: 1, favoritesRemoved: 1, pinsCleared: 1}),
 				'Pruned soundboard references',
@@ -129,7 +154,7 @@ describe('soundboard reference prune', () => {
 			const {guild, owner, plain} = await setupSoundboardGuild(harness);
 			const sound = (await (await uploadGuildSound(harness, owner.token, guild.id)).json()) as {id: string};
 			const refs = new SoundboardReferenceRepository();
-			await refs.patchPins(BigInt(plain.userId), [], new Date());
+			await refs.putScopePins(BigInt(plain.userId), 'dm', [], 0, new Date());
 			let entered!: () => void;
 			let resume!: () => void;
 			const locked = new Promise<void>((resolve) => {
@@ -138,8 +163,8 @@ describe('soundboard reference prune', () => {
 			const paused = new Promise<void>((resolve) => {
 				resume = resolve;
 			});
-			const original = SoundboardReferenceRepository.prototype.getUserSettings;
-			vi.spyOn(SoundboardReferenceRepository.prototype, 'getUserSettings').mockImplementationOnce(async (userId) => {
+			const original = SoundboardReferenceRepository.prototype.listScopePins;
+			vi.spyOn(SoundboardReferenceRepository.prototype, 'listScopePins').mockImplementationOnce(async (userId) => {
 				entered();
 				await paused;
 				return original.call(refs, userId);
@@ -230,7 +255,7 @@ describe('soundboard reference prune', () => {
 			for (const id of [1n, 2n]) {
 				await refs.insertFavorite({user_id: id, sound_id: 3n, guild_id: 4n, created_at: new Date()});
 			}
-			await refs.patchPins(2n, [{kind: 'personal', id: '3'}], new Date());
+			await refs.putScopePins(2n, 'dm', [{kind: 'personal', id: '3'}], 0, new Date());
 			await refs.upsertBlock({
 				guild_id: 4n,
 				sound_id: 3n,
@@ -248,7 +273,7 @@ describe('soundboard reference prune', () => {
 			await runPruneSoundboardReferences();
 			expect(await refs.countFavorites(1n)).toBe(1);
 			expect(await refs.countFavorites(2n)).toBe(0);
-			expect((await refs.getUserSettings(2n)).pins).toEqual([null]);
+			expect((await refs.getScopePins(2n, 'dm'))?.slots).toEqual([null]);
 			expect(await refs.listBlocks(4n)).toEqual([]);
 			expect(info).toHaveBeenCalledWith(expect.objectContaining({errors: 1}), 'Pruned soundboard references');
 			await runPruneSoundboardReferences();
@@ -268,14 +293,14 @@ describe('soundboard reference prune', () => {
 			const refs = new SoundboardReferenceRepository();
 			for (const id of [1n, 2n]) {
 				await refs.insertFavorite({user_id: id, sound_id: 3n, guild_id: 4n, created_at: new Date()});
-				await refs.patchPins(id, [{kind: 'favorite', id: '3'}], new Date());
+				await refs.putScopePins(id, 'dm', [{kind: 'favorite', id: '3'}], 0, new Date());
 				await refs.patchVolume(id, 150, new Date());
 			}
 			await deleteSoundboardUserData(1n);
 			await deleteSoundboardUserData(1n);
 			expect(await refs.listFavorites(1n)).toEqual([]);
 			expect((await refs.listFavoritersOfSound(3n, 50)).userIds).toEqual([2n]);
-			expect(await refs.getUserSettings(1n)).toEqual({pins: [], volume: 100});
+			expect(await refs.getUserSettings(1n)).toMatchObject({legacyPins: [], volume: 100});
 			expect((await refs.getUserSettings(2n)).volume).toBe(150);
 			expect(() => validateLaneCompleteness(workerTasks)).not.toThrow();
 		} finally {
@@ -288,10 +313,10 @@ describe('soundboard reference prune', () => {
 		try {
 			const refs = new SoundboardReferenceRepository();
 			await refs.insertFavorite({user_id: 1n, sound_id: 3n, guild_id: 4n, created_at: new Date()});
-			await refs.patchPins(1n, [{kind: 'favorite', id: '3'}], new Date());
+			await refs.putScopePins(1n, 'dm', [{kind: 'favorite', id: '3'}], 0, new Date());
 			await refs.patchVolume(1n, 150, new Date());
 			await refs.insertFavorite({user_id: 2n, sound_id: 3n, guild_id: 4n, created_at: new Date()});
-			await refs.patchPins(2n, [{kind: 'favorite', id: '3'}], new Date());
+			await refs.putScopePins(2n, 'dm', [{kind: 'favorite', id: '3'}], 0, new Date());
 			await refs.patchVolume(2n, 150, new Date());
 			const date = new Date(0);
 			const user = {
@@ -337,16 +362,18 @@ describe('soundboard reference prune', () => {
 			expect(completeDeletion).toHaveBeenCalledOnce();
 			expect(await refs.listFavorites(1n)).toEqual([]);
 			expect((await refs.listFavoritersOfSound(3n, 50)).userIds).toEqual([2n]);
-			expect(await refs.getUserSettings(1n)).toEqual({pins: [], volume: 100});
+			expect(await refs.getUserSettings(1n)).toMatchObject({legacyPins: [], volume: 100});
 			const query = TetatetSoundboardUser.select({where: TetatetSoundboardUser.where.eq('user_id'), limit: 1});
 			expect(await fetchOne(query.bind({user_id: 1n}))).toBeNull();
 			expect(await refs.getFavorite(2n, 3n)).not.toBeNull();
-			expect(await refs.getUserSettings(2n)).toEqual({pins: [{kind: 'favorite', id: '3'}], volume: 150});
+			expect(await refs.getUserSettings(2n)).toMatchObject({legacyPins: [], volume: 150});
+			expect((await refs.getScopePins(2n, 'dm'))?.slots).toEqual([{kind: 'favorite', id: '3'}]);
 			await deleteSoundboardUserData(1n);
 			expect(await refs.listFavorites(1n)).toEqual([]);
 			expect((await refs.listFavoritersOfSound(3n, 50)).userIds).toEqual([2n]);
 			expect(await fetchOne(query.bind({user_id: 1n}))).toBeNull();
-			expect(await refs.getUserSettings(2n)).toEqual({pins: [{kind: 'favorite', id: '3'}], volume: 150});
+			expect(await refs.getUserSettings(2n)).toMatchObject({legacyPins: [], volume: 150});
+			expect((await refs.getScopePins(2n, 'dm'))?.slots).toEqual([{kind: 'favorite', id: '3'}]);
 		} finally {
 			await harness.shutdown();
 		}

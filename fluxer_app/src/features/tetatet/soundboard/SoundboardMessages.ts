@@ -204,31 +204,9 @@ export const SOUNDBOARD_COMMUNITY_SOUNDS_COUNT_DESCRIPTOR = msg({
 	comment:
 		'Counter in the community soundboard settings. {count} is how many sounds the community has and {max} is the most it can have.',
 });
-export const SOUNDBOARD_DEFAULT_SOUNDS_COUNT_DESCRIPTOR = msg({
-	message: '{count} of {max} default sounds',
-	comment:
-		'Counter in the community soundboard settings. {count} is how many sounds are marked as default and {max} is the most that can be.',
-});
 export const SOUNDBOARD_UPLOAD_SOUND_DESCRIPTOR = msg({
 	message: 'Upload sound',
 	comment: 'Button in the community soundboard settings that opens the editor to add a sound to the community.',
-});
-export const SOUNDBOARD_DEFAULT_BADGE_DESCRIPTOR = msg({
-	message: 'Default',
-	comment: 'Small badge next to a community sound that is marked as a default sound.',
-});
-export const SOUNDBOARD_MAKE_DEFAULT_DESCRIPTOR = msg({
-	message: 'Make default',
-	comment: 'Button or menu item in the community soundboard settings that marks a sound as a default sound.',
-});
-export const SOUNDBOARD_REMOVE_FROM_DEFAULTS_DESCRIPTOR = msg({
-	message: 'Remove from defaults',
-	comment:
-		'Button or menu item in the community soundboard settings that stops a sound from being a default sound. The sound stays in the community.',
-});
-export const SOUNDBOARD_DEFAULTS_EXPLANATION_DESCRIPTOR = msg({
-	message: "Default sounds show up for every member in this community's voice channels.",
-	comment: 'Help text in the community soundboard settings that explains what a default sound is.',
 });
 export const SOUNDBOARD_COMMUNITY_EMPTY_DESCRIPTOR = msg({
 	message: 'No community sounds yet.',
@@ -296,11 +274,6 @@ export const SOUNDBOARD_COMMUNITY_MAX_SOUNDS_DESCRIPTOR = msg({
 	message: 'This community has 100 sounds. Delete one to add another.',
 	comment: 'Soundboard editor error when the community already has the maximum of 100 sounds.',
 });
-export const SOUNDBOARD_COMMUNITY_MAX_DEFAULTS_DESCRIPTOR = msg({
-	message: 'This community has 16 default sounds. Remove one from the defaults first.',
-	comment:
-		'Error toast when marking a sound as default fails because the community already has the maximum of 16 default sounds.',
-});
 export const SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR = msg({
 	message: "You don't have permission to do that in this community.",
 	comment:
@@ -309,10 +282,6 @@ export const SOUNDBOARD_COMMUNITY_MISSING_PERMISSION_DESCRIPTOR = msg({
 export const SOUNDBOARD_SOUND_BUSY_DESCRIPTOR = msg({
 	message: 'This sound is being changed. Try again in a moment.',
 	comment: 'Error toast when a sound cannot be changed because someone else is changing it at the same moment.',
-});
-export const SOUNDBOARD_DEFAULT_SOUNDS_SECTION_DESCRIPTOR = msg({
-	message: 'Default sounds',
-	comment: 'Soundboard picker section heading for the sounds the community marked as default.',
 });
 export const SOUNDBOARD_AUDIT_SOUND_ADDED_DESCRIPTOR = msg({
 	message: 'Sound added',
@@ -494,10 +463,6 @@ export const SOUNDBOARD_PINNED_DESCRIPTOR = msg({
 	comment:
 		'Soundboard picker section heading for the sounds the user pinned to the top. Pinned means kept in a fixed slot, not stuck with a pin.',
 });
-export const SOUNDBOARD_TRENDING_DESCRIPTOR = msg({
-	message: 'Trending',
-	comment: 'Soundboard picker section heading for the sounds played most in this community over the last week.',
-});
 export const SOUNDBOARD_FAVORITES_DESCRIPTOR = msg({
 	message: 'Favorites',
 	comment: 'Soundboard picker section heading for the sounds from communities that the user marked as favorites.',
@@ -546,9 +511,44 @@ export const SOUNDBOARD_FAVORITES_FULL_ERROR_DESCRIPTOR = msg({
 		'Error shown in the soundboard picker when the user tries to favorite a sound while at the limit of 100 favorites.',
 });
 export const SOUNDBOARD_PINS_FULL_ERROR_DESCRIPTOR = msg({
-	message: 'All 10 pins are in use. Unpin a sound first.',
+	message: 'All 10 pins here are in use. Unpin a sound first.',
 	comment:
-		'Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pinned means kept in a fixed slot.',
+		'Error shown in the soundboard picker when the user tries to pin a sound while all 10 pin slots are taken. Pins are kept per community and per direct message call, so "here" means the community or call the picker is open in. Pinned means kept in a fixed slot.',
+});
+export const SOUNDBOARD_PICKER_COMMUNITY_SECTION_DESCRIPTOR = msg({
+	message: 'Community sounds',
+	comment:
+		'Soundboard picker section heading for every sound of the community whose voice channel the picker is open in.',
+});
+export const SOUNDBOARD_SEARCH_PLACEHOLDER_DESCRIPTOR = msg({
+	message: 'Search sounds',
+	comment: 'Placeholder of the search field at the top of the soundboard picker. It filters sounds by name or emoji.',
+});
+export const SOUNDBOARD_SEARCH_ARIA_LABEL_DESCRIPTOR = msg({
+	message: 'Search sounds',
+	comment: 'Accessible label of the search field at the top of the soundboard picker, read out by screen readers.',
+});
+export const SOUNDBOARD_SEARCH_CLEAR_DESCRIPTOR = msg({
+	message: 'Clear search',
+	comment: 'Accessible label of the button in the soundboard picker search field that empties the search text.',
+});
+export const SOUNDBOARD_SORT_LABEL_DESCRIPTOR = msg({
+	message: 'Sort sounds',
+	comment: 'Accessible label of the control in the soundboard picker that switches how sounds are ordered.',
+});
+export const SOUNDBOARD_SORT_RECENT_DESCRIPTOR = msg({
+	message: 'Recent',
+	comment:
+		'Sort option in the soundboard picker. Sounds the user played most recently come first. Shown next to the Trending option.',
+});
+export const SOUNDBOARD_SORT_TRENDING_DESCRIPTOR = msg({
+	message: 'Trending',
+	comment:
+		'Sort option in the soundboard picker. Sounds played most over the last week come first. Shown next to the Recent option.',
+});
+export const SOUNDBOARD_NO_MATCHES_DESCRIPTOR = msg({
+	message: 'No sounds match',
+	comment: 'Empty state in the soundboard picker when no sound matches the search text.',
 });
 export const SOUNDBOARD_PIN_NOT_ALLOWED_ERROR_DESCRIPTOR = msg({
 	message: "This sound can't be pinned here.",
@@ -785,11 +785,6 @@ export const SOUNDBOARD_SUGGESTION_REASON_LABEL_DESCRIPTOR = msg({
 	message: 'Reason (optional)',
 	comment:
 		'Label of the text field in the reject dialog where the reviewer can tell the member why the suggestion was rejected.',
-});
-export const SOUNDBOARD_SUGGESTION_MAKE_DEFAULT_DESCRIPTOR = msg({
-	message: 'Make it a default sound',
-	comment:
-		"Label of the switch in the approve dialog that makes the sound a default sound, which shows up for every member in the community's voice channels.",
 });
 export const SOUNDBOARD_SUGGESTION_MAX_MEMBER_ERROR_DESCRIPTOR = msg({
 	message: 'You already have 3 suggestions waiting. Withdraw one or wait for a review.',

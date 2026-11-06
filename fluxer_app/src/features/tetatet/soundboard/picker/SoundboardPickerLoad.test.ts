@@ -97,26 +97,36 @@ describe('loadSoundboardPickerPolicy', () => {
 		expect(SoundboardPickerState.missingPermission).toBe(true);
 	});
 
-	it('never exposes guild A defaults while guild B is loading', async () => {
-		const withDefault = (id: string) =>
+	it('never exposes guild A community sounds while guild B is loading', async () => {
+		const withCommunity = (id: string) =>
 			({
+				server_time: 0,
+				scope: id,
+				pin_slots: [],
+				pin_version: 0,
+				pinned: [],
+				community: [{id, name: id, hash: 'a'.repeat(64), url: `https://cdn/${id}`, url_expires_at: 1e15}],
+				favorites: [],
+				recent: [],
+				play_counts: [],
+				trending: [],
+				defaults: [],
 				personal_allowed: true,
 				personal: [],
-				defaults: [{id, name: id, hash: 'a'.repeat(64), url: `https://cdn/${id}`, url_expires_at: 1e15}],
 			}) as never;
-		mocks.fetchSoundboardPicker.mockResolvedValueOnce(withDefault('a1'));
+		mocks.fetchSoundboardPicker.mockResolvedValueOnce(withCommunity('a1'));
 		const a = await loadSoundboardPickerPolicy('300', {isGuild: true});
 		let stored: ChannelPickerResponse | null = {channelId: '300', response: a.picker!};
-		expect(pickerResponseFor(stored, '300')?.defaults?.[0]?.id).toBe('a1');
+		expect(pickerResponseFor(stored, '300')?.community?.[0]?.id).toBe('a1');
 
 		const b = deferred<never>();
 		mocks.fetchSoundboardPicker.mockReturnValueOnce(b.promise);
 		const pending = loadSoundboardPickerPolicy('301', {isGuild: true});
 		expect(pickerResponseFor(stored, '301')).toBeNull();
-		b.resolve(withDefault('b1'));
+		b.resolve(withCommunity('b1'));
 		const result = await pending;
 		stored = {channelId: '301', response: result.picker!};
-		expect(pickerResponseFor(stored, '301')?.defaults?.[0]?.id).toBe('b1');
+		expect(pickerResponseFor(stored, '301')?.community?.[0]?.id).toBe('b1');
 		expect(pickerResponseFor(stored, '300')).toBeNull();
 	});
 });

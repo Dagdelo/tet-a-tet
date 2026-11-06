@@ -40,6 +40,7 @@ describe('soundboard quota worker', () => {
 		expect(await kv.getQuota('user:3')).toBe(3);
 	});
 	it('reconciles guild and default scopes and skips unknown scopes', async () => {
+		vi.spyOn(sharedTestLogger, 'info');
 		const kv = new InMemorySoundboardKvStore();
 		setSoundboardDepsForTesting({kv});
 		vi.spyOn(SoundboardRepository.prototype, 'listByOwner').mockResolvedValue(
@@ -54,8 +55,26 @@ describe('soundboard quota worker', () => {
 		await kv.seedQuota('foo:1', 7);
 		await runReconcileSoundboardQuotas();
 		expect(await kv.getQuota('guild:1')).toBe(4);
-		expect(await kv.getQuota('def:1')).toBe(2);
+		expect(await kv.getQuota('def:1')).toBeNull();
+		expect(await kv.listQuotaScopes()).not.toContain('def:1');
+		expect(sharedTestLogger.info).toHaveBeenCalledWith(expect.objectContaining({dropped: 1}), expect.any(String));
+		await runReconcileSoundboardQuotas();
+		expect(sharedTestLogger.info).toHaveBeenLastCalledWith(expect.objectContaining({dropped: 0}), expect.any(String));
 		expect(await kv.getQuota('foo:1')).toBe(7);
+	});
+	it('retries a default scope whose key deletion failed', async () => {
+		const kv = new InMemorySoundboardKvStore();
+		setSoundboardDepsForTesting({kv});
+		await kv.seedQuota('def:1', 5);
+		kv.retireQuotaScopeGap = async () => {
+			throw new Error('kv down');
+		};
+		await runReconcileSoundboardQuotas();
+		expect(await kv.listQuotaScopes()).toContain('def:1');
+		kv.retireQuotaScopeGap = null;
+		await runReconcileSoundboardQuotas();
+		expect(await kv.getQuota('def:1')).toBeNull();
+		expect(await kv.listQuotaScopes()).not.toContain('def:1');
 	});
 	it('rejects a count read before a reservation and commit', async () => {
 		const kv = new InMemorySoundboardKvStore();
