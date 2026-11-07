@@ -1,5 +1,5 @@
 admin	ghcr.io/fluxerapp/fluxer-admin@sha256:1d2efb874bc4ecff750e3f946d9f202b9673a5d84d25dfcdacb331565b492764
-api	ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+api	ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
 app-proxy	ghcr.io/fluxerapp/fluxer-app-proxy-self-hosted@sha256:5659c2b181c0465ec69b6f498f130dc20ea72ae7cab3da8b79fef6021d8fb59f
 edge	caddy:2.11-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
 gateway	ghcr.io/dagdelo/tetatet-gateway@sha256:86c8857cead781777aaa53c0cbb36342b4f09f193b7c9819fe258cad47f3302d
@@ -16,7 +16,7 @@ static-proxy	ghcr.io/fluxerapp/fluxer-static@sha256:2ce23969bfddb21c3d8c9f3b3f75
 unfurl	ghcr.io/fluxerapp/fluxer-unfurl@sha256:6372404245c25f3392f0dc06664e0e58f4e357044d70f1ef04899bbd3e1aa615
 users	ghcr.io/fluxerapp/fluxer-users@sha256:d98eb275b0d2a5aee13d558fdd0129a46fb6c31e7008d9e7bae11275e5c3b1d2
 valkey	valkey/valkey:9.1-alpine@sha256:bf09d58e96d6b4524a15396b65b242bbe18beebbcc15a04d8ee75ddac62fae0b
-worker	ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+worker	ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
 aux:pgdump	postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
 aux:lego	goacme/lego:v4.28.1@sha256:bc674054d11643fa8c248915574e59fb8856e4d1fd3d5026933521df1782cc47
 aux:curl	curlimages/curl:8.17.0@sha256:935d9100e9ba842cdb060de42472c7ca90cfe9a7c96e4dacb55e79e560b3ff40

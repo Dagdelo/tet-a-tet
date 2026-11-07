@@ -52,14 +52,14 @@ services:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7890/"]
     cgroup_parent: tetatet_uat.slice
   api:
-    image: ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+    image: ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
     networks: !override
       fluxer:
         ipv4_address: 10.0.43.10   # UAT LiveKit's webhook target, outside the dynamic range below
     extra_hosts: ["livekit:host-gateway"]
     cgroup_parent: tetatet_uat.slice
   worker:
-    image: ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+    image: ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
     extra_hosts: ["livekit:host-gateway"]
     cgroup_parent: tetatet_uat.slice
   users:        { cgroup_parent: tetatet_uat.slice }

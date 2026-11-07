@@ -17,7 +17,7 @@ services:
   postgres:
     profiles: [bundled-postgres]   # Neon (D16). Fallback: enable this profile, see "Neon fallback".
   api:
-    image: ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+    image: ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
     networks: !override
       fluxer:
         ipv4_address: 10.0.42.10   # LiveKit's webhook target
@@ -26,7 +26,7 @@ services:
       postgres: !reset null
     cgroup_parent: tetatet.slice
   worker:
-    image: ghcr.io/dagdelo/tetatet-api@sha256:aa9f48267d0256fb27aab91b95df8e49ad66c07f6676296d200fa837abbbe021
+    image: ghcr.io/dagdelo/tetatet-api@sha256:7ff778346b6f57ab7e30862dff9874f9ca2fa119cd2538795ead8a681b70665f
     extra_hosts: ["livekit:host-gateway"]
     depends_on:
       postgres: !reset null
