@@ -89,9 +89,9 @@ JSON_TYPE = "application/json"
 TYPES = {".AppImage": "application/octet-stream", ".deb": "application/vnd.debian.binary-package",
          ".exe": "application/vnd.microsoft.portable-executable", ".nupkg": "application/octet-stream", ".zip": "application/zip"}
 VERSION_RE = re.compile(r"^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$")
-# The tetatet buckets share R2's 10 GB of free storage; a release is about 1.3 GB. The owner raised this from
-# 4 GB on 2026-10-31 to publish the W4 test builds next to v1.0.0 and v1.1.0.
-BUCKET_LIMIT = 6_000_000_000
+# A release is about 1.3 GB. The owner raised this from 4 GB to 6 GB on 2026-10-31 (D30) and to 60 GB on
+# 2026-11-07 (D32), when v1.4.3 would not fit next to the releases already on R2.
+BUCKET_LIMIT = 60_000_000_000
 # updater.md 4.7: releases under v<X.Y.Z>/ kept (current and previous), delta nupkgs kept. One full nupkg: current.
 RETENTION = {"stable": {"releases": 2, "deltas": 10}, "test": {"releases": 2, "deltas": 2}}
 WIN = "win32/x64"
