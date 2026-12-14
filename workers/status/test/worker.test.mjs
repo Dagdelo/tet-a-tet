@@ -250,7 +250,7 @@ test("incident text is escaped, the page has no script, and headers are strict",
   assert.match(res.headers.get("Content-Security-Policy"), /default-src 'none'; style-src 'self'/);
   assert.equal(res.headers.get("X-Robots-Tag"), "noindex, nofollow");
   assert.match(page, /<meta name="robots" content="noindex, nofollow">/);
-  assert.match(page, /https:\/\/tetatet\.app\.br\/changelog/);
+  assert.match(page, /https:\/\/tetatet\.example\/changelog/);
   const sj = await req("/summary.json");
   assert.equal(sj.headers.get("Access-Control-Allow-Origin"), "https://chat.tetatet.example");
   const body = await sj.json();
