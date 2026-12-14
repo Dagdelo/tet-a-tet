@@ -386,6 +386,10 @@
 }
 :root.theme-light {
 	--tt-danger-fill: hsl(6, calc(62% * var(--saturation-factor)), 38%);
+	/* The Button danger fill is mixed 92% with the page, which turned the default light fill into #DE474A,
+	 * 4.10:1 against its white label. Deep almagre gives 6.18:1 normal, 7.28:1 hover, 11.36:1 pressed. */
+	--button-danger-fill: var(--tt-danger-fill);
+	--button-danger-active-fill: hsl(6, calc(62% * var(--saturation-factor)), 33%);
 }
 [data-flx='app.nagbar.nagbar'],
 [data-flx$='-nagbar.nagbar'],
