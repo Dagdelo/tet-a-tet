@@ -8,6 +8,7 @@ import check_patches
 # fluxer_app/src/features/i18n/locales/*/messages.po (34 files) is represented by two of them.
 STACK_UPSTREAM_FILES = [
     ".gitignore",
+    "README.md",
     "fluxer_api/src/api/guild/GuildAuditLogEntryMapper.ts",
     "fluxer_app/package.json",
     "fluxer_app/rspack.config.mjs",
