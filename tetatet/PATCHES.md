@@ -4,6 +4,7 @@ Every upstream file we change, why, and what to do with it on an upstream sync. 
 
 | File | Why | On sync |
 |---|---|---|
+| `README.md` | The project overview, website, download links and status badges describe tetatet. | Keep the tetatet introduction and check the badge links and test scope when updating the clients. |
 | `fluxer_app/rspack.config.mjs` | `?raw` rule (`asset/source`) so the bundled theme CSS imports as text; the normal CSS rule excludes `?raw`. Licenses view: import and register `licenceNoticesPlugin` (`scripts/build/rspack/tetatet/licence-notices.mjs`) after `staticFilesPlugin` | Re-apply if upstream rewrites the CSS rules; re-apply the import and the one plugin line |
 | `fluxer_app/src/features/app/components/dialogs/components/DesktopSettingsView.tsx`, `MobileSettingsView.tsx` | Licenses view: import and render `LicencesLink` (from `src/features/tetatet/licences/`), in the desktop sidebar footer after the legal links and in the mobile list under `ClientInfo` | Re-apply the import and the one element in each file |
 | `fluxer_app/src/features/app/config/ProductConstants.ts` | Default product name is tetatet, including document titles and notification fallbacks | Re-apply the product name |
