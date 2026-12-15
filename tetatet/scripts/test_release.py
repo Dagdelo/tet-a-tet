@@ -79,6 +79,27 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("keep the theme after reload", result["notes"])
         self.assertNotIn("upstream feature before the fork", result["notes"])
 
+    def test_public_import_starts_after_the_untagged_release(self):
+        self.repo.commit("feat: already shipped")
+        self.repo.write("tetatet/VERSION", "1.4.3\n")
+        self.repo.commit("chore(release): v1.4.3 (#327)")
+        self.repo.commit("docs(readme): describe the app")
+        self.assertEqual(self.repo.plan(), {"release": False, "current": "1.4.3"})
+        self.repo.commit("fix: new correction")
+        result = self.repo.plan()
+        self.assertEqual(result["version"], "1.4.4")
+        self.assertIn("new correction", result["notes"])
+        self.assertNotIn("already shipped", result["notes"])
+
+    def test_only_the_imported_release_can_stand_in_for_a_tag(self):
+        self.repo.commit("feat: pending change")
+        self.repo.write("tetatet/VERSION", "1.4.3\n")
+        self.repo.commit("chore(release): v1.4.30 (#327)")
+        self.assertIn("pending change", self.repo.plan()["notes"])
+        self.repo.write("tetatet/VERSION", "1.5.0\n")
+        self.repo.commit("chore(release): v1.5.0")
+        self.assertIn("pending change", self.repo.plan()["notes"])
+
     def test_bumps(self):
         cases = [
             (["fix: a"], "1.2.4"),

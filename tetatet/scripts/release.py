@@ -43,14 +43,22 @@ def current_version() -> tuple[int, int, int]:
     return major, minor, patch
 
 
+def release_base(version: str) -> str:
+    if git("tag", "--list", version, "--merged", "HEAD").strip():
+        return version
+    # The public history starts with v1.4.3 already shipped and no imported tags.
+    # Limit this to that release so a failed future release still gets retried.
+    if version == "v1.4.3":
+        last = git("log", "--first-parent", "-1", "--format=%H%x00%s", "--", "tetatet/VERSION")
+        sha, _, subject = last.rstrip("\n").partition("\0")
+        if subject == "chore(release): v1.4.3 (#327)" and git("show", f"{sha}:tetatet/VERSION").strip() == "1.4.3":
+            return sha
+    return UPSTREAM_FILE.read_text().split()[1]
+
+
 def commits_since_release() -> list[tuple[str, str, str]]:
     version = "v{}.{}.{}".format(*current_version())
-    if git("tag", "--list", version).split():
-        revs = f"{version}..HEAD"
-    else:
-        # Before the first release, count from the upstream commit the fork started at.
-        base = UPSTREAM_FILE.read_text().split()[1]
-        revs = f"{base}..HEAD"
+    revs = f"{release_base(version)}..HEAD"
     raw = git("log", "--first-parent", "--format=%H%x00%s%x00%b%x1e", revs)
     commits = []
     for record in raw.split("\x1e"):
